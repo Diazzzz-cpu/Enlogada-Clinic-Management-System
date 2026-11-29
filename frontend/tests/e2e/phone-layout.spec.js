@@ -419,7 +419,20 @@ test('a patient\'s picker says which tests are for the other sex, at 320 px', as
 });
 
 // [1.187.0]-[1.188.0] Phase 2's new parts, at 320 px and at a phone's larger text.
-const bigText = (page) => page.addInitScript(() => { document.documentElement.style.fontSize = '130%'; });
+/**
+ * 130% text, as a phone's own font-size setting gives it and as checkWidths.mjs applies it: a stylesheet
+ * on every page this test opens. It used to set the inline style, which the app's own text size
+ * (lib/textScale.js) rewrites, so the "130%" tests ran at 18 px. Opens the site once and asserts the
+ * root really is 20.8 px, so it cannot drift again. Call it on a fresh page, before signing in.
+ */
+async function bigText(page) {
+  await page.addInitScript(() => {
+    const put = () => { const st = document.createElement('style'); st.textContent = 'html{font-size:130% !important}'; document.head.appendChild(st); };
+    if (document.head) put(); else document.addEventListener('DOMContentLoaded', put);
+  });
+  await page.goto('/');
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), 'the text really is 130%').toBe('20.8px');
+}
 
 test('"Whose profile is this?" fits a 320 px phone at 130% text', async ({ page }) => {
   const ctx = await request.newContext();
@@ -629,15 +642,9 @@ test('a package name in the booking test list wraps between words, never inside 
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
   await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1986-04-12', sex: 'Female' } });
   await ctx.dispose();
-  // 130% as checkWidths.mjs applies it, a stylesheet the app's own text-size setting cannot undo
-  // (it rewrites the inline style bigText() sets: that measured 18 px, not 20.8).
-  await page.addInitScript(() => {
-    const put = () => { const st = document.createElement('style'); st.textContent = 'html{font-size:130% !important}'; document.head.appendChild(st); };
-    if (document.head) put(); else document.addEventListener('DOMContentLoaded', put);
-  });
   await page.setViewportSize({ width: 320, height: 720 });
+  await bigText(page);
   await signInOnPhone(page, email, PASSWORD);
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), 'the text really is 130%').toBe('20.8px');
   const dialog = await openBooking(page);
   const names = dialog.getByTestId('package-name');
   await expect(names.first()).toBeVisible({ timeout: 15000 });

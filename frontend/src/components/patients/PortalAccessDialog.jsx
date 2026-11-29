@@ -364,7 +364,10 @@ export default function PortalAccessDialog({ open, onOpenChange, patientId, pati
                   <p className="m-0 text-fine font-semibold text-amber-900">
                     {forSelf && !minor ? 'Confirm with' : 'Read this to'} {sayingTo}:
                   </p>
-                  <p className="m-0 mt-1 text-note text-amber-900">{readBack}</p>
+                  {/* The address is one unbreakable word, and a long one ran past the dialog at 320 px with 130%
+                      text. overflow-wrap:anywhere breaks inside a word only when it cannot fit on a line of its
+                      own, so the sentence's other words still wrap between words (as the Activity Log does). */}
+                  <p className="m-0 mt-1 text-note text-amber-900 [overflow-wrap:anywhere]">{readBack}</p>
                   <label className="mt-2 flex items-center gap-2 text-note font-semibold text-amber-900">
                     <input
                       type="checkbox"

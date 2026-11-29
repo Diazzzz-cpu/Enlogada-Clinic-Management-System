@@ -8,6 +8,7 @@ import { runScript } from './helpers/backendScript.js';
 import { nthWorkingDay, dateStr, todayStr } from './helpers/dates.js';
 import { submitProof, ensureMethod } from './helpers/payments.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * What the server refuses, whoever asks and whatever screen they skip. [1.124.0]
@@ -26,7 +27,7 @@ test.describe('Process rules the server enforces', () => {
   let desk, cashier, superAdmin;
   let labTests;
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
-  const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+  const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 
   const walkIn = async ({ tests = [labTests[0].id], birthdate = '1980-04-04' } = {}) => {
     const person = fixturePerson();

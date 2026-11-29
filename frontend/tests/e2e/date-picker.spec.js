@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect } from 'playwright/test';
+import { completeTwoStepInBrowser } from './helpers/twoStep.js';
 
 /**
  * The app's own calendar, which replaced the browser's unstylable one. [1.34.0]
@@ -30,6 +31,7 @@ async function signIn(page, creds) {
   await page.fill('input[type="email"]', creds.email);
   await page.fill('input[type="password"]', creds.password);
   await page.locator('button[type="submit"]').click();
+  await completeTwoStepInBrowser(page, creds.email);
 }
 
 test('clicking a date field opens the calendar, and the field still accepts typing', async ({ page }) => {

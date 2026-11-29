@@ -7,6 +7,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { fixturePerson } from './helpers/people.js';
 import { reportPart } from './helpers/reportFile.js';
 import { appointmentForm, removeUnpaid } from './helpers/booking.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // Ticket Release Gating.
 //
@@ -30,7 +31,7 @@ const CLIENT = { email: 'client@enlogada.com', password: 'Password123!' };
 
 
 async function loginAs(apiContext, creds) {
-  const res = await apiContext.post(`${API}/auth/login`, { data: creds });
+  const res = await signInApi(apiContext, `${API}/auth/login`, { data: creds });
   return (await res.json()).data.token;
 }
 

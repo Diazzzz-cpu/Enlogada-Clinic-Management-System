@@ -14,6 +14,7 @@ import { SearchInput } from '../../components/ui/search-input';
 import { SkeletonRows } from '../../components/ui/skeleton';
 import Pagination from '../../components/ui/pagination';
 import LicencesPanel from '../../components/admin/LicencesPanel';
+import TwoStepReset, { TwoStepState } from '../../components/admin/TwoStepReset';
 import { useStaffLicences } from '../../hooks/useStaffLicences';
 import api from '../../config/api';
 import { toastSuccess } from '../../lib/toast';
@@ -417,6 +418,9 @@ const StaffAccounts = () => {
                       >
                         {s.status ? 'Active' : 'Deactivated'}
                       </button>
+                      {/* [1.198.0] Under the status rather than a column of its own: a seventh column
+                          left the actions too little room at 1280 px. */}
+                      <span className="mt-1 block text-meta text-slate-500">Two-step: <TwoStepState account={s} /></span>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -432,6 +436,7 @@ const StaffAccounts = () => {
                           <KeyRound className="h-3 w-3" />
                           Reset Password
                         </Button>
+                        <TwoStepReset account={s} path={`/admin/staff/${s.id}/two-step`} onDone={fetchStaff} />
                       </div>
                     </TableCell>
                   </TableRow>

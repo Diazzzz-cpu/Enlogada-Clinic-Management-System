@@ -227,6 +227,12 @@ class UserRepository {
    * The WHERE guard keeps this from writing on every single successful login, which would
    * otherwise make each sign-in a write to the users table for no reason.
    */
+  /** The account's lock, for the second step, which reads the account by id. [1.198.0] */
+  async findLockState(userId) {
+    const { rows } = await db.query('SELECT locked_until, failed_login_count FROM users WHERE id = $1', [userId]);
+    return rows[0] || null;
+  }
+
   async clearLoginFailures(userId) {
     const queryText = `
       UPDATE users
@@ -296,7 +302,10 @@ class UserRepository {
   async findStaffUsers(roleNames) {
     const queryText = `
       SELECT u.id, u.first_name, u.last_name, u.email, u.contact_number, u.status, u.created_at,
-             COALESCE(ARRAY_AGG(DISTINCT r.name) FILTER (WHERE r.name IS NOT NULL), '{}') as roles
+             COALESCE(ARRAY_AGG(DISTINCT r.name) FILTER (WHERE r.name IS NOT NULL), '{}') as roles,
+             -- [1.198.0] Whether the second step is set up, and whether a role of theirs asks for it.
+             u.two_step_enabled_at,
+             COALESCE(BOOL_OR(r.requires_two_step), FALSE) AS two_step_required
       FROM users u
       JOIN user_roles ur ON u.id = ur.user_id AND ur.is_active = TRUE
       JOIN roles r ON ur.role_id = r.id

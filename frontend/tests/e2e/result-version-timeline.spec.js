@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 
 // The amendment chain, made visible. [1.63.0]
 //
@@ -23,7 +24,7 @@ test.describe('Result version history', () => {
 
   test.beforeAll(async () => {
     ctx = await request.newContext();
-    const res = await ctx.post(`${API}/auth/login`, {
+    const res = await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'lab@enlogada.com', password: PASSWORD },
     });
     expect(res.ok()).toBeTruthy();
@@ -117,7 +118,7 @@ test.describe('Result version history', () => {
     const amended = await findAmended();
     test.skip(!amended, 'Need an amended result.');
 
-    const clientLogin = await ctx.post(`${API}/auth/login`, {
+    const clientLogin = await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'client@enlogada.com', password: PASSWORD },
     });
     const clientToken = (await clientLogin.json()).data.token;

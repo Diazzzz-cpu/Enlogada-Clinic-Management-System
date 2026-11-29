@@ -5,6 +5,7 @@ import { openPortalTab } from './helpers/portal.js';
 import { selfPayProfile } from './helpers/patients.js';
 import { formatTime12 } from '../../src/lib/date.js';
 import { appointmentForm, bookableTestId, dayWithNoBooking } from './helpers/booking.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // The reschedule dialog, driven through the browser.
 //
@@ -22,7 +23,7 @@ test('a patient reschedules from their own booking list', async ({ page }) => {
   // Seeded through the API so the test starts from a known booking rather than depending on
   // whatever the demo data happens to hold.
   const ctx = await request.newContext();
-  const login = await ctx.post(`${API}/auth/login`, {
+  const login = await signInApi(ctx, `${API}/auth/login`, {
     data: { email: 'client@enlogada.com', password: PASSWORD },
   });
   const token = (await login.json()).data.token;

@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { selfPayTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { registerClient } from './helpers/accounts.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // Backend API-level authorization tests. These hit the Express API directly (no browser),
 // exercising a real end-to-end workflow and regression-testing the five ownership/IDOR
@@ -33,7 +34,7 @@ async function registerAndLoginClient(apiContext, prefix) {
   // Through the real sign-up, emailed code and all. See helpers/accounts.js.
   await registerClient(apiContext, { ...person, email, password, contactNumber: '' }); // [1.174.0] one account per number
 
-  const loginRes = await apiContext.post(`${API}/auth/login`, {
+  const loginRes = await signInApi(apiContext, `${API}/auth/login`, {
     data: { email, password },
   });
   expect(loginRes.ok()).toBeTruthy();
@@ -74,7 +75,7 @@ test.describe('API authorization — ownership and role boundaries', () => {
     clientA = await registerAndLoginClient(apiContext, 'ClientA');
     clientB = await registerAndLoginClient(apiContext, 'ClientB');
 
-    const superAdminLogin = await apiContext.post(`${API}/auth/login`, {
+    const superAdminLogin = await signInApi(apiContext, `${API}/auth/login`, {
       data: { email: SUPERADMIN_EMAIL, password: SUPERADMIN_PASSWORD },
     });
     expect(superAdminLogin.ok()).toBeTruthy();
@@ -155,7 +156,7 @@ test.describe('Admin vs SuperAdmin — separation of duties', () => {
   test.beforeAll(async () => {
     apiContext = await request.newContext();
     const login = async (email) => {
-      const res = await apiContext.post(`${API}/auth/login`, { data: { email, password: 'Password123!' } });
+      const res = await signInApi(apiContext, `${API}/auth/login`, { data: { email, password: 'Password123!' } });
       expect(res.ok()).toBeTruthy();
       return (await res.json()).data.token;
     };
@@ -300,7 +301,7 @@ test.describe('Admin vs SuperAdmin — separation of duties', () => {
 test.describe('Combined-role access', () => {
   test('a Receptionist+Cashier reaches both the Front Desk and Billing consoles', async ({ page }) => {
     const apiContext = await request.newContext();
-    const login = await apiContext.post(`${API}/auth/login`, {
+    const login = await signInApi(apiContext, `${API}/auth/login`, {
       data: { email: 'multirole@enlogada.com', password: 'Password123!' },
     });
     const exists = login.ok();
@@ -367,7 +368,7 @@ test.describe('Cross-role PHI boundaries', () => {
   test.beforeAll(async () => {
     apiContext = await request.newContext();
     const login = async (email) => {
-      const res = await apiContext.post(`${API}/auth/login`, { data: { email, password: 'Password123!' } });
+      const res = await signInApi(apiContext, `${API}/auth/login`, { data: { email, password: 'Password123!' } });
       expect(res.ok()).toBeTruthy();
       return (await res.json()).data.token;
     };
@@ -489,11 +490,11 @@ test.describe('A refusal must not reveal whether the record exists', () => {
 
   test('a client cannot tell a stranger\'s record from one that does not exist', async ({ request: ctx }) => {
     const asClient = async () => {
-      const res = await ctx.post(`${API}/auth/login`, { data: { email: 'client@enlogada.com', password: SEEDED_PASSWORD } });
+      const res = await signInApi(ctx, `${API}/auth/login`, { data: { email: 'client@enlogada.com', password: SEEDED_PASSWORD } });
       return (await res.json()).data.token;
     };
     const asReception = async () => {
-      const res = await ctx.post(`${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: SEEDED_PASSWORD } });
+      const res = await signInApi(ctx, `${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: SEEDED_PASSWORD } });
       return (await res.json()).data.token;
     };
     const client = await asClient();

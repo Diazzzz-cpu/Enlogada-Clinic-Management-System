@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { signInTo } from './helpers/auth.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The Activity Log is activity, and a migration's archive is shown on request. [1.111.0]
@@ -17,7 +18,7 @@ const ARCHIVE_ACTIONS = ['result.measurements_archived', 'clinic.signatory_archi
 
 test('archive entries are left out of the feed unless asked for, and both counts add up', async () => {
   const ctx = await request.newContext();
-  const login = await ctx.post(`${API}/auth/login`, { data: { email: 'admin@enlogada.com', password: 'Password123!' } });
+  const login = await signInApi(ctx, `${API}/auth/login`, { data: { email: 'admin@enlogada.com', password: 'Password123!' } });
   const headers = { Authorization: `Bearer ${(await login.json()).data.token}` };
 
   const feed = (await (await ctx.get(`${API}/admin/activity`, { headers, params: { limit: 100 } })).json()).data;

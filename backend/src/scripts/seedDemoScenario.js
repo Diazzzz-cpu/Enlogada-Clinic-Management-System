@@ -48,6 +48,9 @@ const { findMissingDemoFiles } = require('./repairMissingDemoFiles');
 // rejects fails halfway through, leaving a half-built demo. [1.33.0]
 const { COUNTER_METHODS, CASH_METHOD } = require('../constants/paymentMethods');
 const logger = require('../config/logger');
+const { open: openSecret } = require('../utils/secretBox');
+const { totp } = require('../utils/totp');
+const { isFixtureRecipient } = require('../utils/fixtureRecipient');
 
 const API = process.env.E2E_API_URL ? `${process.env.E2E_API_URL}/api` : 'http://localhost:5000/api';
 const PASSWORD = 'Password123!';
@@ -436,8 +439,23 @@ const callMultipart = async (path, { token, fields = {}, files = {} }) => {
   return json;
 };
 
-const login = async (email) =>
-  (await call('/auth/login', { method: 'POST', body: { email, password: PASSWORD } })).data.token;
+/**
+ * Signs in a seeded account. [1.198.0] One whose role asks for two-step sign-in answers the password
+ * with a ticket; the seed takes the second step with the code from the account's OWN secret, read
+ * here for a fixture address only. It never sets one up: the demo neither enrols nor un-enrols
+ * anyone, so an account that has not set it up stops the seed with what to do.
+ */
+const login = async (email) => {
+  const first = (await call('/auth/login', { method: 'POST', body: { email, password: PASSWORD } })).data;
+  if (first.token) return first.token;
+  if (!first.twoStep || !isFixtureRecipient(email)) throw new Error(`${email} did not sign in.`);
+  const { rows } = await db.query('SELECT two_step_secret, two_step_enabled_at FROM users WHERE LOWER(email) = $1', [email.toLowerCase()]);
+  const secret = rows[0]?.two_step_enabled_at ? openSecret(rows[0].two_step_secret) : null;
+  if (!secret) {
+    throw new Error(`${email} has not set up two-step sign-in. Sign in as it once and set up an authenticator app (or run the E2E suite, which sets up the seeded accounts), then run the demo again. The demo never sets it up for anyone.`);
+  }
+  return (await call('/auth/two-step/verify', { method: 'POST', body: { ticket: first.twoStep.ticket, code: totp(secret) } })).data.token;
+};
 
 /**
  * The demo patient's family, owned by the seed. [1.186.0] The seed used to book for whatever profiles

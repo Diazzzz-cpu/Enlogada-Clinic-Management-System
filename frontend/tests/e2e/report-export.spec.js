@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 
 // Exporting a report as a file, and the two things that can go wrong with one. [1.62.0]
 //
@@ -31,7 +32,7 @@ test.describe('Report CSV export', () => {
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
 
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `login failed for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };
@@ -167,7 +168,7 @@ test.describe('Clinic analytics', () => {
   let ctx;
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `login failed for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

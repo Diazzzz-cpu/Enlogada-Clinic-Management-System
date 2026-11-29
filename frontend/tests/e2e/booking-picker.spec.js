@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { signIn } from './helpers/auth.js';
 import { dayWithNoBooking } from './helpers/booking.js';
 import { openBooking as openBookingDialog, attachDoctorRequest } from './helpers/portal.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Choosing what to book, from the patient's side. [1.54.0]
@@ -121,7 +122,7 @@ test.describe('Booking: choosing what to book', () => {
     const pkg = active[0];
 
     // A far-out weekday this patient has nothing on: their earlier bookings hold the package's tests.
-    const token = (await (await ctx.post(`${API}/auth/login`, {
+    const token = (await (await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'client@enlogada.com', password: 'Password123!' },
     })).json()).data.token;
     const date = await dayWithNoBooking(ctx, token, 200);

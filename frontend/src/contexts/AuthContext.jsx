@@ -72,17 +72,57 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
+  // [1.198.0] A role that asks for a second step answers with a ticket instead of a session:
+  // { twoStep: { ticket, mode } }. Nothing is stored until the second step is done.
+  const startSession = ({ token, user: userData }) => {
+    localStorage.setItem('token', token);
+    setUser(userData);
+    return userData;
+  };
+
   const login = async (email, password) => {
     try {
       const response = await api.post('/auth/login', { email, password });
-      const { token, user: userData } = response.data.data;
-      localStorage.setItem('token', token);
-      setUser(userData);
-      return userData;
+      const data = response.data.data;
+      if (data.twoStep) return { twoStep: data.twoStep };
+      return startSession(data);
     } catch (err) {
       throw err.response?.data?.message || 'Login failed';
     }
   };
+
+  /** The code from the app (or a recovery code); the session once it is right. [1.198.0] */
+  const verifyTwoStep = async (ticket, code) => {
+    try {
+      const response = await api.post('/auth/two-step/verify', { ticket, code });
+      return startSession(response.data.data);
+    } catch (err) {
+      throw err.response?.data?.message || 'That code could not be checked. Please try again.';
+    }
+  };
+
+  /** Setting up: the QR and the key. [1.198.0] */
+  const startTwoStepEnrolment = async (ticket) => {
+    try {
+      return (await api.post('/auth/two-step/enrol', { ticket })).data.data;
+    } catch (err) {
+      throw err.response?.data?.message || 'Two-step sign-in could not be set up. Please sign in again.';
+    }
+  };
+
+  /**
+   * Setting up, the first code. Resolves to { token, user, recoveryCodes } WITHOUT starting the
+   * session: the recovery codes are shown first, and finishTwoStepSession starts it. [1.198.0]
+   */
+  const confirmTwoStepEnrolment = async (ticket, code) => {
+    try {
+      return (await api.post('/auth/two-step/enrol/confirm', { ticket, code })).data.data;
+    } catch (err) {
+      throw err.response?.data?.message || 'That code could not be checked. Please try again.';
+    }
+  };
+
+  const finishTwoStepSession = (issued) => startSession(issued);
 
   // Sign-up is two steps now. [1.73.0] This one creates nothing: it returns the ticket that, with
   // the code emailed to the address, finishes the sign-up in verifySignup below.
@@ -147,10 +187,10 @@ export const AuthProvider = ({ children }) => {
   const googleLogin = async (idToken) => {
     try {
       const response = await api.post('/auth/google', { idToken });
-      const { token, user: userData } = response.data.data;
-      localStorage.setItem('token', token);
-      setUser(userData);
-      return userData;
+      const data = response.data.data;
+      // [1.198.0] Google proves who it is; a staff role that asks for a second step still asks.
+      if (data.twoStep) return { twoStep: data.twoStep };
+      return startSession(data);
     } catch (err) {
       throw err.response?.data?.message || 'Google login failed';
     }
@@ -251,7 +291,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, verifySignup, resendCode, googleLogin, forgotPassword, resetPassword, updateProfile, changePassword, startEmailChange, confirmEmailChange, updateAvatarFlag, logout, hasPermission, hasRole }}>
+    <AuthContext.Provider value={{ user, loading, login, verifyTwoStep, startTwoStepEnrolment, confirmTwoStepEnrolment, finishTwoStepSession, register, verifySignup, resendCode, googleLogin, forgotPassword, resetPassword, updateProfile, changePassword, startEmailChange, confirmEmailChange, updateAvatarFlag, logout, hasPermission, hasRole }}>
       {children}
     </AuthContext.Provider>
   );

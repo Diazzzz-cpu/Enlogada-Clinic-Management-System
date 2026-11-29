@@ -8,6 +8,7 @@ import { appointmentForm } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { ensureMethod } from './helpers/payments.js';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Hostile input: what someone types, or uploads, to make the system run their code. [1.172.0]
@@ -29,7 +30,7 @@ const SVG_SCRIPT = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>
 
 test.describe('Hostile input [1.172.0]', () => {
   let ctx, desk, till, admin, superAdmin, lab, labTest, method;
-  const login = async (e) => (await (await ctx.post(`${API}/auth/login`, { data: { email: e, password: PASSWORD } })).json()).data.token;
+  const login = async (e) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: e, password: PASSWORD } })).json()).data.token;
 
   test.beforeAll(async () => {
     ctx = await request.newContext();

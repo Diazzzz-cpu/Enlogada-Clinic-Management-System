@@ -7,6 +7,7 @@ import { appointmentForm } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { submitProof, ensureMethod } from './helpers/payments.js';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Every process, four ways. [1.170.0]
@@ -31,7 +32,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
   let desk, till, admin, superAdmin, lab;
   let usTests, labTests;
   let method;
-  const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+  const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 
   test.beforeAll(async () => {
     ctx = await request.newContext();

@@ -5,6 +5,7 @@ import { signIn } from './helpers/auth.js';
 import { openPortalTab } from './helpers/portal.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { patientTypeId } from './helpers/patients.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The emergency contact is a name and a mobile number. [1.174.0]
@@ -23,7 +24,7 @@ const auth = (token) => ({ Authorization: `Bearer ${token}` });
 
 test.beforeAll(async () => {
   ctx = await request.newContext();
-  reception = (await (await ctx.post(`${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: PASSWORD } })).json()).data.token;
+  reception = (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: PASSWORD } })).json()).data.token;
 });
 test.afterAll(async () => ctx?.dispose());
 

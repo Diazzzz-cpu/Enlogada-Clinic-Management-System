@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { signInTo } from './helpers/auth.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Announcements on the public home page. [1.176.0]
@@ -22,7 +23,7 @@ const posted = [];
 
 test.beforeAll(async () => {
   ctx = await request.newContext();
-  admin = (await (await ctx.post(`${API}/auth/login`, { data: { email: 'clinicadmin@enlogada.com', password: PASSWORD } })).json()).data.token;
+  admin = (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: 'clinicadmin@enlogada.com', password: PASSWORD } })).json()).data.token;
 });
 test.afterAll(async () => {
   for (const id of posted) await ctx.post(`${API}/announcements/${id}/end`, { headers: auth(admin) });
@@ -45,7 +46,7 @@ test('posted for 13 days: public at once, ends 13 days on, and only Admin and Su
   const days = (new Date(mine.ends_at).getTime() - new Date(mine.starts_at).getTime()) / 86400000;
   expect(days).toBeCloseTo(13, 5);
 
-  const cashier = (await (await ctx.post(`${API}/auth/login`, { data: { email: 'cashier@enlogada.com', password: PASSWORD } })).json()).data.token;
+  const cashier = (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: 'cashier@enlogada.com', password: PASSWORD } })).json()).data.token;
   expect((await ctx.post(`${API}/announcements`, { headers: auth(cashier), data: { message: 'x', days: 1 } })).status()).toBe(403);
   expect((await ctx.post(`${API}/announcements`, { data: { message: 'x', days: 1 } })).status()).toBe(401);
   for (const bad of [{ message: '', days: 3 }, { message: 'x', days: 0 }, { message: 'x', days: 400 }, { message: 'x'.repeat(501), days: 1 }]) {

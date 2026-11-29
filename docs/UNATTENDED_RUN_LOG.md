@@ -25,10 +25,34 @@ is: each phase's entry is written at its end, before the next one starts.
    test booked as taking no time would let a window overfill. Two inactive ultrasound tests the brief does
    not name (Abdominal Ultrasound, Breast Ultrasound) get no estimate and use this default.
 
+5. **A two-step code used twice inside its 90 seconds (Phase 6).** Options: refuse a code already used
+   (store the last accepted step per account); accept it. Chosen: accepted. Why: refusing needs a write
+   at every sign-in and breaks two sign-ins in one 30-second step, which the suite does constantly; the
+   risk it closes needs the password AND a code phished within 90 seconds. Change it: record the
+   accepted step in `users` and refuse a step at or before it (`twoStepService.verify`).
+6. **What the suite's two-step script does to an account already set up (Phase 6, item 9).** The brief:
+   "a script limited to fixture addresses that sets a known secret". Chosen: it sets the suite's known
+   secret only on a fixture account NOT set up, and reports an enrolled account's own secret instead of
+   overwriting it. Why: item 10, and a demo account the owner sets up on a phone for the defense must
+   still work on that phone after a test run. Change it: `backend/src/scripts/e2eTwoStep.js`.
+7. **`npm run demo` and two-step sign-in (Phase 6, item 10).** The demo seed signs in as the seeded staff.
+   Chosen: it takes the second step with the account's own secret (fixture addresses only) and, if an
+   account is not set up, stops and says how to set it up; it never enrols or un-enrols anyone. After an
+   E2E run the five seeded two-step accounts are set up, so the demo runs as before.
+8. **Who resets whose second step (Phase 6, item 8).** "An Admin resets a staff member's": read as the
+   front-line accounts on Staff Accounts (an Admin cannot manage another Admin there, [Module 12]). An
+   Admin's or a Super Admin's needs a Super Admin, and nobody resets their own. Change it:
+   `twoStepService.resetFor`.
+9. **Where the per-role switch lives (Phase 6, item 2).** Under the "Who sees what" grid on Super Admin,
+   as its own panel with its own confirm, not as grid switches: it is not a permission, and the grid
+   saves many changes at once, which a security setting should not. Change it: `TwoStepRolesPanel`.
+
 ## Commands refused or blocked
 - (earlier in the session) `accountTransition.js --confirm` was refused by the auto-mode safety check.
   The unattended-run message then authorised it on the dev database under a condition (below), and it
   ran once, as authorised.
+- Phase 6: one background width check came back "the auto-mode classifier gave no verdict" (not a
+  refusal; the tool asked for the identical call once more). It was issued once more, unchanged, and ran.
 
 ## Bugs found and not fixed
 
@@ -213,3 +237,96 @@ fixture surname as a leak (flagged once in a full run, not repeated; likely a po
 - New specs: regulatory-reports.spec.js (6), phone-layout gains Regulatory Reports at 320 px / 130%.
 - check:widths at 320, 360, 768, 1024, 1280: 0 findings; at 130% (320, 360): 0 findings.
 - FINISHED, merged into main.
+
+## Phase 6: two-step sign-in for staff [1.198.0]
+- Items 1-11 built. TOTP (RFC 6238) on Node's crypto (`utils/totp.js`, the RFC's own vectors in a unit
+  test) and the `qrcode` library already in the project; no dependency added. Per-role switch, Super
+  Admin by role, under "Who sees what" (`TwoStepRolesPanel`), each change `rbac.two_step_changed`: ON
+  for SuperAdmin, Admin, Laboratory, Xray, Ultrasound Staff; OFF for Receptionist and Cashier.
+- A correct password for such a role answers `data.twoStep { ticket, mode }` and NO token; the ticket is
+  a 10-minute JWT under a key derived from JWT_SECRET, which verifyToken refuses (tested: 401).
+  `login`, `googleLogin` and sign-up end in `authService.signIn`; a password reset returns no session, so
+  the next sign-in asks for the code (tested). Enrolment at the next sign-in with nothing else possible:
+  QR and typed key, one code, ten recovery codes shown once (stored as keyed hashes), and the session
+  starts only after "I have kept these codes". The secret is AES-256-GCM sealed; the key is
+  `TWO_STEP_ENCRYPTION_KEY` or derived from JWT_SECRET (documented in .env.example and DEPLOYMENT.md:
+  changing it means everyone enrols again).
+- A wrong code is 400 (never 401) and counts toward the existing lockout (`services/signInFailures.js`,
+  moved out of authService unchanged). Found while building: `login` cleared the failure count at a
+  correct password, which would have let a stolen password reset the count between code guesses; it now
+  clears only when the second step succeeds (tested: ten wrong codes lock, 423).
+- A code at every sign-in, session length unchanged, no "remember this device". Lost phone: an Admin on
+  Staff Accounts ("Reset Two-Step"), a different Super Admin on Elevated Accounts, `resetTwoStep.js` on
+  the server; each logged `auth.two_step_reset` and ends every session (tested).
+- No NODE_ENV bypass. The suite signs in with real codes: `e2eTwoStep.js` (fixture addresses only),
+  `helpers/twoStep.js` (`signInApi`, `completeTwoStepInBrowser`), globalSetup sets up the five seeded
+  two-step accounts. A codemod turned 131 API sign-ins in 101 files into `signInApi`; seven specs that
+  type into the sign-in form by hand got the browser step (laboratory, result-entry, text-scale,
+  date-picker, failure-states, mobile-patient; payment and account-codes sign in patients). The route
+  probe (`probeRouteGates.js`: 203 routes, 963 refusals, every one refused), the width checker and
+  `testRbacEndpoints.js` take the second step the same way.
+- `npm run demo`: `seedDemoScenario.js` takes the second step with each seeded account's own secret and
+  stops, saying how, if one is not set up; it never enrols or un-enrols. Not re-run here, because it
+  deletes every account that is not seeded; checked instead: the reset's dry run keeps all nine seeded
+  accounts with their columns, and `seedUsers.js` was run and left every enrolment as it was.
+- migrateTwoStep.js run after a backup (00:06). Schema 43 tables, 427 columns, 169 indexes, 406
+  constraints, zero differences; schema.sql seeds the roles with their defaults, so a fresh build has
+  two-step on for the same roles.
+- Backend unit 308; frontend unit 372; lint clean; prose scan 0; verifyRbacWiring all good.
+- Full E2E on a purged database (suite11): 884 passed, 15 failed, 0 skipped. All 15 were in two specs
+  that typed into the sign-in form by hand without the second step (failure-states 11, mobile-patient 4);
+  given it, both pass on their own (30/30). `two-step.spec.js` (9, the Staff Accounts reset in the browser among them) and the phone-layout
+  setup-screen test pass.
+- check:widths at 1280 first found 4 (Staff Accounts' new Two-step column left the row's buttons
+  clipped); the state moved under Status; after that, 0 findings at 320, 360, 768, 1024 and 1280, and 0 at 130% (320, 360).
+- FINISHED, merged into main.
+
+## FINAL REPORT
+
+1. **Needed the owner** (each chosen and logged above, under "Decisions taken without the owner"):
+   check-in from the window's opening (built, off); lunch-gap bookings go to the window after; a second
+   booking in one window left where it is; a test with no estimate counts its department's default;
+   a two-step code may be reused inside its 90 seconds; the suite's script never overwrites an enrolled
+   account's secret; the demo seed stops, rather than enrols, when a seeded account is not set up; an
+   Admin resets front-line staff only, a Super Admin everyone else but themselves; the per-role switch is
+   its own panel. Each names where to change it.
+2. **Commands refused or blocked**: `accountTransition.js --confirm` (refused before the run, then run once
+   as the run's message authorised). One classifier "no verdict" on a width check, re-issued once as the
+   tool asked. Nothing else refused; no purge with `--confirm`; no push; no `migrateDb.js`; no `.env` read.
+3. **Phases**: 2 FINISHED (869 passed / 1 failed, fixed / 3 skipped). 3a FINISHED (867 / 3, fixed / 3).
+   3b FINISHED (873 / 0 / 3). 4 FINISHED (878 / 5; 4 fixed, 1 data-dependent). 5 FINISHED (887 / 3;
+   data-dependent, pass after a purge). 6 FINISHED (884 / 15; all 15 fixed and passing, 0 skipped).
+   Every phase merged into main.
+4. **Tests still failing**: `cash-count.spec.js:269` fails on a day when the demo seed counted every day of
+   the last week (it needs one day left uncounted); it passed on the Monday run. `front-desk.spec.js:55/:79`
+   fail only when a run's own leftover fixtures pile up under the spec's surname (`E2E_SKIP_PURGE`); they
+   pass on a purged database. Neither is a code fault; neither was weakened.
+5. **Bugs found and not fixed**: switching cash-drawer mode mid-day strands the day's count (written up with
+   two fixes to choose from, as decided). Fixed when found: the regulatory endpoints' CSV 500; the purge
+   could delete a file another version still names; `login` clearing the lockout count before a second
+   step; the Staff Accounts row clipped at 1280. Worth knowing, not a bug: a regular patient's "people
+   ahead" can go up when a priority patient arrives later.
+6. **For the paper**: no label renamed (paperLabels.test.js unchanged and passing). Counts now 43 tables,
+   427 columns, 169 indexes, 406 constraints. Regenerate (not done here): the ERD (`buildDiagrams.cjs`;
+   new `user_recovery_codes`, and the columns of 3a, 4, 5, 6), the System Architecture figure
+   (`buildArchitecture.cjs`, which fails until the new table is drawn), the staff flowcharts' sign-in
+   header (Login → Access Granted? → a code for the two-step roles), the booking flowchart and DFD
+   (arrival windows), the Desk/worklist flowcharts (priority order), the Super Admin use cases (two-step
+   per role, resets, Regulatory Reports, retention). Paper parts: 3a/3b the booking chapter and the
+   User's Guide booking pages (windows, not times); 4 the queue rules and the Desk/worklist guide pages;
+   5 the records chapter (retention, built off), the reports chapter (Regulatory Reports) and the data
+   privacy section (`docs/PATIENT_DATA_INVENTORY.md`); 6 the security section (two-step sign-in, recovery,
+   resets) and the User's Guide sign-in pages for staff.
+7. **What the owner must do by hand**:
+   - Each Super Admin, Admin and department account sets up an authenticator app at its first sign-in on
+     the live site, and keeps its recovery codes. A clinic with ONE Super Admin: `resetTwoStep.js` on the
+     server if that phone is lost.
+   - The seeded demo accounts now hold the test suite's secret. To show two-step on a real phone at the
+     defense, reset one (an Admin or the Super Admin, or `resetTwoStep.js --email=… --confirm`), sign in
+     and scan; the suite will then use that phone's secret, not overwrite it.
+   - Decide `TWO_STEP_ENCRYPTION_KEY` BEFORE go-live (setting or changing it later re-enrols everyone).
+   - Try Google sign-in once with a staff account that has a Google address: the suite cannot.
+   - Choose the drawer-mode fix; set `result_retention_days` only if the clinic decides a period; supply
+     the DOH forms when available; decide check-in from the window's opening.
+   - Regenerate the diagrams above, and update the paper's counts and screenshots.
+   - Push the branches (this run made local commits only).

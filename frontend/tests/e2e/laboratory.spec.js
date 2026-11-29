@@ -5,6 +5,8 @@ import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { selfPayTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
+import { completeTwoStepInBrowser } from './helpers/twoStep.js';
 
 // Module 9 (Laboratory Staff) coverage. The worklist UI (start-processing, template-assisted
 // findings entry, confirm-before-release) was already built; the real gap found on inspection
@@ -29,7 +31,7 @@ const CLIENT = { email: 'client@enlogada.com', password: 'Password123!' };
 
 
 async function loginAs(apiContext, creds) {
-  const res = await apiContext.post(`${API}/auth/login`, { data: creds });
+  const res = await signInApi(apiContext, `${API}/auth/login`, { data: creds });
   return (await res.json()).data.token;
 }
 
@@ -151,6 +153,7 @@ test.describe('Laboratory — browser flow', () => {
     await page.fill('input[type="email"]', LAB_STAFF.email);
     await page.fill('input[type="password"]', LAB_STAFF.password);
     await page.locator('button[type="submit"]').click();
+    await completeTwoStepInBrowser(page, LAB_STAFF.email);
     // Staff land on Today since [1.77.0]; the worklist is one click away, as it is for a person.
     await page.getByRole('button', { name: 'Laboratory Worklist', exact: true }).first().click({ timeout: 20000 });
     // UI/UX Phase 2: the worklist is now paginated (10/page) against a queue that has
@@ -187,6 +190,7 @@ test.describe('Laboratory — browser flow', () => {
     await page.fill('input[type="email"]', LAB_STAFF.email);
     await page.fill('input[type="password"]', LAB_STAFF.password);
     await page.locator('button[type="submit"]').click();
+    await completeTwoStepInBrowser(page, LAB_STAFF.email);
     // Staff land on Today since [1.77.0]; the worklist is one click away, as it is for a person.
     await page.getByRole('button', { name: 'Laboratory Worklist', exact: true }).first().click({ timeout: 20000 });
     // UI/UX Phase 2: search narrows the paginated worklist down to this specific patient.

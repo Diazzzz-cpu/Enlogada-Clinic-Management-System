@@ -7,6 +7,7 @@ import ElevatedAccountsPanel from '../../components/admin/ElevatedAccountsPanel'
 import PaymentMethodsPanel from '../../components/admin/PaymentMethodsPanel';
 import CashDrawersPanel from '../../components/admin/CashDrawersPanel';
 import RegulatoryReportsPanel from '../../components/admin/RegulatoryReportsPanel';
+import TwoStepRolesPanel from '../../components/admin/TwoStepRolesPanel';
 import PaymentMethodFormDialog from '../../components/admin/PaymentMethodFormDialog';
 import { ConfirmDialog } from '../../components/ui/confirm-dialog';
 import { useAccessControl } from '../../hooks/useAccessControl';
@@ -50,8 +51,10 @@ const SuperAdminManagement = ({ intent = null }) => {
           {/* [1.197.0] */}
           <TabsTrigger value="regulatory">Regulatory Reports</TabsTrigger>
         </TabsList>
-        <TabsContent value="matrix" className="m-0">
+        <TabsContent value="matrix" className="m-0 space-y-5">
           <RoleMatrix access={access} grid={grid} mode="role" />
+          {/* [1.198.0] */}
+          <TwoStepRolesPanel />
         </TabsContent>
         <TabsContent value="person" className="m-0">
           <RoleMatrix access={access} grid={grid} mode="person" />

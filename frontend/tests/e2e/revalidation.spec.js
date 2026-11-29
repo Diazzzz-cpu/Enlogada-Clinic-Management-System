@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { selfPayTypeId } from './helpers/patients.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // The in-memory ETag cache. [1.26.0]
 //
@@ -30,7 +31,7 @@ test('the server exposes ETag to the browser and honours If-None-Match', async (
   // The two halves that were missing. Without exposedHeaders the frontend cannot read the
   // validator; without the 304 there would be nothing to gain by sending it.
   const ctx = await request.newContext();
-  const login = await ctx.post(`${API}/auth/login`, {
+  const login = await signInApi(ctx, `${API}/auth/login`, {
     data: { email: 'receptionist@enlogada.com', password: PASSWORD },
   });
   const token = (await login.json()).data.token;
@@ -62,7 +63,7 @@ test('a change made elsewhere still reaches a polling screen', async ({ page }) 
   // The one that matters. The queue is cached and revalidated; if the cache ever answered from
   // memory without asking, this patient would never appear.
   const ctx = await request.newContext();
-  const login = await ctx.post(`${API}/auth/login`, {
+  const login = await signInApi(ctx, `${API}/auth/login`, {
     data: { email: 'receptionist@enlogada.com', password: PASSWORD },
   });
   const recToken = (await login.json()).data.token;

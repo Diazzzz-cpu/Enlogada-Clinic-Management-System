@@ -7,6 +7,7 @@ import { fixturePerson, fixtureEmail } from './helpers/people.js';
 import { runScript } from './helpers/backendScript.js';
 import { reportPart } from './helpers/reportFile.js';
 import { walkInWithVisit, invite, myInvitations, accept } from './helpers/invitations.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Records and reports: panel feedback, Phase 5. [1.196.0] [1.197.0]
@@ -28,7 +29,7 @@ test.describe('Regulatory reports', () => {
   let ctx;
   let superAdmin, admin, lab;
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };
@@ -100,7 +101,7 @@ test.describe('Result retention, built switched off', () => {
   let ctx;
   let reception, cashier, lab;
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

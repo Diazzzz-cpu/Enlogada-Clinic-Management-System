@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect } from 'playwright/test';
+import { completeTwoStepInBrowser } from './helpers/twoStep.js';
 
 // The reader-chosen text size. [1.38.0]
 //
@@ -127,6 +128,7 @@ test.describe('Text size preference', () => {
     await page.fill('input[type="email"]', 'lab@enlogada.com');
     await page.fill('input[type="password"]', PASSWORD);
     await page.locator('button[type="submit"]').click();
+    await completeTwoStepInBrowser(page, 'lab@enlogada.com');
     // Staff land on Today since [1.77.0], so the worklist is opened first.
     await page.getByRole('button', { name: 'Laboratory Worklist', exact: true }).first().click({ timeout: 20000 });
 

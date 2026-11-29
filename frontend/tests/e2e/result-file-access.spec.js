@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { pdfReport } from './helpers/reportFile.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Who may open a result's report file, and WHEN. [1.94.0]
@@ -48,7 +49,7 @@ test.describe('Who may open a result file', () => {
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
 
   const login = async (creds) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: creds });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: creds });
     expect(res.ok(), `sign-in for ${creds.email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

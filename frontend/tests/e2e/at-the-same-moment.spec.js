@@ -7,6 +7,7 @@ import { appointmentForm } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { submitProof, ensureMethod } from './helpers/payments.js';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * What if two things happen at the same moment? [1.169.0]
@@ -35,7 +36,7 @@ test.describe('At the same moment [1.169.0]', () => {
   let usTests;
   let method;
 
-  const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+  const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 
   test.beforeAll(async () => {
     ctx = await request.newContext();

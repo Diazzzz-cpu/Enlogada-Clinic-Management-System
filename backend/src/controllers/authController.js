@@ -153,7 +153,8 @@ class AuthController {
 
       return res.status(200).json({
         status: 'success',
-        message: 'Login successful.',
+        // [1.198.0] A correct password for a role that asks for a second step: a ticket, no session.
+        message: result.twoStep ? 'Password accepted. Enter the code from your authenticator app.' : 'Login successful.',
         data: result
       });
     } catch (err) {
@@ -356,9 +357,53 @@ class AuthController {
 
       return res.status(200).json({
         status: 'success',
-        message: 'Google login successful.',
+        message: result.twoStep ? 'Signed in with Google. Enter the code from your authenticator app.' : 'Google login successful.',
         data: result
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+  /**
+   * The second step of signing in. [1.198.0] A ticket from /login or /google, and a code: six digits
+   * from the authenticator app, or a recovery code. A wrong one is 400, never 401.
+   */
+  async verifyTwoStep(req, res, next) {
+    try {
+      const { ticket, code } = req.body || {};
+      if (typeof ticket !== 'string' || typeof code !== 'string' || !code.trim()) {
+        return res.status(400).json({ status: 'error', message: 'Enter the code from your authenticator app.' });
+      }
+      const result = await authService.verifyTwoStep({ ticket, code });
+      return res.status(200).json({ status: 'success', message: 'Login successful.', data: result });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** Setting up the second step: the QR to scan and the key to type. [1.198.0] */
+  async startTwoStepEnrolment(req, res, next) {
+    try {
+      const { ticket } = req.body || {};
+      if (typeof ticket !== 'string') {
+        return res.status(400).json({ status: 'error', message: 'This sign-in has expired. Please sign in again.' });
+      }
+      const result = await authService.startTwoStepEnrolment({ ticket });
+      return res.status(200).json({ status: 'success', data: result });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** Setting up, finished by one code from the new secret: the recovery codes, once, and a session. [1.198.0] */
+  async confirmTwoStepEnrolment(req, res, next) {
+    try {
+      const { ticket, code } = req.body || {};
+      if (typeof ticket !== 'string' || typeof code !== 'string' || !code.trim()) {
+        return res.status(400).json({ status: 'error', message: 'Enter the code from your authenticator app.' });
+      }
+      const result = await authService.confirmTwoStepEnrolment({ ticket, code });
+      return res.status(200).json({ status: 'success', message: 'Two-step sign-in is set up.', data: result });
     } catch (err) {
       next(err);
     }

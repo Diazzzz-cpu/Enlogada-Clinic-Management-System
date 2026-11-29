@@ -2,6 +2,7 @@
 import { test, expect } from 'playwright/test';
 import { signIn } from './helpers/auth.js';
 import { openPortalTab } from './helpers/portal.js';
+import { completeTwoStepInBrowser } from './helpers/twoStep.js';
 
 // A failed request must never render as an empty one. [1.28.0]
 //
@@ -31,6 +32,8 @@ async function signInThenBreakApi(page, email) {
   await page.getByLabel(/email/i).first().fill(email);
   await page.getByLabel(/password/i).first().fill(PASSWORD);
   await page.getByRole('button', { name: /^sign in$/i }).last().click();
+  // [1.198.0] A role that asks for a second step: the code, as a person types it.
+  await completeTwoStepInBrowser(page, email);
   await page.waitForTimeout(2500);
 
   // Auth and the reference lookups stay up: killing those signs the user out, which would prove
@@ -237,6 +240,8 @@ for (const { email, nav, placeholder, says, mustNotSay } of FILTERED_QUEUES) {
     await page.getByLabel(/email/i).first().fill(email);
     await page.getByLabel(/password/i).first().fill(PASSWORD);
     await page.getByRole('button', { name: /^sign in$/i }).last().click();
+    // [1.198.0] A role that asks for a second step: the code, as a person types it.
+    await completeTwoStepInBrowser(page, email);
     await page.waitForTimeout(2500);
 
     const navButton = page.getByRole('button', { name: nav, exact: true }).first();

@@ -4,6 +4,7 @@ import { signInTo } from './helpers/auth.js';
 import { registerClient } from './helpers/accounts.js';
 import { fixturePerson, fixtureEmail } from './helpers/people.js';
 import { walkInWithVisit, invite, myInvitations, accept } from './helpers/invitations.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Taking a record back out of a portal account. [1.136.0] Admin only.
@@ -23,7 +24,7 @@ test.describe('Unlinking a record from a portal account', () => {
   let ctx;
   let reception, cashier, lab, admin;
 
-  const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+  const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 
   /** A walk-in record, linked by invitation to a new patient account. */
   const linkedRecord = async (opts) => {

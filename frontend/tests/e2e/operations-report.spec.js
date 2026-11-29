@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 
 // Per-department operating metrics, and the rule that decides who sees which parts.
 //
@@ -20,7 +21,7 @@ test.describe('Operations report', () => {
   let ctx;
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `login failed for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

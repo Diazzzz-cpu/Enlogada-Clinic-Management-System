@@ -10,6 +10,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { runScript } from './helpers/backendScript.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * What the server now does by itself, and what it tells the people who need to act. [1.148.0]
@@ -50,7 +51,7 @@ test.describe('What the server does by itself', () => {
   let day = 0;
   const unpaid = [];
 
-  const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+  const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 
   /** A free slot on a day of this spec's own. */
   const nextSlot = async () => {

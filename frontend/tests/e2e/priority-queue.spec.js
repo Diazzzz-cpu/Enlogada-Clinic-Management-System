@@ -6,6 +6,7 @@ import { patientTypeId } from './helpers/patients.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { appointmentForm, removeUnpaid, bookableTestId } from './helpers/booking.js';
 import { signInTo } from './helpers/auth.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Priority in the queue. [1.194.0] RA 9994 (senior citizens), RA 10754 (PWDs) and pregnant patients.
@@ -32,7 +33,7 @@ let labTest;
 let usTest;
 const visits = [];
 
-const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 
 test.beforeAll(async () => {
   ctx = await request.newContext();

@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Editing what a visit is for, and the four reasons you cannot. [1.55.0]
@@ -25,7 +26,7 @@ const API = `${BACKEND_URL}/api`;
 const PASSWORD = 'Password123!';
 
 async function login(ctx, email) {
-  const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+  const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
   expect(res.ok(), `login ${email}`).toBeTruthy();
   return (await res.json()).data.token;
 }

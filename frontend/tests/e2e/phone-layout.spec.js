@@ -10,6 +10,7 @@ import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { reportPart } from './helpers/reportFile.js';
 import { openPortalTab, openBooking } from './helpers/portal.js';
 import { nthWorkingDay } from './helpers/dates.js';
+import { signInApi, totpCode } from './helpers/twoStep.js';
 
 /**
  * Nothing on a phone scrolls sideways, and nothing is cut by the screen's edge. [1.174.0]
@@ -86,7 +87,7 @@ let walkIn; // { visitId, person }
 
 test.beforeAll(async () => {
   const ctx = await request.newContext();
-  const reception = (await (await ctx.post(`${API}/auth/login`, {
+  const reception = (await (await signInApi(ctx, `${API}/auth/login`, {
     data: { email: 'receptionist@enlogada.com', password: PASSWORD },
   })).json()).data.token;
   const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
@@ -458,7 +459,7 @@ test('Portal access says an adult goes to their own account, and fits a 320 px p
 test('a result given at the clinic only reads as such on a 320 px phone at 130% text', async ({ page }) => {
   test.setTimeout(120000);
   const ctx = await request.newContext();
-  const login = async (who) => (await (await ctx.post(`${API}/auth/login`, { data: { email: who, password: PASSWORD } })).json()).data.token;
+  const login = async (who) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: who, password: PASSWORD } })).json()).data.token;
   const [reception, cashier, lab] = [await login('receptionist@enlogada.com'), await login('cashier@enlogada.com'), await login('lab@enlogada.com')];
   const hiv = (await (await ctx.get(`${API}/tests`)).json()).data.tests.find((t) => t.name === 'HIV Screening');
   const person = fixturePerson();
@@ -551,7 +552,7 @@ test('a booking card with its arrival window fits a 320 px phone at 130% text', 
 test('the Desk queue with a priority patient, and the walk-in sheet, fit a 320 px phone at 130% text', async ({ page }) => {
   test.setTimeout(90000);
   const ctx = await request.newContext();
-  const reception = (await (await ctx.post(`${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: PASSWORD } })).json()).data.token;
+  const reception = (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: PASSWORD } })).json()).data.token;
   const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
   const labTest = tests.find((t) => t.category_name === 'Laboratory' && t.is_active && !t.window_limit && !t.release_in_person_only);
   const person = fixturePerson();
@@ -589,4 +590,33 @@ test('Regulatory Reports fits a 320 px phone at 130% text: the month table goes 
   await expect(panel.getByText('Licensed staff roster', { exact: true }).first()).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(await sideways(page), 'Regulatory Reports at 320 px').toEqual([]);
+});
+
+test('two-step sign-in: the setup screen and the recovery codes fit a 320 px phone at 130% text', async ({ page }) => {
+  // [1.198.0] A new Laboratory Staff account sets the second step up at its first sign-in.
+  const ctx = await request.newContext();
+  const admin = (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: 'clinicadmin@enlogada.com', password: PASSWORD } })).json()).data.token;
+  const person = fixturePerson();
+  const email = fixtureEmail(person);
+  const made = await ctx.post(`${API}/admin/staff`, {
+    headers: auth(admin),
+    data: { firstName: person.firstName, lastName: person.lastName, email, contactNumber: '', password: PASSWORD, roles: ['Laboratory Staff'] },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  await ctx.dispose();
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await bigText(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.getByTestId('public-menu').getByRole('button', { name: 'Sign In' }).click();
+  await page.fill('input[type="email"]', email);
+  await page.fill('input[type="password"]', PASSWORD);
+  await page.locator('button[type="submit"]').click();
+  await expect(page.getByTestId('two-step-qr')).toBeVisible({ timeout: 15000 });
+  expect(await sideways(page), 'the setup screen').toEqual([]);
+  const key = await page.getByTestId('two-step-key').getAttribute('data-key');
+  await page.locator('#two-step-code').fill(totpCode(key));
+  await expect(page.getByTestId('two-step-recovery-codes')).toBeVisible({ timeout: 15000 });
+  expect(await sideways(page), 'the recovery codes').toEqual([]);
 });

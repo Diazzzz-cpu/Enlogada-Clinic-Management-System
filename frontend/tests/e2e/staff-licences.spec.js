@@ -5,6 +5,7 @@ import { dateStr } from './helpers/dates.js';
 import { signIn } from './helpers/auth.js';
 import { walkInWithVisit } from './helpers/invitations.js';
 import { pdfReport } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * PRC licences. [1.184.0]
@@ -31,7 +32,7 @@ let reception;
 let labAccount;
 const recorded = [];
 
-const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 const record = async (body, token = admin) => {
   const res = await ctx.post(`${API}/admin/licenses`, { headers: auth(token), data: body });
   if (res.status() === 201) recorded.push((await res.json()).data.license.id);

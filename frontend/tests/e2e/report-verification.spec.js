@@ -3,6 +3,7 @@ import { inflateSync } from 'node:zlib';
 import { test, expect, request } from 'playwright/test';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { pdfReport } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Anyone can check a report is genuine. [1.126.0]
@@ -49,7 +50,7 @@ test.describe('Report verification', () => {
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

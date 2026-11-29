@@ -4,6 +4,7 @@ import { test, expect, request } from 'playwright/test';
 import { signIn } from './helpers/auth.js';
 import { openBooking } from './helpers/portal.js';
 import { selfPayProfile } from './helpers/patients.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // The two screens the HMO card feature added, driven through the browser rather than the API.
 //
@@ -101,7 +102,7 @@ test.describe('HMO card evidence (UI)', () => {
     // one test would be testing the browser, not the feature.
     const ctx = await request.newContext();
     const token = async (email) => {
-      const r = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+      const r = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
       return (await r.json()).data.token;
     };
     const clientToken = await token('client@enlogada.com');

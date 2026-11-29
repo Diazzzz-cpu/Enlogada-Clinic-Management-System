@@ -1,4 +1,5 @@
 import { fixturePerson, FIXTURE_CONTACT } from './people.js';
+import { signInApi } from './twoStep.js';
 
 /**
  * Setting up a visit with a bill on it, and a patient's claim against that bill.
@@ -33,7 +34,7 @@ export const PNG = Buffer.from(
 );
 
 export async function loginAs(api, creds) {
-  const res = await api.post(`${API}/auth/login`, { data: creds });
+  const res = await signInApi(api, `${API}/auth/login`, { data: creds });
   return (await res.json()).data.token;
 }
 

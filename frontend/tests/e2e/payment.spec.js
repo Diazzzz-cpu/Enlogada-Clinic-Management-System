@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { fixturePerson } from './helpers/people.js';
 import { registerClient } from './helpers/accounts.js';
 import { openPortalTab } from './helpers/portal.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // Module 14 (Payment) coverage — the shared data/logic layer behind Module 8 (Cashier) and
 // Client-side payment visibility. Three real gaps found on inspection, all fixed here (this
@@ -34,7 +35,7 @@ function uniqueName(prefix) {
 }
 
 async function loginAs(apiContext, creds) {
-  const res = await apiContext.post(`${API}/auth/login`, { data: creds });
+  const res = await signInApi(apiContext, `${API}/auth/login`, { data: creds });
   return (await res.json()).data.token;
 }
 

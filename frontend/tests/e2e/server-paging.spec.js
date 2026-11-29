@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Lists that grow are paged where the data is. [1.128.0]
@@ -17,7 +18,7 @@ const BACKEND_URL = process.env.E2E_API_URL || 'http://localhost:5000';
 const API = `${BACKEND_URL}/api`;
 
 async function token(ctx, email) {
-  const res = await ctx.post(`${API}/auth/login`, { data: { email, password: 'Password123!' } });
+  const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: 'Password123!' } });
   expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
   return (await res.json()).data.token;
 }

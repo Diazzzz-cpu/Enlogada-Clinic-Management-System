@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson } from './helpers/people.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // Who requested the test. [1.23.0]
 //
@@ -32,7 +33,7 @@ test.describe('Referring physician', () => {
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
 
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `login ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * What the clinic's HMO work is worth. [1.51.0]
@@ -27,7 +28,7 @@ const PASSWORD = 'Password123!';
 const money = (v) => Number(v || 0);
 
 async function login(ctx, email) {
-  const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+  const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
   expect(res.ok(), `login ${email}`).toBeTruthy();
   return (await res.json()).data.token;
 }

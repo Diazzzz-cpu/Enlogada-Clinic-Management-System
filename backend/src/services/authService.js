@@ -13,7 +13,6 @@ const logger = require('../config/logger');
 const { departmentsForUser } = require('../constants/modality');
 const { AVATAR_UPLOAD_ROOT } = require('../config/upload');
 const auditService = require('./auditService');
-const notificationService = require('./notificationService');
 const accountEmailService = require('./accountEmailService');
 const { canonicalEmail, normaliseAccountEmail } = require('../validations/email');
 const { normaliseAccountContact } = require('../validations/phone');
@@ -49,24 +48,22 @@ const {
   isWellFormedTicket,
 } = require('../utils/authCodes');
 
-// Lockout policy — deliberately forgiving, because the obvious design is dangerous here.
-//
-// A tight threshold turns the lockout into a denial of service against the clinic itself: anyone
-// who can guess receptionist@enlogada.com could fail five logins at 08:00 and take the front desk
-// offline during the morning rush, which is worse than the attack being prevented. Ten attempts
-// per fifteen minutes per account still makes online password guessing impractical, while the
-// worst case for a real staff member is a quarter of an hour rather than a phone call — and it
-// expires on its own, with no one needed to clear it.
-const FAILED_LOGIN_THRESHOLD = 10;
-const LOCK_DURATION_MINUTES = 15;
+// Lockout policy: services/signInFailures.js, shared with the second step. [1.198.0]
+const {
+  FAILED_LOGIN_THRESHOLD,
+  LOCK_DURATION_MINUTES,
+  lockedMessage,
+  minutesLocked,
+  lockedError,
+  recordFailure,
+} = require('./signInFailures');
+const twoStepService = require('./twoStepService');
 
 // [1.173.0] An address with no account answers as an account does: the same lockout
 // (utils/phantomLockout.js) and the same bcrypt work, against a hash of nothing anyone knows, so
 // neither the message nor the time taken says whether that person has an account here.
 const phantomLockout = createPhantomLockout({ threshold: FAILED_LOGIN_THRESHOLD, lockMinutes: LOCK_DURATION_MINUTES });
 const NO_ACCOUNT_HASH = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
-const lockedMessage = (minutesLeft) =>
-  `Too many failed sign-in attempts. This account is locked for another ${minutesLeft} minute${minutesLeft === 1 ? '' : 's'}.`;
 
 // Keyed from JWT_SECRET, so a copy of the database alone cannot turn a stored code hash back into
 // its six digits by trying all million. See utils/authCodes.js.
@@ -349,7 +346,7 @@ class AuthService {
       description: `Created an account for ${created.email}, confirmed with an emailed code`,
     });
 
-    return sessionFor(await userRepository.findByEmail(created.email));
+    return this.signIn(await userRepository.findByEmail(created.email));
   }
 
   /**
@@ -444,54 +441,58 @@ class AuthService {
     // whose password is correct being told it is wrong, retrying, extending their own lock, and
     // escalating to whoever maintains this system. Operational clarity wins for a clinic that
     // cannot pause the morning queue over a login message.
-    if (user.locked_until && new Date(user.locked_until) > new Date()) {
-      const minutesLeft = Math.max(
-        1,
-        Math.ceil((new Date(user.locked_until) - Date.now()) / 60000)
-      );
-      const error = new Error(lockedMessage(minutesLeft));
-      error.statusCode = 423; // Locked
-      throw error;
-    }
+    const minutesLeft = minutesLocked(user);
+    if (minutesLeft) throw lockedError(minutesLeft);
 
     // 3. Check password match
     const isMatch = await bcrypt.compare(password, user.password_hash);
     if (!isMatch) {
-      // Counted per account, which is what the IP-keyed rate limiter cannot do: an attacker
-      // spreading attempts across addresses still runs into this.
-      const state = await userRepository.registerFailedLogin(user.id, {
-        threshold: FAILED_LOGIN_THRESHOLD,
-        lockMinutes: LOCK_DURATION_MINUTES,
-      });
-
-      if (state?.locked_until && new Date(state.locked_until) > new Date()) {
-        // Worth an audit entry and an alert: a genuine lockout is either an attack in progress or
-        // a staff member about to be blocked from working, and both want someone to know.
-        await auditService.log({
-          actorId: user.id,
-          action: 'auth.account_locked',
-          entityType: 'user',
-          entityId: user.id,
-          description: `Locked after ${state.failed_login_count} consecutive failed sign-in attempts`,
-        });
-        await notificationService.notifyRoles(['Admin', 'SuperAdmin'], {
-          title: 'Account locked after failed sign-ins',
-          target: { kind: 'activity' },
-          message: `${user.email} — ${state.failed_login_count} consecutive failures. Unlocks automatically in ${LOCK_DURATION_MINUTES} minutes.`,
-          type: 'warning',
-        });
-      }
-
+      await recordFailure(user);
       const error = new Error('Invalid email or password');
       error.statusCode = 401;
       throw error;
     }
+
+    // 4. [1.198.0] A role that asks for a second step gets a ticket, not a session. The failure
+    // count is NOT cleared here: it clears when the second step succeeds, or a correct password
+    // would reset the count between guesses at the code.
+    const twoStep = await twoStepService.challengeFor(user);
+    if (twoStep) return { twoStep };
 
     // A correct password clears the slate, so ordinary mistyping across a week never accumulates
     // into a lockout.
     await userRepository.clearLoginFailures(user.id);
 
     return sessionFor(user);
+  }
+
+  /**
+   * Every way of signing in ends here: a session, or, for a role that asks for it, the second step.
+   * [1.198.0] Google sign-in and a new account come through it; a password reset hands back no
+   * session (the person signs in again, through login), so it cannot skip the second step either.
+   */
+  async signIn(user) {
+    const twoStep = await twoStepService.challengeFor(user);
+    if (twoStep) return { twoStep };
+    return sessionFor(user);
+  }
+
+  /** The second step: a code, or a recovery code. A session once it is right. [1.198.0] */
+  async verifyTwoStep({ ticket, code }) {
+    const { user, recoveryLeft } = await twoStepService.verify({ ticket, code });
+    const session = sessionFor(await userRepository.findByEmail(user.email));
+    return recoveryLeft === undefined ? session : { ...session, recoveryLeft };
+  }
+
+  /** Setting up the second step, step 1: the QR and the key to type. [1.198.0] */
+  async startTwoStepEnrolment({ ticket }) {
+    return twoStepService.startEnrolment({ ticket });
+  }
+
+  /** Setting up, step 2: the first code confirmed; the recovery codes, once, and a session. [1.198.0] */
+  async confirmTwoStepEnrolment({ ticket, code }) {
+    const { user, recoveryCodes } = await twoStepService.confirmEnrolment({ ticket, code });
+    return { ...sessionFor(await userRepository.findByEmail(user.email)), recoveryCodes };
   }
 
   /**
@@ -921,7 +922,7 @@ class AuthService {
       user = await userRepository.findByEmail(address);
     }
 
-    return sessionFor(user);
+    return this.signIn(user);
   }
 
   // UI/UX Modernization Phase 8: self-service profile photo. Replacing an existing avatar

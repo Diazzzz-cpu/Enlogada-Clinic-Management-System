@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { signIn, signInTo } from './helpers/auth.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { todayStr } from './helpers/dates.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The front desk works from one screen. [1.75.0]
@@ -28,7 +29,7 @@ test.describe("The Desk's Who's here box", () => {
 
   test.beforeAll(async () => {
     ctx = await request.newContext();
-    const token = (await (await ctx.post(`${API}/auth/login`, {
+    const token = (await (await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'receptionist@enlogada.com', password: PASSWORD },
     })).json()).data.token;
     const H = { Authorization: `Bearer ${token}` };

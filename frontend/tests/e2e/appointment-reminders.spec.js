@@ -4,6 +4,7 @@ import { selfPayProfile } from './helpers/patients.js';
 import { appointmentForm, bookableTestId, removeUnpaid } from './helpers/booking.js';
 import { nthWorkingDay, dateStr } from './helpers/dates.js';
 import { runScript } from './helpers/backendScript.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Appointment reminders are planned by the server itself. [1.130.0]
@@ -33,7 +34,7 @@ const eveningBefore = (date) => {
 
 test('a booking is planned a reminder for the evening before, and a move plans it again', async () => {
   const ctx = await request.newContext();
-  const token = (await (await ctx.post(`${API}/auth/login`, {
+  const token = (await (await signInApi(ctx, `${API}/auth/login`, {
     data: { email: 'client@enlogada.com', password: PASSWORD },
   })).json()).data.token;
   const auth = { Authorization: `Bearer ${token}` };

@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { registerClient, setAuthCode, TEST_CODE } from './helpers/accounts.js';
 import { fixturePerson, fixtureEmail } from './helpers/people.js';
 import { patientTypeId } from './helpers/patients.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A contact number belongs to one account. [1.174.0]
@@ -25,7 +26,7 @@ const freshNumber = () => `0955${String(Math.floor(Math.random() * 1e7)).padStar
 const asPlus63 = (n) => `+63 ${n.slice(1, 4)} ${n.slice(4, 7)} ${n.slice(7)}`;
 
 let ctx;
-const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 const auth = (token) => ({ Authorization: `Bearer ${token}` });
 const startSignup = (person, email, contactNumber) => ctx.post(`${API}/auth/register`, {
   data: { ...person, email, password: PASSWORD, contactNumber, acceptedTerms: true },

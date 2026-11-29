@@ -8,6 +8,7 @@ import { invite, myInvitations, accept } from './helpers/invitations.js';
 import { appointmentForm, dayWithNoBooking } from './helpers/booking.js';
 import { signIn } from './helpers/auth.js';
 import { openPortalTab } from './helpers/portal.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * One adult per patient account: its owner. [1.187.0]
@@ -114,7 +115,7 @@ test.describe('once the rule has begun', () => {
   });
 
   test('accepting: an adult only as the owner; a patient who cannot decide may go to a family member', async () => {
-    const reception = (await (await ctx.post(`${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: PASSWORD } })).json()).data.token;
+    const reception = (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: PASSWORD } })).json()).data.token;
     // registerClient proves the address with the sign-up code, so the invitation can be accepted.
     const { email, token } = await ownerAccount();
     const walkIn = async () => {

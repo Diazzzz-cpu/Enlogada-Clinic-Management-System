@@ -2,6 +2,7 @@
 import { test, expect } from 'playwright/test';
 import { signInOnPhone } from './helpers/auth.js';
 import { PORTAL_TABS, openBooking } from './helpers/portal.js';
+import { completeTwoStepInBrowser } from './helpers/twoStep.js';
 
 // The patient journey on a phone. [1.26.0]
 //
@@ -110,6 +111,8 @@ const signIn = async (page, email) => {
   await page.getByLabel(/email/i).first().fill(email);
   await page.getByLabel(/password/i).first().fill('Password123!');
   await page.getByRole('button', { name: /^sign in$/i }).last().click();
+  // [1.198.0] A role that asks for a second step: the code, as a person types it.
+  await completeTwoStepInBrowser(page, email);
   await page.waitForTimeout(2600);
 };
 

@@ -143,6 +143,9 @@ const authLimiter = rateLimit({
 });
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/reset-password', authLimiter);
+// [1.198.0] A wrong second-step code is a failed attempt like a wrong password.
+app.use('/api/auth/two-step/verify', authLimiter);
+app.use('/api/auth/two-step/enrol/confirm', authLimiter);
 // app.post, not app.use: app.use matches a PREFIX, so a limiter mounted on '/register' would also
 // count every '/register/verify'. These two match exactly.
 app.post('/api/auth/register/verify', authLimiter);

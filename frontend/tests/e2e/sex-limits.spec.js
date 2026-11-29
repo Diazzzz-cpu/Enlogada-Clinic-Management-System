@@ -6,6 +6,7 @@ import { appointmentForm, dayWithNoBooking, removeUnpaid } from './helpers/booki
 import { registerClient } from './helpers/accounts.js';
 import { signIn } from './helpers/auth.js';
 import { openBooking } from './helpers/portal.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Services for one sex only. [1.183.0]
@@ -34,7 +35,7 @@ let packageE;
 const visitsToRemove = [];
 const bookingsToRemove = [];
 
-const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 
 /** A walk-in for a new record of `sex`, carrying `testIds` / `packageIds`. Returns the raw response. */
 async function walkIn(sex, { testIds = [], packageIds = [], sexLimitReason } = {}) {

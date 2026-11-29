@@ -7,6 +7,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { appointmentForm, bookableTestId, removeUnpaid } from './helpers/booking.js';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Taking a mistake back. [1.156.0] Found by walking the staff side as [1.151.0] walked the patient's:
@@ -25,7 +26,7 @@ test.describe('Corrections [1.156.0]', () => {
   let labTestId;
 
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };
@@ -315,7 +316,7 @@ test.describe('Corrections [1.156.0]', () => {
 
       expect((await ctx.get(`${API}/auth/me`, { headers: auth(token) })).status(), 'the session in hand').toBe(401);
       expect((await ctx.get(`${API}/payments/transactions`, { headers: auth(token) })).status(), 'and what it could reach').toBe(401);
-      expect((await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).ok(), 'signing in again').toBe(false);
+      expect((await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).ok(), 'signing in again').toBe(false);
     });
   });
 
@@ -372,8 +373,8 @@ test.describe('Corrections [1.156.0]', () => {
       expect(done.status(), await done.text()).toBe(200);
 
       expect((await ctx.get(`${API}/auth/me`, { headers: auth(owner.token) })).status(), 'the old session ended').toBe(401);
-      expect((await ctx.post(`${API}/auth/login`, { data: { email: owner.email, password: PASSWORD } })).status()).toBe(401);
-      expect((await ctx.post(`${API}/auth/login`, { data: { email: newEmail, password: PASSWORD } })).status()).toBe(200);
+      expect((await signInApi(ctx, `${API}/auth/login`, { data: { email: owner.email, password: PASSWORD } })).status()).toBe(401);
+      expect((await signInApi(ctx, `${API}/auth/login`, { data: { email: newEmail, password: PASSWORD } })).status()).toBe(200);
 
       const log = await (await ctx.get(`${API}/admin/activity?limit=20`, { headers: auth(superAdmin) })).text();
       expect(log).toContain('auth.email_changed_at_clinic');

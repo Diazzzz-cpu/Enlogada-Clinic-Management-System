@@ -9,6 +9,7 @@ import { registerClient } from './helpers/accounts.js';
 import { patientTypeId } from './helpers/patients.js';
 import { API, CREDS, PNG, loginAs, ensureMethod } from './helpers/payments.js';
 import { expireHold } from './helpers/slotHold.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * What a patient found, going through the whole system as one. [1.151.0]
@@ -271,7 +272,7 @@ test.describe('What a patient found [1.151.0]', () => {
   test('odd requests are refused in words: no body, a password as a list, spaces, a very long address', async () => {
     const bare = await ctx.post(`${API}/auth/register`);
     expect(bare.status()).toBe(400);
-    const list = await ctx.post(`${API}/auth/login`, { data: { email: 'client@enlogada.com', password: [PASSWORD] } });
+    const list = await signInApi(ctx, `${API}/auth/login`, { data: { email: 'client@enlogada.com', password: [PASSWORD] } });
     expect(list.status()).toBe(400);
     const spaces = await ctx.post(`${API}/auth/register`, {
       data: { acceptedTerms: true, firstName: 'Lorna', lastName: 'Bacus', email: `spaces${Date.now()}@enlogada-e2e.test`, password: '            ' },

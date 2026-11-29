@@ -1,5 +1,6 @@
 // @ts-check
 import { expect } from 'playwright/test';
+import { completeTwoStepInBrowser } from './twoStep.js';
 
 /**
  * Signing in through the browser, in one place. [1.52.0]
@@ -47,6 +48,8 @@ export async function signIn(page, email, password = E2E_PASSWORD) {
   await page.fill('input[type="email"]', email);
   await page.fill('input[type="password"]', password);
   await page.locator('button[type="submit"]').click();
+  // [1.198.0] A role that asks for a second step: the code, as a person would type it.
+  await completeTwoStepInBrowser(page, email);
   await awaitSession(page, email);
 }
 
@@ -85,5 +88,6 @@ export async function signInOnPhone(page, email, password = E2E_PASSWORD) {
   await page.fill('input[type="email"]', email);
   await page.fill('input[type="password"]', password);
   await page.locator('button[type="submit"]').click();
+  await completeTwoStepInBrowser(page, email);
   await awaitSession(page, email);
 }

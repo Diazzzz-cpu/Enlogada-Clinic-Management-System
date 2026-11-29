@@ -4,6 +4,7 @@ import { signIn } from './helpers/auth.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A borrowed screen must not offer actions the borrower cannot perform. [1.53.0]
@@ -36,7 +37,7 @@ const QUEUE_ACTIONS = [
 ];
 
 async function permissionsOf(ctx, email) {
-  const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+  const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
   expect(res.ok(), `login ${email}`).toBeTruthy();
   return (await res.json()).data.user.permissions || [];
 }
@@ -48,7 +49,7 @@ test.describe('Borrowed screens offer only what the borrower can do', () => {
   // today, which is every run before the clinic opens.
   test.beforeAll(async () => {
     const ctx = await request.newContext();
-    const token = (await (await ctx.post(`${API}/auth/login`, {
+    const token = (await (await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'receptionist@enlogada.com', password: PASSWORD },
     })).json()).data.token;
     const H = { Authorization: `Bearer ${token}` };
@@ -133,7 +134,7 @@ test.describe('Borrowed screens offer only what the borrower can do', () => {
     // Ties the UI gate to the server's actual answer. If someone widens the Cashier's permissions
     // later, the buttons appear AND these stop being 403 — the two move together or this fails.
     const ctx = await request.newContext();
-    const token = (await (await ctx.post(`${API}/auth/login`, {
+    const token = (await (await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'cashier@enlogada.com', password: PASSWORD },
     })).json()).data.token;
     const auth = { Authorization: `Bearer ${token}` };
@@ -174,7 +175,7 @@ test.describe('An Admin reads the diagnostic screens without being offered what 
   let onWorklist;
   let released;
 
-  const tokenOf = async (email) => (await (await ctx.post(`${API}/auth/login`, {
+  const tokenOf = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, {
     data: { email, password: PASSWORD },
   })).json()).data.token;
 

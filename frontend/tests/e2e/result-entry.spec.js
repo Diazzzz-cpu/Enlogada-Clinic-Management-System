@@ -2,6 +2,8 @@
 import { test, expect, request } from 'playwright/test';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
+import { completeTwoStepInBrowser } from './helpers/twoStep.js';
 
 /**
  * A result is its report file, and nothing typed. [1.109.0]
@@ -27,7 +29,7 @@ test.describe('Result entry', () => {
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };
@@ -94,6 +96,7 @@ test.describe('Result entry', () => {
     await page.fill('input[type="email"]', 'lab@enlogada.com');
     await page.fill('input[type="password"]', PASSWORD);
     await page.locator('button[type="submit"]').click();
+    await completeTwoStepInBrowser(page, 'lab@enlogada.com');
     await page.getByRole('button', { name: 'Laboratory Worklist', exact: true }).first().click({ timeout: 20000 });
 
     await page.getByPlaceholder('Search patient, test, queue...').fill(patient.last_name);

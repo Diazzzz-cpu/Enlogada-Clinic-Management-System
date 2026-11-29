@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { signIn } from './helpers/auth.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { todayStr } from './helpers/dates.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Today — every member of staff's first screen. [1.77.0]
@@ -52,7 +53,7 @@ test.describe('Today', () => {
 
   test("a visit with nothing on it is the desk's to fix, and Add tests opens it on the Desk", async ({ page }) => {
     const ctx = await request.newContext();
-    const token = (await (await ctx.post(`${API}/auth/login`, {
+    const token = (await (await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'receptionist@enlogada.com', password: PASSWORD },
     })).json()).data.token;
     const H = { Authorization: `Bearer ${token}` };
@@ -179,7 +180,7 @@ test.describe('Today', () => {
 
   test('a Receptionist who is also a Cashier gets one "Needs you now" and both days', async ({ page }) => {
     const ctx = await request.newContext();
-    const exists = (await ctx.post(`${API}/auth/login`, {
+    const exists = (await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'multirole@enlogada.com', password: PASSWORD },
     })).ok();
     await ctx.dispose();

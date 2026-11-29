@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 import {
   API, CREDS, loginAs, billedVisit, submitProof, ensureMethod,
 } from './helpers/payments.js';
@@ -33,7 +34,7 @@ test.describe('Proof of payment review', () => {
 
   test.beforeAll(async () => {
     ctx = await request.newContext();
-    const res = await ctx.post(`${API}/auth/login`, { data: CREDS.cashier });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: CREDS.cashier });
     expect(res.ok()).toBeTruthy();
     token = (await res.json()).data.token;
   });
@@ -279,7 +280,7 @@ test.describe('Proof of payment review', () => {
   });
 
   test('only a cashier reaches the queue — a technician does not', async () => {
-    const labLogin = await ctx.post(`${API}/auth/login`, {
+    const labLogin = await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'lab@enlogada.com', password: CREDS.cashier.password },
     });
     const labToken = (await labLogin.json()).data.token;

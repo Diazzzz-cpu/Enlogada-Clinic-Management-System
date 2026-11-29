@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { signInTo } from './helpers/auth.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The cash count in the Departments report. [1.177.0]
@@ -22,7 +23,7 @@ let ctx;
 let cashier;
 let admin;
 const stamp = `E2E-CASH-${Date.now()}`;
-const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 const activity = async () => (await (await ctx.get(`${API}/admin/activity`, { headers: auth(admin), params: { limit: 50 } })).json()).data.entries;
 
 test.beforeAll(async () => {

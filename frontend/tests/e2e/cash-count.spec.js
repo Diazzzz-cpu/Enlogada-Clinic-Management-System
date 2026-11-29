@@ -7,6 +7,7 @@ import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.j
 import { patientTypeId } from './helpers/patients.js';
 import { dateStr } from './helpers/dates.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The end-of-day cash count. [1.150.0]
@@ -46,7 +47,7 @@ test.describe('The cash count', () => {
   let reception, desk, clinicAdmin, lab;
   let labTest;
 
-  const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+  const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
   const dayOf = async (date = today(), token = desk) =>
     (await (await ctx.get(`${API}/cash-counts/day`, { headers: auth(token), params: { date } })).json()).data;
   const save = (data, token = desk) => ctx.post(`${API}/cash-counts`, { headers: auth(token), data });

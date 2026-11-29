@@ -9,6 +9,7 @@ import { expireHold } from './helpers/slotHold.js';
 import { runScript } from './helpers/backendScript.js';
 import { signIn } from './helpers/auth.js';
 import { openPortalTab } from './helpers/portal.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Payment first, for every booking. [1.132.0]
@@ -36,7 +37,7 @@ test.describe('Payment first, for every booking', () => {
   const booked = [];   // unpaid bookings to free afterwards
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
-  const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+  const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 
   /** A free slot on a day of this spec's own, far from the other booking specs' days. */
   const nextSlot = async () => {

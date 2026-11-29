@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { signIn } from './helpers/auth.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Asking for a slice, and asking for it again. [1.58.0]
@@ -33,7 +34,7 @@ const API = `${BACKEND_URL}/api`;
 const PASSWORD = 'Password123!';
 
 async function login(ctx, email) {
-  const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+  const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
   expect(res.ok(), `login ${email}`).toBeTruthy();
   return (await res.json()).data.token;
 }

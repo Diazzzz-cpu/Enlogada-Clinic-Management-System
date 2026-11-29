@@ -7,6 +7,7 @@ import { runScript } from './helpers/backendScript.js';
 import { appointmentForm, bookableTestId, removeUnpaid } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { holdSlot, expireHold } from './helpers/slotHold.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Unpaid is temporary. [1.131.0]
@@ -30,7 +31,7 @@ test.describe('Unpaid is temporary', () => {
   const moved = [];
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
-  const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+  const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
   const backdate = (visitId, days) => runScript('e2eBackdateVisit.js', [`--visit=${visitId}`, `--days=${days}`], 'backdate visit');
   const sweep = () => runScript('removeExpiredUnpaid.js', [], 'remove expired unpaid');
   const visitStatus = async (id) => (await ctx.get(`${API}/visits/${id}`, { headers: auth(reception) })).status();

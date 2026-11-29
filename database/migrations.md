@@ -1,5 +1,19 @@
 # Database Migration & Schema History
 
+## [1.190.0] - 2026-11-29 (A birthdate is a calendar date, never a moment)
+
+No schema. The correction dialog (`PatientEditDialog`) and the portal's profile form (`usePatientProfiles`)
+read a birthdate through `new Date(...)` and local getters, so on a computer whose time zone was not the
+clinic's on that date the birthdate came up a day early: Windows set to Singapore used UTC+7:30 before
+1982, and a patient born on 14 March 1980 was offered 1980-03-13, which saving unchanged would have
+written back. `lib/date.js` `calendarDate` takes a YYYY-MM-DD value as written and reads an instant (how
+the API sends a DATE today) on the clinic's calendar (`CLINIC_TIME_ZONE`, `VITE_CLINIC_TIMEZONE`, default
+Asia/Manila), whatever the browser is set to. Unit-tested with 1980 dates. `patient-edit.spec.js` and
+`patient-edit-ui.spec.js` failed on this PC for exactly this reason.
+
+Recommended, not done: the server could send DATE columns as text (a pg type parser for 1082), so no
+client ever has a moment to misread. It changes every date the API sends, so it is a change of its own.
+
 ## [1.189.0] - 2026-11-29 (The portal's guided tour)
 
 One column, with its own script, folded into `schema.sql`:

@@ -7,7 +7,7 @@ import api from '../../config/api';
 import { validatePatientProfile } from '../../validations/patientValidation';
 import { AlertCircle, AlertTriangle } from 'lucide-react';
 import { DateField, BIRTHDATE_YEAR_RANGE } from '../ui/date-field';
-import { todayStr } from '../../lib/date';
+import { todayStr, calendarDate } from '../../lib/date';
 import { toastSuccess } from '../../lib/toast';
 import { toMobileInput } from '../../lib/phone';
 
@@ -29,13 +29,8 @@ import { toMobileInput } from '../../lib/phone';
  */
 const FIELDS = ['patientTypeId', 'firstName', 'lastName', 'birthdate', 'sex', 'address', 'contactNumber', 'emergencyContactName', 'emergencyContactNumber', 'email'];
 
-/** A DATE arriving as a UTC instant, as the calendar date an <input type="date"> wants. */
-const toDateInput = (value) => {
-  if (!value) return '';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+/** A birthdate as the calendar date an <input type="date"> wants, never moved by the browser's clock. [1.190.0] */
+const toDateInput = calendarDate;
 
 const fromPatient = (patient) => ({
   patientTypeId: patient?.patient_type_id ? String(patient.patient_type_id) : '',

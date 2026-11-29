@@ -1297,6 +1297,8 @@ anywhere else.
 
 **A screen's default date follows the calendar.** `[1.172.0]` `useState(todayStr())` is read once, so a PC left on overnight showed yesterday as today. A date filter that starts as today uses `hooks/useFollowingToday.js`: it follows midnight until the person picks a date. `overnight.spec.js`.
 
+**A birthdate is a calendar date, never a moment.** `[1.190.0]` Read one for a date field with `lib/date.js` `calendarDate`, never through `new Date()` and local getters: on a computer whose zone was not the clinic's on that date (Windows set to Singapore used UTC+7:30 before 1982) a 1980 birthdate came up a day early, and saving the form unchanged would have moved it. Recommended and not done: the server sending DATE columns as text.
+
 **Dates: never use `toISOString()` for "today".** It returns the **UTC** date, which in Philippine time (UTC+8) is *yesterday* between midnight and 08:00 — silently, with no error. Postgres `CURRENT_DATE` is the server's local date, so the two disagree every morning. Frontend code uses `frontend/src/lib/date.js` (`todayStr` / `daysAgoStr`, built from local getters); backend code derives date strings **in SQL** rather than in JavaScript. This bug shipped twice: in four dashboard `todayStr` helpers, and in the receipt-number generator.
 
 **A booking joins the queue when the patient checks in.** `[1.92.0]` Steven's pick. A booking

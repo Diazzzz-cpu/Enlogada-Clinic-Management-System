@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import api from '../config/api';
 import { validatePatientProfile } from '../validations/patientValidation';
 import { useAuth } from '../contexts/AuthContext';
+import { calendarDate } from '../lib/date';
 
 const BLANK_PROFILE = {
   firstName: '',
@@ -17,19 +18,8 @@ const BLANK_PROFILE = {
   thisIsMe: false,
 };
 
-/**
- * pg returns birthdate as a full ISO instant (see the Module 3 report for why), so it is
- * converted to the local calendar date an `<input type="date">` expects — built from local
- * getters, never toISOString, which in Philippine time would shift the day backwards.
- */
-const toDateInputValue = (value) => {
-  if (!value) return '';
-  const d = new Date(value);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-};
+/** A birthdate as the calendar date an `<input type="date">` expects (lib/date.js calendarDate). [1.190.0] */
+const toDateInputValue = calendarDate;
 
 /**
  * The patient profiles one account owns, and which of them is currently being viewed.

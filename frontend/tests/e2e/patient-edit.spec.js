@@ -59,10 +59,12 @@ test.describe('Patient record corrections', () => {
    * 1990-01-01 Philippine time as "1989-12-31T16:00:00.000Z", so slicing hands back the previous
    * day and the birthdate walks backwards once per save. Local getters, same as the edit dialog.
    */
-  const toDateInput = (value) => {
-    const d = new Date(value);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
+  // [1.190.0] A DATE the API sends as an instant, read on the clinic's calendar as the app reads it
+  // (lib/date.js calendarDate). Local getters gave the day before on a PC whose zone was not
+  // Manila's on that date (Windows set to Singapore was UTC+7:30 before 1982).
+  const toDateInput = (value) => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date(value));
 
   const asPayload = (p, overrides = {}) => ({
     patientTypeId: p.patient_type_id,

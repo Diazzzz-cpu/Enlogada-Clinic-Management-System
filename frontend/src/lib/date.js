@@ -177,3 +177,39 @@ export function formatDateTimeParts(value) {
     time: d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true }),
   };
 }
+
+/**
+ * The clinic's time zone. The server pins its own clock to it (CLINIC_TIMEZONE, [1.145.0]), so a DATE
+ * column it sends as an instant is midnight there.
+ */
+export const CLINIC_TIME_ZONE = import.meta.env?.VITE_CLINIC_TIMEZONE || 'Asia/Manila';
+
+const CLINIC_DAY = (() => {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: CLINIC_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+  } catch {
+    return null;
+  }
+})();
+
+/**
+ * A calendar date (a birthdate) as YYYY-MM-DD, never moved by the browser's clock. [1.190.0]
+ *
+ * A birthdate is a date, not a moment. Read through `new Date(...)` and local getters, it was a day
+ * early on a computer whose time zone is not the clinic's for that date: Windows set to Singapore
+ * used UTC+7:30 before 1982, so midnight in Manila on 14 March 1980 was 23:30 on the 13th there, and
+ * the correction dialog offered 1980-03-13 for a patient born on the 14th. Saving it unchanged would
+ * have moved the birthdate.
+ *
+ * A YYYY-MM-DD value is taken as written. An instant (how the API sends a DATE today) is read on the
+ * clinic's calendar, which is the calendar the server wrote it on, whatever the browser is set to.
+ */
+export function calendarDate(value) {
+  if (!value) return '';
+  const text = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const d = new Date(text);
+  if (Number.isNaN(d.getTime())) return '';
+  if (CLINIC_DAY) return CLINIC_DAY.format(d);
+  return text.slice(0, 10);
+}

@@ -370,20 +370,37 @@ test('the Services page at 320 and 360 px: one package at a time, the price list
 });
 
 test('the licence form and its removal fit a 320 px phone', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
-  await signInOnPhone(page, 'clinicadmin@enlogada.com');
-  await openOnPhone(page, 'staff');
-  await page.getByTestId('licence-add').click();
-  const form = page.getByTestId('licence-form');
-  await expect(form).toBeVisible();
-  expect(await sideways(page), 'the licence form').toEqual([]);
-  await form.getByRole('button', { name: 'Cancel' }).click();
-  const row = page.getByTestId('licence-row').first();
-  if (await row.count()) {
-    await row.getByRole('button', { name: /^Remove/ }).click();
-    await expect(page.getByRole('dialog')).toContainText('Remove');
-    expect(await sideways(page), 'the removal confirmation').toEqual([]);
-    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  // A licence of its own, so the removal half always runs rather than only when one was left on
+  // file; an E2E- number, which the purge also removes. Deleted again below.
+  const ctx = await request.newContext();
+  const admin = (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: 'clinicadmin@enlogada.com', password: PASSWORD } })).json()).data.token;
+  const person = fixturePerson();
+  const made = await ctx.post(`${API}/admin/licenses`, {
+    headers: auth(admin),
+    data: { holderName: `${person.firstName} ${person.lastName}`, profession: 'Pathologist', licenseNumber: `E2E-${Date.now().toString(36)}`, expiresOn: nthWorkingDay(200), signsFor: ['Laboratory'] },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const licenceId = (await made.json()).data.license.id;
+  try {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await signInOnPhone(page, 'clinicadmin@enlogada.com');
+    await openOnPhone(page, 'staff');
+    await page.getByTestId('licence-row').first().waitFor({ timeout: 15000 });
+    await page.getByTestId('licence-add').click();
+    const form = page.getByTestId('licence-form');
+    await expect(form).toBeVisible();
+    expect(await sideways(page), 'the licence form').toEqual([]);
+    await form.getByRole('button', { name: 'Cancel' }).click();
+    const row = page.getByTestId('licence-row').first();
+    if (await row.count()) {
+      await row.getByRole('button', { name: /^Remove/ }).click();
+      await expect(page.getByRole('dialog')).toContainText('Remove');
+      expect(await sideways(page), 'the removal confirmation').toEqual([]);
+      await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    }
+  } finally {
+    await ctx.delete(`${API}/admin/licenses/${licenceId}`, { headers: auth(admin) });
+    await ctx.dispose();
   }
 });
 

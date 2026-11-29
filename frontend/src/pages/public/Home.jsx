@@ -5,6 +5,8 @@ import PageShell from '../../components/ui/page-shell';
 import { Button } from '../../components/ui/button';
 import HeroQuickDock from '../../components/public/HeroQuickDock';
 import HeroCarousel from '../../components/public/HeroCarousel';
+import AnnouncementBanner from '../../components/public/AnnouncementBanner';
+import { useShowingAnnouncements } from '../../lib/announcements';
 import SectionHeading from '../../components/public/SectionHeading';
 import FeatureCard from '../../components/public/FeatureCard';
 import DecorBlobs from '../../components/public/DecorBlobs';
@@ -99,6 +101,8 @@ const Home = ({ onNavigate, section = null }) => {
   }, [section]);
 
   const go = (tab) => onNavigate?.(tab);
+  // [1.176.0] The clinic's announcements, at the top of the hero, while there are any.
+  const announcements = useShowingAnnouncements();
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
@@ -121,7 +125,14 @@ const Home = ({ onNavigate, section = null }) => {
             { id: 'sign', src: clinicSign, position: '50% 45%' },
           ]}
         />
-        <div className="relative z-[1] flex flex-1 items-end pb-32 pt-36 sm:pb-40">
+        {/* [1.176.0] Under the floating header, above the headline: the first thing read. The hero's
+            content moves up to make room only while one is showing. */}
+        {announcements.length > 0 && (
+          <PageShell width="5xl" className="relative z-[1] pt-24 sm:pt-28">
+            <AnnouncementBanner items={announcements} className="mx-auto max-w-3xl" />
+          </PageShell>
+        )}
+        <div className={`relative z-[1] flex flex-1 items-end pb-32 sm:pb-40 ${announcements.length > 0 ? 'pt-10' : 'pt-36'}`}>
           <PageShell className="flex flex-col items-center text-center">
             {/* Each department wraps as a whole — on a phone the plain string broke inside "X-Ray". */}
             <Reveal as="p" className="m-0 text-meta font-semibold uppercase tracking-[0.2em] text-aurora-soft">

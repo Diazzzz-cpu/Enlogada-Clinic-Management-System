@@ -2,7 +2,7 @@ import React, { forwardRef } from 'react';
 import { ReportDocument, ReportSection, ReportFigures, ReportTable, ReportColumns } from './ReportDocument';
 import { formatCurrency } from '../../lib/currency';
 import { formatDate } from '../../lib/date';
-import { DENOMINATIONS, outcomeWords, pieceLabel, pileValue } from '../../lib/cashCount';
+import { DENOMINATIONS, outcomeWords, pieceLabel, pileValue, DAY_OUTCOME_WORDS } from '../../lib/cashCount';
 
 /**
  * What each Reports tab puts on paper. [1.117.0]
@@ -125,6 +125,66 @@ export const OperationsPrint = forwardRef(function OperationsPrint({ report, sta
           }}
           empty="Nothing was sold in this period."
         />
+      ),
+    });
+  }
+
+  // [1.177.0] The drawer: the period's totals, each irregular day with why and its note, the counts a
+  // recount replaced, and every day.
+  const cash = report?.cashCount;
+  if (cash) {
+    const s = cash.summary;
+    const signed = (n) => `${Number(n) > 0 ? '+' : ''}${formatCurrency(n)}`;
+    sections.push({
+      title: 'Cash count',
+      note: 'Every day that took cash. Irregular: short, over, not counted, recounted, or cash taken after the count.',
+      body: (
+        <>
+          <ReportFigures items={[
+            { label: 'Days with cash', value: `${s.days} (${s.counted} counted)` },
+            { label: 'Balanced', value: s.balanced },
+            { label: 'Short', value: `${s.shortDays} · ${formatCurrency(s.shortAmount)}` },
+            { label: 'Over', value: `${s.overDays} · ${formatCurrency(s.overAmount)}` },
+            { label: 'Net difference', value: signed(s.netDifference) },
+            { label: 'Not counted', value: s.notCounted },
+            { label: 'Recounted', value: s.recountedDays },
+            { label: 'Overpayments handed back', value: formatCurrency(s.overpaymentsHandedBack) },
+          ]} />
+          <ReportTable
+            columns={[
+              { key: 'date', label: 'Irregular day' },
+              { key: 'why', label: 'Why', render: (r) => r.reasons.join(', ') },
+              { key: 'difference', label: 'Difference', align: 'right', render: (r) => (r.count ? signed(r.count.difference) : '—') },
+              { key: 'note', label: 'Note', render: (r) => (r.count?.note || (r.count ? '' : 'Never counted')) },
+              { key: 'by', label: 'Counted by', render: (r) => (r.count ? `${r.count.countedBy}${r.drawerName ? ` (${r.drawerName}'s drawer)` : ''}` : '—') },
+            ]}
+            rows={cash.irregular}
+            empty="No irregularities: every day that took cash was counted, and every count balanced."
+          />
+          {cash.irregular.some((d) => d.replacedCounts.length) && (
+            <ReportTable
+              columns={[
+                { key: 'date', label: 'Replaced count' },
+                { key: 'counted', label: 'Counted', align: 'right', render: (r) => formatCurrency(r.counted) },
+                { key: 'difference', label: 'Difference', align: 'right', render: (r) => signed(r.difference) },
+                { key: 'countedBy', label: 'Counted by' },
+                { key: 'note', label: 'Note', render: (r) => r.note || '' },
+              ]}
+              rows={cash.irregular.flatMap((d) => d.replacedCounts.map((r) => ({ ...r, date: d.date })))}
+            />
+          )}
+          <ReportTable
+            columns={[
+              { key: 'date', label: 'Day' },
+              { key: 'cash', label: 'Cash taken', align: 'right', render: (r) => formatCurrency(r.cash) },
+              { key: 'expected', label: 'Should be in drawer', align: 'right', render: (r) => (r.count ? formatCurrency(r.count.expectedInDrawer) : '—') },
+              { key: 'counted', label: 'Counted', align: 'right', render: (r) => (r.count ? formatCurrency(r.count.counted) : '—') },
+              { key: 'result', label: 'Result', render: (r) => DAY_OUTCOME_WORDS[r.outcome] || r.outcome },
+            ]}
+            rows={cash.days}
+            empty="No cash was taken in this period."
+          />
+        </>
       ),
     });
   }

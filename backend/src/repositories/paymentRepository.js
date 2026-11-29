@@ -460,6 +460,11 @@ class PaymentRepository {
    * @param {{reference: string, method: string, visitId: number, paymentsOnly?: boolean}} params
    *   `paymentsOnly` leaves out proofs still waiting: approving one asks only whether the money has
    *   already been taken, so two old proofs cannot each block the other.
+   *
+   * [1.175.0] A Short transfer holds its reference: it is real money confirmed (or sent) for another
+   * visit's bill, and reusing it would let one transfer count twice. So does every transfer behind a
+   * paid receipt, the second of two included, whose reference is not the receipt's own; those are
+   * held even when approving (`paymentsOnly`), as only proofs still waiting are left out then.
    * @returns {Promise<{receipt_number: string|null}|undefined>}
    */
   async findReferenceUse({ reference, method, visitId, paymentsOnly = false }) {
@@ -474,11 +479,12 @@ class PaymentRepository {
        SELECT NULL
          FROM payment_submissions s
          LEFT JOIN payment_methods m ON m.id = s.payment_method_id
-        WHERE NOT $4::boolean
-          AND s.patient_visit_id <> $1
+        WHERE s.patient_visit_id <> $1
           -- [1.155.0] A verified proof whose receipt went back no longer holds its reference: the
           -- patient may use that transfer on the right booking.
-          AND (s.status = 'Pending' OR (s.status = 'Verified' AND EXISTS (
+          AND ((s.status = 'Pending' AND NOT $4::boolean)
+               OR s.status = 'Short'
+               OR (s.status = 'Verified' AND EXISTS (
                 SELECT 1 FROM payments held WHERE held.id = s.payment_id AND held.payment_status = 'Paid')))
           AND COALESCE(m.kind, 'GCash') = $2
           AND UPPER(TRIM(s.reference_number)) = UPPER(TRIM($3))

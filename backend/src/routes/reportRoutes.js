@@ -32,6 +32,9 @@ router.get('/hmo-claims', verifyToken, authorizeStaff, authorizePermissions('rep
 // three is refused outright rather than handed an empty object. So the response is the union of
 // what you are already allowed to see, assembled in one request instead of three.
 router.get('/operations', verifyToken, authorizeStaff, reportController.getOperations);
+// [1.177.0] Printing it is recorded in the Activity Log, with what its cash count said. Gated as the
+// report is: the service refuses anyone holding none of the permissions it covers.
+router.post('/operations/printed', verifyToken, authorizeStaff, reportController.recordOperationsPrinted);
 
 // [1.62.0] Turnaround against target, arrivals by hour, and the revenue trend's comparative
 // overlay — the aggregations behind the analytics charts.

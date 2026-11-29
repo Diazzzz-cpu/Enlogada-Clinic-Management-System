@@ -1,10 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock, AlertCircle, AlertTriangle, Upload, Copy, Check, QrCode, FileText, X, ScanLine, Download, ExternalLink } from 'lucide-react';
+import { Clock, AlertCircle, AlertTriangle, Upload, Check, QrCode, ScanLine, Download, ExternalLink, Info, Phone } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { formatCurrency } from '../../lib/currency';
 import { AMOUNT_TOLERANCE } from '../../lib/paymentReview';
+import { ConfirmDialog } from '../ui/confirm-dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../ui/dialog';
+import { useClinic } from '../../lib/clinic';
 import { usePaymentSubmission } from '../../hooks/usePaymentSubmission';
+import { CopyField, ProofPreview } from './payFields';
+import TopUpDialog from './TopUpDialog';
 import api from '../../config/api';
 
 /**
@@ -127,85 +132,6 @@ function MethodQr({ methodId, label, kind }) {
   );
 }
 
-/** `display` is what is shown when it differs from what is copied: "₱4,000.00" on screen, "4000" into a banking app. */
-function CopyField({ label, value, display }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Clipboard is unavailable over plain http and in some embedded browsers. The number is
-      // still on screen and selectable, so this fails quietly rather than claiming success.
-    }
-  };
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-lg bg-surface px-2.5 py-1.5 ring-1 ring-inset ring-line">
-      <span className="min-w-0">
-        <span className="block text-micro font-semibold uppercase tracking-[0.1em] text-slate-400">{label}</span>
-        <span className="block truncate font-mono text-note font-bold tabular-nums text-slate-900">{display ?? value}</span>
-      </span>
-      <button
-        type="button"
-        onClick={copy}
-        aria-label={`Copy ${label}`}
-        className="flex h-7 w-7 flex-shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200"
-      >
-        {copied ? <Check className="h-3.5 w-3.5 text-brand-600" /> : <Copy className="h-3.5 w-3.5" />}
-      </button>
-    </div>
-  );
-}
-
-/**
- * What the patient is about to send, shown back to them.
- *
- * The single cheapest way to stop an unreadable screenshot reaching a cashier: at thumbnail size
- * it is obvious whether the figures are legible, and correcting it here costs one click instead of
- * a rejection, a phone call and a second upload.
- */
-function ProofPreview({ file, onClear }) {
-  const [src, setSrc] = useState('');
-
-  React.useEffect(() => {
-    if (!file || file.type === 'application/pdf') { setSrc(''); return undefined; }
-    const url = URL.createObjectURL(file);
-    setSrc(url);
-    // Revoked on replacement as well as unmount: picking three files in a row would otherwise
-    // leak two blobs for the life of the page.
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-
-  if (!file) return null;
-
-  return (
-    <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-line bg-surface p-2">
-      {src ? (
-        <img src={src} alt="" className="h-16 w-16 flex-shrink-0 rounded-md border border-line object-cover" />
-      ) : (
-        <span className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-md border border-line bg-slate-50 text-slate-400">
-          <FileText className="h-6 w-6" aria-hidden="true" />
-        </span>
-      )}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-fine font-semibold text-slate-800">{file.name}</span>
-        <span className="block text-fine text-slate-500">
-          {(file.size / 1024).toFixed(0)} KB — check the reference and amount are readable
-        </span>
-      </span>
-      <button
-        type="button"
-        onClick={onClear}
-        aria-label="Remove this file"
-        className="flex h-7 w-7 flex-shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-slate-100 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-700"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
-    </div>
-  );
-}
-
 /**
  * What the automatic read of the screenshot made of it. [1.62.0]
  *
@@ -244,6 +170,9 @@ function ScanWarning({ title, children }) {
   );
 }
 
+/** [1.175.0] The amount the reader saw, or NaN. */
+const scannedAmount = (scan) => (scan?.scanned && scan.amount !== null && scan.amount !== undefined ? Number(scan.amount) : NaN);
+
 function ScanAssist({ scanning, scan, amountDue }) {
   if (scanning) {
     return (
@@ -261,18 +190,24 @@ function ScanAssist({ scanning, scan, amountDue }) {
   if (!scan.reference_number && !readAmount) return null;
 
   // Only when both figures are real. An unknown amount due is not a mismatch with anything.
-  const amountDiffers = readAmount && Number.isFinite(due) && due > 0 && Math.abs(read - due) > AMOUNT_TOLERANCE;
+  // [1.175.0] LESS opens the pay panel's own dialog instead of a warning here; MORE is a notice.
+  const sentMore = readAmount && Number.isFinite(due) && due > 0 && read - due > AMOUNT_TOLERANCE;
 
-  if (scan.is_duplicate || amountDiffers) {
+  if (scan.is_duplicate || sentMore) {
     const prior = scan.duplicate_of || {};
     return (
       <>
-        {amountDiffers && (
-          <ScanWarning title="The amount does not match.">
-            Your screenshot seems to show <strong className="font-semibold">{formatCurrency(read)}</strong>,
-            but this booking is <strong className="font-semibold">{formatCurrency(due)}</strong>. The
-            clinic can only confirm the full amount — please check you attached the right screenshot.
-          </ScanWarning>
+        {sentMore && (
+          <p role="status" data-testid="scan-more" className="m-0 mt-2 flex items-start gap-2 rounded-lg border border-azure-200 bg-azure-50 p-2.5 text-fine leading-relaxed text-slate-800">
+            <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-azure-700" aria-hidden="true" />
+            <span>
+              Your screenshot seems to show <strong className="font-semibold">{formatCurrency(read)}</strong>, more than
+              this booking&apos;s <strong className="font-semibold">{formatCurrency(due)}</strong>. The clinic records only
+              the bill. Once the cashier confirms the amount, the extra{' '}
+              <strong className="font-semibold">{formatCurrency(read - due)}</strong> is handed back to you at the counter on
+              your appointment day.
+            </span>
+          </p>
         )}
         {scan.is_duplicate && (
           <ScanWarning title="This reference has been used before.">
@@ -346,7 +281,26 @@ function FinalTestsCheck({ tests, amountDue, confirmed, onChange }) {
 }
 
 export default function PayBookingPanel({ visitId, amountDue, tests = [], onSettled, onRefused }) {
-  const pay = usePaymentSubmission(visitId, { onSettled, onRefused });
+  const pay = usePaymentSubmission(visitId, { onSettled, onRefused, amountDue });
+  const clinic = useClinic();
+  // [1.175.0] The screenshot read LESS than the bill: a dialog asks which it is, rather than a
+  // warning the patient scrolls past. Opened once per screenshot read.
+  const [lessOpen, setLessOpen] = useState(false);
+  const [topupOpen, setTopupOpen] = useState(false);
+  const [fullAsked, setFullAsked] = useState(false);
+  const read = scannedAmount(pay.scan);
+  const readLess = Number.isFinite(read) && read > 0 && Number(amountDue) - read > AMOUNT_TOLERANCE;
+  // Not again for a screenshot whose pop-up was answered (pay.amountNoticeAnswered): the panel is rebuilt
+  // after a refused send or a reload, and the same screenshot is read again.
+  const { amountNoticeAnswered, markAmountNoticeSeen } = pay;
+  useEffect(() => { if (readLess && !amountNoticeAnswered) setLessOpen(true); }, [pay.scan, readLess, amountNoticeAnswered]);
+  // [1.175.0] MORE than the bill: anything about money is said explicitly, so the same pop-up as the
+  // underpaid case, only informing (the patient may still send it). The notice under the file stays.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const readMore = Number.isFinite(read) && read > 0 && read - Number(amountDue) > AMOUNT_TOLERANCE;
+  useEffect(() => { if (readMore && !amountNoticeAnswered) setMoreOpen(true); }, [pay.scan, readMore, amountNoticeAnswered]);
+  // Closed by its button, the X or Escape: answered, for this screenshot.
+  const closeMore = (open) => { setMoreOpen(open); if (!open) markAmountNoticeSeen(); };
   // [1.173.0] A refusal is said beside the button that was pressed, and brought into view. It sat at
   // the top of the form, so on a phone, scrolled down to Send for verification, a missing reference
   // or a dropped upload looked like a button that did nothing.
@@ -388,6 +342,73 @@ export default function PayBookingPanel({ visitId, amountDue, tests = [], onSett
           Nothing further to send. Your booking pass is on this booking in{' '}
           <strong>Visits</strong>.
         </p>
+      </div>
+    );
+  }
+
+  // [1.175.0] Short: the clinic confirmed part of it. The booking is kept, and the rest goes to the
+  // same account, at most two transfers in all; after that, at the clinic.
+  if (pay.short) {
+    const first = pay.firstShort;
+    const account = pay.methods.find((m) => String(m.id) === String(first?.payment_method_id)) || null;
+    const contact = (
+      <p className="m-0 mt-1 flex flex-wrap items-center gap-x-2 text-fine text-slate-700">
+        <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+        <a href={`tel:${clinic.phone.replace(/\s/g, '')}`} className="font-semibold text-azure-700">{clinic.phone}</a>
+        <span aria-hidden="true">·</span>
+        <a href={`mailto:${clinic.email}`} className="font-semibold text-azure-700 [overflow-wrap:anywhere]">{clinic.email}</a>
+      </p>
+    );
+    return (
+      <div data-testid="pay-short" className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5">
+        <p className="m-0 flex items-center gap-1.5 text-note font-semibold text-amber-900">
+          <AlertTriangle className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          {formatCurrency(pay.remaining)} still to pay
+        </p>
+        <p className="m-0 text-fine leading-relaxed text-amber-900">
+          The clinic received <strong>{formatCurrency(pay.received)}</strong> of your{' '}
+          <strong>{formatCurrency(amountDue)}</strong> bill. Your booking is kept for you while the rest is paid,
+          and is confirmed once it is.
+        </p>
+        {pay.rejected && (
+          <p data-testid="proof-rejected" className="m-0 text-fine leading-relaxed text-rose-700">
+            Your last transfer could not be confirmed: {pay.rejected.review_note}
+          </p>
+        )}
+        {pay.capReached ? (
+          <div data-testid="pay-at-clinic">
+            <p className="m-0 text-fine leading-relaxed text-amber-900">
+              Two transfers have been sent for this booking, so please settle the rest at the clinic: the
+              cashier can record a further transfer to the same account for you.
+            </p>
+            {contact}
+          </div>
+        ) : !account ? (
+          <div data-testid="pay-account-gone">
+            <p className="m-0 text-fine leading-relaxed text-amber-900">
+              The account your first transfer went to is no longer published, so the rest cannot be sent
+              here. Please contact the clinic.
+            </p>
+            {contact}
+          </div>
+        ) : (
+          <>
+            <Button type="button" className="w-full" onClick={() => { pay.resetTopup(); setTopupOpen(true); }}>
+              Send the remaining {formatCurrency(pay.remaining)}
+            </Button>
+            <TopUpDialog
+              open={topupOpen}
+              onOpenChange={setTopupOpen}
+              mode="topup"
+              account={account}
+              paid={pay.received}
+              remaining={pay.remaining}
+              bill={Number(amountDue)}
+              pay={pay}
+              visitId={visitId}
+            />
+          </>
+        )}
       </div>
     );
   }
@@ -561,6 +582,92 @@ export default function PayBookingPanel({ visitId, amountDue, tests = [], onSett
           </form>
         </>
       )}
+
+      {/* [1.175.0] The screenshot read less than the bill. Two ways on, and nothing sent until one
+          is chosen: the rest now, to the same account, or the patient's word that the screenshot
+          shows the full amount (asked twice, since the booking stays unconfirmed if it does not). */}
+      {readLess && (
+        <Dialog open={lessOpen} onOpenChange={setLessOpen}>
+          <DialogContent className="max-w-md" data-testid="scan-less">
+            <DialogHeader>
+              <DialogTitle className="text-lg font-bold text-slate-900">Your screenshot shows less than the bill</DialogTitle>
+              <DialogDescription>Check it before you send it: the clinic confirms the booking once the whole bill is paid.</DialogDescription>
+            </DialogHeader>
+            <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-lg bg-sunken px-3 py-2 text-note tabular-nums">
+              <dt className="text-slate-600">Your screenshot shows</dt>
+              <dd className="m-0 text-right font-semibold text-slate-900">{formatCurrency(read)}</dd>
+              <dt className="text-slate-600">This booking is</dt>
+              <dd className="m-0 text-right font-semibold text-slate-900">{formatCurrency(amountDue)}</dd>
+              <dt className="border-t border-line pt-1 font-semibold text-ink">Still to pay</dt>
+              <dd className="m-0 border-t border-line pt-1 text-right font-bold text-ink">{formatCurrency(Number(amountDue) - read)}</dd>
+            </dl>
+            <div className="flex flex-col gap-2 pt-1">
+              <Button type="button" onClick={() => { setLessOpen(false); markAmountNoticeSeen(); pay.resetTopup(); setTopupOpen(true); }}>
+                Add the remaining {formatCurrency(Number(amountDue) - read)}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => { setLessOpen(false); markAmountNoticeSeen(); setFullAsked(true); }}>
+                My screenshot shows the full amount
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {/* [1.175.0] The screenshot read more than the bill: said in a pop-up, as the underpaid case is.
+          Nothing to choose: only the bill is recorded, and the cashier confirms the amount before the
+          difference is owed back. */}
+      {readMore && (
+        <Dialog open={moreOpen} onOpenChange={closeMore}>
+          <DialogContent className="max-w-md" data-testid="scan-more-dialog">
+            <DialogHeader>
+              <DialogTitle className="text-lg font-bold text-slate-900">Your screenshot shows more than the bill</DialogTitle>
+              <DialogDescription>Check it before you send it: the clinic records only the bill.</DialogDescription>
+            </DialogHeader>
+            <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-lg bg-sunken px-3 py-2 text-note tabular-nums">
+              <dt className="text-slate-600">Your screenshot shows</dt>
+              <dd className="m-0 text-right font-semibold text-slate-900">{formatCurrency(read)}</dd>
+              <dt className="text-slate-600">This booking is</dt>
+              <dd className="m-0 text-right font-semibold text-slate-900">{formatCurrency(amountDue)}</dd>
+              <dt className="border-t border-line pt-1 font-semibold text-ink">To be handed back to you</dt>
+              <dd className="m-0 border-t border-line pt-1 text-right font-bold text-ink">{formatCurrency(read - Number(amountDue))}</dd>
+            </dl>
+            <p className="m-0 text-fine leading-relaxed text-slate-700">
+              The clinic records only the bill, {formatCurrency(amountDue)}. Once the cashier confirms the amount on your
+              screenshot, the extra {formatCurrency(read - Number(amountDue))} is handed back to you at the counter on your
+              appointment day.
+            </p>
+            <div className="flex flex-col gap-2 pt-1">
+              <Button type="button" onClick={() => closeMore(false)}>I understand</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {readLess && selected && (
+        <TopUpDialog
+          open={topupOpen}
+          onOpenChange={setTopupOpen}
+          mode="pair"
+          account={selected}
+          paid={read}
+          remaining={Math.round((Number(amountDue) - read) * 100) / 100}
+          bill={Number(amountDue)}
+          pay={pay}
+          visitId={visitId}
+        />
+      )}
+      <ConfirmDialog
+        open={fullAsked}
+        onOpenChange={(open) => { if (!open) setFullAsked(false); }}
+        title="Send it as the full amount?"
+        description={`The reader saw ${formatCurrency(read)} on your screenshot, and this booking is ${formatCurrency(amountDue)}.`}
+        confirmLabel="Yes, send it"
+        onConfirm={async () => { setFullAsked(false); await pay.submit(); }}
+        loading={pay.submitting}
+      >
+        <p data-testid="full-amount-confirm" className="m-0 text-fine leading-relaxed text-slate-700">
+          The cashier checks the screenshot itself. If it shows less than {formatCurrency(amountDue)}, your booking
+          stays unconfirmed until the rest is paid.
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

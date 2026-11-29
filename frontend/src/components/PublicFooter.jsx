@@ -2,7 +2,7 @@ import React from 'react';
 import Logo from './Logo';
 import FacebookIcon from './public/FacebookIcon';
 import { useAuth } from '../contexts/AuthContext';
-import { useClinic, httpsUrl } from '../lib/clinic';
+import { useClinic, httpsUrl, directionsUrl } from '../lib/clinic';
 import { scrollToSection } from '../lib/scroll';
 import { Phone, Mail, MapPin } from 'lucide-react';
 
@@ -26,6 +26,7 @@ const PublicFooter = ({ onNavigate }) => {
   const CLINIC = useClinic();
   const tel = CLINIC.phone.replace(/\s/g, '');
   const facebook = httpsUrl(CLINIC.facebook);
+  const directions = directionsUrl(CLINIC);
   const year = new Date().getFullYear();
 
   const go = (tab, options) => onNavigate?.(tab, options);
@@ -134,10 +135,20 @@ const PublicFooter = ({ onNavigate }) => {
                 {CLINIC.email}
               </a>
             </li>
-            <li className="flex items-start gap-2.5">
-              <MapPin className="mt-0.5 h-4 w-4 flex-shrink-0 text-brand-700" aria-hidden="true" />
-              {/* Wraps rather than truncates — a clipped address is a wrong address. */}
-              <span className="leading-relaxed">{CLINIC.address}</span>
+            <li>
+              {/* [1.174.0] The whole row opens the clinic's pin on Google Maps (directionsUrl). */}
+              <a
+                href={directions}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="footer-address"
+                className="flex items-start gap-2.5 text-ink-soft no-underline hover:text-brand-700"
+              >
+                <MapPin className="mt-0.5 h-4 w-4 flex-shrink-0 text-brand-700" aria-hidden="true" />
+                {/* Wraps rather than truncates — a clipped address is a wrong address. */}
+                <span className="min-w-0 leading-relaxed">{CLINIC.address}</span>
+                <span className="sr-only"> (opens Google Maps in a new tab)</span>
+              </a>
             </li>
           </ul>
         </div>

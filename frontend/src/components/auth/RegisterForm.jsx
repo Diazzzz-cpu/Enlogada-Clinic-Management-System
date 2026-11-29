@@ -40,6 +40,9 @@ const writePending = (value) => {
 // address. [1.73.0] Nothing exists until the code is entered — the server keeps the details as a
 // pending sign-up, and the right code turns them into an account and signs it in. AuthPage.jsx owns
 // the card; `onSwitchToLogin` turns it back over.
+/** [1.174.0] The server's 409 for a contact number another account holds (authService SIGNUP_NUMBER_TAKEN). */
+const isNumberTaken = (message) => typeof message === 'string' && /contact number is already registered/i.test(message);
+
 const RegisterForm = ({ onSwitchToLogin }) => {
   const { register, verifySignup, resendCode } = useAuth();
   const [formData, setFormData] = useState({
@@ -129,6 +132,9 @@ const RegisterForm = ({ onSwitchToLogin }) => {
       // way out. The toast outlives it and says what just happened, by name.
       toastSuccess(`Welcome, ${pending.firstName}. Your account is ready.`);
     } catch (err) {
+      // [1.174.0] The number was taken while the code was on its way: back to the details, where the
+      // number can be changed, with the refusal beside it.
+      if (isNumberTaken(err)) remember(null);
       reject(err);
       setCode('');
       setSubmitting(false);
@@ -153,7 +159,10 @@ const RegisterForm = ({ onSwitchToLogin }) => {
     setError('');
   };
 
-  const errorAlert = error && (
+  // [1.174.0] A contact number another account holds (409): said beside the number field.
+  const numberTaken = isNumberTaken(error) ? error : '';
+
+  const errorAlert = error && !numberTaken && (
     <div key={rejections} role="alert" className="alert alert-error animate-shake">
       <AlertCircle />
       <span>{error}</span>
@@ -283,8 +292,16 @@ const RegisterForm = ({ onSwitchToLogin }) => {
             onChange={update('contactNumber')}
             className="h-11 pl-10"
             disabled={submitting}
+            aria-invalid={numberTaken ? true : undefined}
+            aria-describedby={numberTaken ? 'registerform-contact-error' : undefined}
           />
         </AuthField>
+        {numberTaken && (
+          <div id="registerform-contact-error" data-testid="contact-number-taken" role="alert" className="alert alert-error -mt-2">
+            <AlertCircle />
+            <span>{numberTaken}</span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
           <AuthField

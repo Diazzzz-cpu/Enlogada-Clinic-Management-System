@@ -14,6 +14,16 @@ const paymentSubmissionRepository = require('../repositories/paymentSubmissionRe
  * @param {string} what  what cannot change, as it finishes the sentence: "its discount", "its tests"
  */
 async function assertNoProofWaiting(visitId, what) {
+  // [1.175.0] The payment lock: part of the bill is confirmed money, and the rest is owed. Changing
+  // the bill now would change what the confirmed part was a part of.
+  const lock = await paymentSubmissionRepository.findPaymentLock(visitId);
+  if (lock) {
+    const error = new Error(
+      `Part of this visit's bill has been paid online and confirmed (₱${lock.received.toFixed(2)}), and the rest is still owed, so ${what} cannot change. Take the rest on Online Payments first, or undo the short payment there.`
+    );
+    error.statusCode = 409;
+    throw error;
+  }
   const proof = await paymentSubmissionRepository.findPendingForVisit(visitId);
   if (proof) {
     const error = new Error(

@@ -191,7 +191,11 @@ CREATE TABLE patients (
     sex VARCHAR(20) NOT NULL,
     address TEXT,
     contact_number VARCHAR(20),
-    emergency_contact VARCHAR(100),
+    -- [1.174.0] One free-text emergency_contact became a name and a Philippine mobile number
+    -- (09XXXXXXXXX, checked by validations/patientFields.js). Never unique: many patients name the
+    -- same relative, and it may be somebody's account number too.
+    emergency_contact_name VARCHAR(100),
+    emergency_contact_number VARCHAR(11),
     -- Where this patient's RESULTS are sent. [1.60.0] The only address used to be users.email,
     -- reached through the NULLABLE user_id -- and reception registers walk-ins at the counter
     -- with no web account, which is how most patients here arrive. Measured the day this was
@@ -887,7 +891,11 @@ CREATE TABLE payment_submissions (
     CONSTRAINT fk_paysub_submitted_by FOREIGN KEY (submitted_by) REFERENCES users(id),
     CONSTRAINT fk_paysub_reviewed_by FOREIGN KEY (reviewed_by) REFERENCES users(id),
     CONSTRAINT fk_paysub_payment FOREIGN KEY (payment_id) REFERENCES payments(id),
-    CONSTRAINT chk_paysub_status CHECK (status IN ('Pending', 'Verified', 'Rejected')),
+    -- [1.175.0] 'Short': a real transfer that does not cover the bill. Once a cashier has reviewed a
+    -- row (reviewed_by set), amount_claimed is the amount they CONFIRMED for that transfer; on a
+    -- Pending row it is still only the unconfirmed default. A visit with a confirmed Short row and no
+    -- paid receipt is payment-locked (utils/shortfall.js): never removed, its bill frozen.
+    CONSTRAINT chk_paysub_status CHECK (status IN ('Pending', 'Verified', 'Rejected', 'Short')),
     CONSTRAINT chk_paysub_amount CHECK (amount_claimed >= 0)
 );
 
@@ -1026,6 +1034,28 @@ CREATE TABLE clinic_settings (
 );
 CREATE INDEX IF NOT EXISTS idx_cash_counts_date ON cash_counts (business_date, counted_at);
 
+-- [1.176.0] Announcements on the public home page: a message, and the days it shows for, from now or a
+-- later moment. It goes by itself at ends_at; ending one early moves ends_at to that moment and records
+-- when and by whom (ended_early_at, ended_by). Posted, edited and ended by an Admin or SuperAdmin.
+CREATE TABLE announcements (
+    id SERIAL PRIMARY KEY,
+    message TEXT NOT NULL,
+    starts_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ends_at TIMESTAMP NOT NULL,
+    created_by INT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ended_early_at TIMESTAMP,
+    ended_by INT,
+    CONSTRAINT fk_announcements_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_announcements_ended_by FOREIGN KEY (ended_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT chk_announcements_window CHECK (ends_at > starts_at),
+    CONSTRAINT chk_announcements_message CHECK (char_length(btrim(message)) BETWEEN 1 AND 500)
+);
+CREATE INDEX idx_announcements_window ON announcements (ends_at, starts_at);
+CREATE INDEX idx_announcements_created_by ON announcements (created_by);
+CREATE INDEX idx_announcements_ended_by ON announcements (ended_by);
+
 CREATE TABLE audit_log (
     id SERIAL PRIMARY KEY,
     -- ON DELETE SET NULL so the log genuinely outlives the actor, which is what the note above
@@ -1126,6 +1156,10 @@ CREATE INDEX IF NOT EXISTS idx_auth_codes_purpose_email ON auth_codes (purpose, 
 CREATE INDEX IF NOT EXISTS idx_auth_codes_user ON auth_codes (user_id) WHERE user_id IS NOT NULL;
 -- One account per address, whatever the capitals; also serves sign-in's case-insensitive lookup.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email_lower ON users (LOWER(email));
+-- One account per contact number [1.174.0], stored normalised (validations/phone.js) with blank as NULL,
+-- so a NULL is never a duplicate. Only the account's own number: patients.contact_number and the
+-- emergency contact number repeat freely.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_contact_number ON users (contact_number) WHERE contact_number IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_tests_category ON tests(category_id);
 CREATE INDEX IF NOT EXISTS idx_patient_visits_status ON patient_visits(status);
 CREATE INDEX IF NOT EXISTS idx_visit_tests_status ON visit_tests(status);

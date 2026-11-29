@@ -3,6 +3,8 @@ import useOperationsReport from '../../hooks/useOperationsReport';
 import { printReport } from '../../lib/reportPrint';
 import { OperationsPrint } from './ReportPrints';
 import { BillingTotalsPanel, SalesByServicePanel } from './OperationsPanels';
+import CashCountReportPanel from './CashCountReportPanel';
+import api from '../../config/api';
 import Toolbar, { ToolbarField, ToolbarSpacer } from '../ui/toolbar';
 import EmptyState from '../ui/empty-state';
 import { Button } from '../ui/button';
@@ -71,7 +73,16 @@ const OperationsReport = () => {
           params={{ startDate: range.startDate, endDate: range.endDate }}
           fallbackName={`departments-report-${range.startDate}_to_${range.endDate}.xlsx`}
         />
-        <Button variant="outline" disabled={!report || loading} onClick={() => printReport(printRef.current)}>
+        <Button
+          variant="outline"
+          disabled={!report || loading}
+          onClick={() => {
+            // [1.177.0] A printed report leaves the system: recorded in the Activity Log, with what its
+            // cash count said. Printing does not wait on the record, and a failed record never stops it.
+            api.post('/reports/operations/printed', { startDate: range.startDate, endDate: range.endDate }).catch(() => {});
+            printReport(printRef.current);
+          }}
+        >
           <Printer className="h-3.5 w-3.5" />
           Print
         </Button>
@@ -91,6 +102,7 @@ const OperationsReport = () => {
             <SalesByServicePanel billing={report.billing} loading={loading} />
           </>
         )}
+        {report?.cashCount && <CashCountReportPanel cash={report.cashCount} />}
       </div>
 
       <OperationsPrint ref={printRef} report={report} startDate={range.startDate} endDate={range.endDate} />

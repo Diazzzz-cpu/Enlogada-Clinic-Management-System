@@ -11,6 +11,7 @@ import PatientFeedback from './PatientFeedback';
 import SuperAdminManagement from './SuperAdminManagement';
 import ActivityLog from './ActivityLog';
 import ClinicSchedule from './ClinicSchedule';
+import Announcements from './Announcements';
 import { findNavItem } from '../../config/navigation';
 
 /**
@@ -41,6 +42,8 @@ const AdminDashboard = ({ activeNav = 'staff', onSelectNav, intent = null }) => 
         return <PatientRecordsOversight onSelectNav={onSelectNav} intent={intent} />;
       case 'clinic-schedule':
         return <ClinicSchedule />;
+      case 'announcements':
+        return <Announcements />;
       case 'reports':
         return <ReportsOverview />;
       case 'patient-feedback':

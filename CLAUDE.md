@@ -126,6 +126,10 @@ node src/scripts/migrateCashDrawers.js           # [1.162.0] clinic_settings, ca
 node src/scripts/migrateOverdueResults.js        # [1.163.0] visit_tests.overdue_notified_at: staff are told once when a patient passes the turnaround (--rollback reverses it)
 node src/scripts/migrateNotificationTargets.js   # [1.164.0] notification_events.target: clicking a notification opens what it is about (--rollback reverses it)
 node src/scripts/migrateRemoveSupersededBy.js    # [1.166.0] drops test_results.superseded_by, the table's link to itself, which nothing read (--rollback rebuilds it from version order)
+node src/scripts/migrateEmergencyContact.js      # [1.174.0] emergency contact → a name and a mobile number, split without losing text (--rollback recombines)
+node src/scripts/migrateAccountContactNumber.js  # [1.174.0] users.contact_number normalised, then one account per number; STOPS and lists any duplicates (--rollback drops the index)
+node src/scripts/migrateShortPayments.js         # [1.175.0] chk_paysub_status admits 'Short': short payments, top-ups, overpayments (--rollback REFUSES while a Short row exists)
+node src/scripts/migrateAnnouncements.js         # [1.176.0] announcements on the home page (--rollback archives each into the Activity Log, then drops the table)
 
 # Clear accumulated E2E/fixture traffic, keeping reference data and seeded accounts.
 # Dry-run by default; --confirm actually deletes. Refuses to run under NODE_ENV=production.
@@ -134,8 +138,8 @@ node src/scripts/resetDemoData.js --confirm   # apply
 
 # Seed a realistic clinic dataset: ~18 visits today at every workflow stage (awaiting payment,
 # senior/PWD discounts, on each modality worklist, a markedly abnormal result, an AMENDED report,
-# HMO pre-auth) plus 60 days of backdated history (~85 patients, ~140 visits) so the reporting
-# screens have something to plot. [1.125.0]
+# HMO pre-auth) plus 120 days of backdated history (~85 patients, ~250 visits) so the reporting
+# screens have something to plot. [1.125.0] [1.178.0]
 # Needs both servers running. Every "today" screen filters on the current date, so re-run before
 # a demo — data seeded yesterday leaves the queues legitimately empty.
 node src/scripts/seedDemoScenario.js
@@ -172,6 +176,7 @@ node src/scripts/sendAppointmentReminders.js --confirm    # send what is due rig
 
 # Unpaid is temporary, and removed AUTOMATICALLY when its time is up [1.131.0] (every 5 min): an
 # unpaid walk-in after its day, an unpaid booking after its day or once its time to pay runs out.
+# The one exception is a PAYMENT-LOCKED visit [1.175.0] (part paid online and confirmed): never removed.
 # This runs it now. Off in the server with UNPAID_EXPIRY=off.
 node src/scripts/removeExpiredUnpaid.js
 
@@ -192,11 +197,13 @@ seed data looking real: no "Test", "E2E" or joke names, no shared phone number, 
 `[1.125.0]` Every report is drawn on the clinic's own form (`scripts/demoReportPdf.js`, from their
 photographed CBC: letterhead, patient block, TEST / RESULT / UNIT / REFERENCE RANGE, the seal note
 and the department's signatories from `constants/labResultForms.js`), with a small foot line saying
-it is a demo record; never copy a real patient's report into the seed. `[1.141.0]` Placed as the
+it is a demo record; never copy a real patient's report into the seed, with the one exception below
+(`[1.178.0]`). `[1.141.0]` Placed as the
 photograph places it (positions measured off the scan, Calibri via `@pdf-lib/fontkit`, Helvetica where
-either is missing). The letterhead is `scripts/assets/clinic-letterhead.jpg` when present, else drawn;
+either is missing). The letterhead is `scripts/assets/clinic-letterhead.jpg` when present, else drawn
+(X-ray and ultrasound: `clinic-letterhead-imaging.jpg`, `[1.179.0]`);
 that file is not in the repo. The history is ~60 generated
-people over 60 days, each visit a real mix (`VISIT_KINDS`, weighted so ultrasound leads), about one
+people over 120 days, each visit a real mix (`VISIT_KINDS`, weighted so ultrasound leads), about one
 in six abnormal, with senior/PWD discounts and approved HMO claims; its notifications are deleted, as
 the staff saw them weeks ago. The reset deletes every account but the nine seeded ones, so list a
 real person's own sign-in in `DEMO_KEEP_ACCOUNTS` (backend `.env`, comma-separated) to keep it.
@@ -284,7 +291,9 @@ online payment WITHOUT a gateway: SuperAdmin publishes its own GCash/bank detail
 and a cashier verifies it. Approval runs the **existing** `paymentService.processPayment`, so it
 gets a real receipt number, the visit release and the cash-up entry — never a parallel money writer.
 The claimed amount is evidence only: the payment is always the recomputed bill, which is why the
-review queue shows `amount_due` beside `amount_claimed` (approving a ₱50 claim on a ₱1,450 visit
+review queue shows `amount_due` beside `amount_claimed`. `[1.175.0]` Once a cashier has reviewed a
+row (`reviewed_by` set), `amount_claimed` is the amount THEY CONFIRMED for that transfer; on a Pending row
+it is still only the unconfirmed default (see "Short payments" below) (approving a ₱50 claim on a ₱1,450 visit
 records ₱1,450 and the drawer is short with nothing on screen to say so). `[1.105.0]` The portal no
 longer asks the patient for an amount: it states the figure with a copy button, omits
 `amountClaimed`, and the server records the amount due in its place. `payment_methods.kind` is
@@ -326,6 +335,34 @@ releases the booking at once (`unpaidExpiryService.removeNow`, one email, not tw
 toast and email say so. Whenever an unpaid visit is removed, each payment proof on it leaves a
 `payment_submission.kept_on_removal` Activity Log line with its reference, so a transfer that did
 arrive behind a turned-down screenshot can still be matched at the till.
+
+**Short payments, top-ups and overpayments.** `[1.175.0]` One row per transfer, each with its own
+reference, file and amount. The cashier confirms every amount (the Verify dialog asks for the amount on
+each screenshot) and the figures decide: less than the bill is **Short** (`chk_paysub_status`), the bill is a
+receipt, more is a receipt for the bill and the difference handed back. A patient sends at most two
+transfers; the top-up goes to the first one's account (the server sets it), needs its own reference, and a
+Short row holds its reference (`findReferenceUse`). When the transfers cover the bill, Verify runs
+`processPayment` ONCE for the bill and every transfer becomes Verified with the same `payment_id`; the
+receipt's reference is "REF1 + REF2". Arithmetic in centavos in `utils/shortfall.js` (unit-tested), mirrored
+in `lib/paymentReview.js`. **The payment lock** (derived, never stored; not `visitRepository.lockVisit`):
+a cashier-confirmed Short row and no paid receipt. Only a cashier's confirmation locks. While locked the
+visit is never removed (`findExpiredUnpaid`, `removeNow`, the patient's Release), its bill is frozen
+(`billLock.js`), the till refuses it (one receipt, one payment method: no balance in cash), it cannot be
+checked in, and once its time passes it leaves the day's booking list for Online Payments' **Balance owed**,
+where a further transfer made at the counter is recorded (screenshot optional). It ends by the receipt or by
+**Undo short**. An overpayment writes `payment.overpaid` at verification and
+`payment.overpayment_returned` when handed back (**To return**, Mark returned, once); the amount is always
+the confirmed transfers less `payments.amount`, never read from the log's words, and only receipts with
+the first line count. Cash handed back is its own line on the Cash Count and comes off what should be in
+the drawer. `short-payments.spec.js` (rules) and `short-payments-ui.spec.js` (screens).
+
+**Announcements on the home page.** `[1.176.0]` Management → Announcement, Admin and SuperAdmin by
+role (as Clinic Schedule). A message and the days it lasts, from now or a later moment; the home page
+shows it at the top of its hero (`AnnouncementBanner`, a text carousel when there are several) until
+then, and it goes by itself. Editable until it ends, endable early, every change in the Activity Log.
+`GET /api/announcements/showing` is public. A spec's announcement carries `E2E-ANN-` and is ended by
+the spec and deleted by the purge, so nothing a test posts stays on the clinic's public page.
+`announcements.spec.js`.
 
 **No payment account published, no online booking.** `[1.153.0]` Steven's call. With no active
 `payment_methods` row and the gateway off, a patient's booking is refused 409 (HMO too; a desk booking
@@ -493,6 +530,7 @@ This layering is enforced convention in this codebase (checked by the "Project A
   staff address is refused (403: Staff Accounts changes it). A Google-only account sets a password
   first with "Forgot password".
 - **The server is production unless told otherwise.** `[1.173.0]` `server.js` sets `NODE_ENV=production` when unset (after reading `.env`); `npm run dev` sets development through `nodemon.json`. Never key a security limit on `NODE_ENV !== 'production'` being the safe side. `DATABASE_SSL` decides SSL on its own.
+- **One account per contact number, and sign-up says so.** `[1.174.0]` `users.contact_number` is stored normalised (`validations/phone.js` `normaliseAccountContact`; blank is NULL, never '') and unique (`uq_users_contact_number`); sign-up, My Account and Staff Accounts answer a taken number with a 409 in words. That open answer is the OWNER'S DECISION and deliberately unlike the email below: do not "correct" it to answer alike. It sits behind the codeLimiter on /register. Only the account's number: a patient record's number (a parent's dependents share it) and the emergency contact number repeat freely.
 - **Nothing says whether an address has an account.** `[1.173.0]` Sign-in, sign-up and forgot-password answer every address alike: sign-up sends the owner of a taken address `sendAccountExists` instead of a code, an unknown address is locked like a real one (`utils/phantomLockout.js`) and costs the same bcrypt time. A new auth endpoint keeps it so. `node src/scripts/probeRouteGates.js` (every route as everyone who should be refused) and `bypass-attempts.spec.js` are the checks.
 - Frontend session handling: `frontend/src/config/api.js` (Axios) fires a global `auth:unauthorized` window event on HTTP 401; `AuthContext.jsx` listens for it to clear user state without breaking SPA navigation — follow this pattern rather than throwing/catching 401s locally in components.
 
@@ -676,7 +714,10 @@ whose claim was undecided at its start or refused and not paid in time, `[1.132.
 one Activity Log line (`visit.removed_unpaid`, "System (unpaid, time up)") and a released booking
 emails its patient (`sendBookingReleased`, worded by `why`). Never anything waiting on an online
 proof to check, never a visit waiting on an HMO decision other than a booking whose hold for it
-ran out, and never anything that had a receipt. The HMO's decision is read with
+ran out, and never anything that had a receipt. `[1.175.0]` **The one exception to "unpaid is
+temporary": a PAYMENT-LOCKED visit**, part paid online and confirmed by a cashier, is never removed,
+by the sweep, `removeNow` or the patient's Release, until it is paid or the short is undone (see
+"Short payments" above). The HMO's decision is read with
 `hmoEffectiveStatus`: a claim refused as a whole leaves its lines reading 'Pending', and the first
 version of this treated such a visit as waiting for good. A PAID visit still with a department is on the Desk's
 "From earlier days" table; a paid booking nobody came for is on "Paid bookings nobody came for",
@@ -977,7 +1018,9 @@ an error page. `Content-Disposition` must stay in `app.js`'s CORS `exposedHeader
 cannot read the filename.
 
 **An OCR read is a suggestion and must never write.** `[1.62.0]` `receiptOcrService` has no write
-in it, by design. [1.48.0] already ruled that the amount a patient CLAIMS is evidence and never
+in it, by design. `[1.175.0]` Still true with short payments: the reader's amount may OPEN the
+patient's "less than the bill" dialog and pre-fill a figure, but it never writes and never decides;
+only a cashier's confirmed amount does. [1.48.0] already ruled that the amount a patient CLAIMS is evidence and never
 the amount charged; a machine reading of that claim is weaker still. It pre-fills only a field the
 patient left EMPTY, and its duplicate warning does not block — a patient correcting a rejected
 submission legitimately re-sends the same reference. The scan uses `memoryStorage` and persists
@@ -1010,6 +1053,39 @@ encoding. Median and p90 share one hue at two lightnesses because they are one d
 **One shared drawer, or one per cashier.** `[1.162.0]` Super Admin → Payment Methods → Cash drawers (`clinic_settings`). Per cashier, each counts only the receipts they took (`cash_counts.drawer_of`, NULL for the shared drawer) and the days list has a row per day and cashier. Below, "one drawer" means the default.
 
 **Records are kept 10 years, then archived, never deleted.** `[1.162.0]` Steven's rule. The daily retention pass archives a record with no visit, edit or booking ahead for 10 years (`patient.auto_archived`, `RECORD_AUTO_ARCHIVE=off` stops it); the Archive button still works any time, and an edit or a restore counts as activity. The Activity Log's own window went from 7 years to 10 to match. **The system runs online:** `docs/DEPLOYMENT.md`.
+
+**A seeded result is its file and nothing else.** `[1.180.0]` The Attach Report dialog takes a file (and, correcting a
+released one, the reason); nowhere to type findings or remarks. So the seed sends exactly that, and no demo
+result carries `findings` or `remarks`: the report text lives only in the drawn PDF or the scan. Never seed
+typed findings. `redrawDemoReports.js` therefore skips imaging results with no text on record.
+
+**Demo reports are on the clinic's own forms, and signed.** `[1.179.0]` X-ray and ultrasound use the imaging
+form from the clinic's scans (`drawImagingForm` in `scripts/demoReportPdf.js`): grey letterhead, X-RAY REPORT /
+ULTRASOUND REPORT over a boxed NAME / AGE/SEX / EXAMINATION | FILE NO / DATE / PHYSICIAN table, FINDINGS,
+IMPRESSION in capitals and the radiologist; X-ray bold with a grey ENLOGADA, ultrasound regular with a pink
+one. Laboratory keeps its form. Every signatory signs with a pen stroke DRAWN from their name
+(`signaturePath`, the same each time for one person). Never copy a real signature off a scan: nobody's
+signature goes on a page they did not sign. Still no seal, and the small demo line at the foot stays. Both
+letterheads are cut from the scans in `backend/seed-reports/` and git-ignored. `redrawDemoReports.js` skips
+those scans: they are the clinic's documents, not drawings.
+
+**The demo has four months behind it, and four of the clinic's own reports.** `[1.178.0]` Asked for by the
+clinic for the defense: history from 120 days back to yesterday, today's finished work before 11:00 and
+everything pending (and today's bookings) from 11:00 to 12:00 whenever the seed runs (`retimeToday`).
+Melani Capangpangan (X-ray, left ankle, 2026-10-06: report and film as one PDF), Maria Zoe Abao (CBC,
+2026-10-08) and Benvinido Bultron (KUB and lower abdomen ultrasound; the paper is dated 05 June 2024, placed
+on 2026-09-10) are real patients, kept as-is at the clinic's request: their scans are the result files, so
+the DIGITAL COPY watermark and Verify a Report work on real documents. Their birthdates are placeholders
+fitted to the ages printed on the reports (Abao's has none). The scans live in `backend/seed-reports/`,
+git-ignored, never committed; missing, they are skipped with a warning. The reset now empties
+`announcements`, and the cash count history has short, over, never-counted and recounted days.
+
+**The Departments report states the drawer, and taking it out of the system is recorded.** `[1.177.0]`
+Its "Cash count" section (screen, print, CSV, Excel) gives the period's regular days and every irregular one
+(short, over, not counted, recounted with the counts it replaced, cash taken after the count) with notes and
+who counted (`utils/cashCountReport.js`, unit-tested). Printing or exporting it writes `report.printed` /
+`report.exported` to the Activity Log with what its cash count said. Built only with `?cash=1` or in an export;
+Today reads the same report without it. `report-cash-count.spec.js`.
 
 **The drawer is counted at the end of the day, and the count is never overwritten.** `[1.150.0]`
 Cash Count (`billing:process`; an Admin reads the days on Cashier Monitoring on `billing:read`) takes

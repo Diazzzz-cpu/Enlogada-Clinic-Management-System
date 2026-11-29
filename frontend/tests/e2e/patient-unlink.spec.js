@@ -2,7 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { signInTo } from './helpers/auth.js';
 import { registerClient } from './helpers/accounts.js';
-import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
+import { fixturePerson, fixtureEmail } from './helpers/people.js';
 import { walkInWithVisit, invite, myInvitations, accept } from './helpers/invitations.js';
 
 /**
@@ -30,7 +30,7 @@ test.describe('Unlinking a record from a portal account', () => {
     const record = await walkInWithVisit(ctx, API, { reception, cashier, lab, ...opts });
     const person = fixturePerson();
     const email = fixtureEmail(person);
-    const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD, contactNumber: FIXTURE_CONTACT });
+    const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD, contactNumber: '' }); // [1.174.0] one account per number
     expect((await invite(ctx, API, reception, record.patient.id, email)).status()).toBe(201);
     const [inv] = (await myInvitations(ctx, API, token)).invitations;
     expect((await accept(ctx, API, token, inv.id, record.birthdate)).status()).toBe(200);

@@ -37,7 +37,7 @@ test.describe('A family manager accepts their relatives\' records', () => {
 
     const person = fixturePerson();
     manager = { ...person, email: fixtureEmail(person) };
-    manager.token = (await registerClient(ctx, { ...person, email: manager.email, password: PASSWORD, contactNumber: FIXTURE_CONTACT })).token;
+    manager.token = (await registerClient(ctx, { ...person, email: manager.email, password: PASSWORD, contactNumber: '' })).token; // [1.174.0] one account per number
 
     lola = await walkInWithVisit(ctx, API, { reception, birthdate: '1948-03-03' });
     // Two different first names: the portal names a waiting record "Maria D.", and the fixture pool

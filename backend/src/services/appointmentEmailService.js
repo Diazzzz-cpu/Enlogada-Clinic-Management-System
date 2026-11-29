@@ -339,7 +339,7 @@ class AppointmentEmailService {
     });
   }
 
-  async sendPaymentVerified({ to, patientName, reference, receiptNumber, amount }) {
+  async sendPaymentVerified({ to, patientName, reference, receiptNumber, amount, toReturn = null }) {
     if (!to) {
       logger.debug('Payment verified email skipped: no email address on the patient.');
       return { skipped: true };
@@ -359,7 +359,56 @@ class AppointmentEmailService {
           <tr><td style="padding:4px 16px 4px 0;color:#64748b;">Amount</td>
               <td style="padding:4px 0;"><strong>${esc(amount || '')}</strong></td></tr>
         </table>
+        ${toReturn ? `<p style="font-size:14px;">You sent more than the bill. The clinic recorded the bill,
+           and <strong>${esc(toReturn)}</strong> will be handed back to you at the counter on your
+           appointment day.</p>` : ''}
         <p style="font-size:14px;">Please arrive about 10 minutes early.</p>
+      `),
+    });
+  }
+
+  /**
+   * A payment that arrived short of the bill. [1.175.0] What the cashier confirmed received, what is
+   * still to pay, and the account to send it to: the same one, so the two are counted together. Once
+   * the patient has sent two transfers, the rest is settled at the clinic.
+   */
+  async sendPaymentShort({ to, patientName, reference, received, remaining, account = null, atClinic = false }) {
+    if (!to) {
+      logger.debug('Short payment email skipped: no email address on the patient.');
+      return { skipped: true };
+    }
+    const where = atClinic
+      ? `<p style="font-size:14px;">Two transfers have been sent for this booking, so please settle the rest at the
+           clinic: the cashier can record a further transfer to the same account for you.</p>`
+      : account
+        ? `<p style="font-size:14px;">Please send <strong>${esc(remaining)}</strong> to the <strong>same account</strong>
+             your first transfer went to, so the two are counted together:</p>
+           <table style="border-collapse:collapse;margin:8px 0 16px;font-size:14px;">
+             <tr><td style="padding:4px 16px 4px 0;color:#64748b;">Account</td>
+                 <td style="padding:4px 0;"><strong>${esc(account.label || '')}</strong></td></tr>
+             <tr><td style="padding:4px 16px 4px 0;color:#64748b;">Number</td>
+                 <td style="padding:4px 0;"><strong>${esc(account.number || '')}</strong></td></tr>
+             ${account.name ? `<tr><td style="padding:4px 16px 4px 0;color:#64748b;">Name</td>
+                 <td style="padding:4px 0;"><strong>${esc(account.name)}</strong></td></tr>` : ''}
+           </table>
+           <p style="font-size:14px;">Then sign in and open the booking to send the screenshot of that transfer.</p>`
+        : `<p style="font-size:14px;">The account your first transfer went to is no longer published, so please
+             contact the clinic to settle the rest.</p>`;
+
+    return sendEmail({
+      to,
+      subject: `Part of your payment arrived — ${CLINIC_NAME}`,
+      html: shell(`Hello ${patientName},`, `
+        <p>We checked the payment you sent for your booking
+           ${reference ? `<strong>${esc(reference)}</strong>` : ''}. It is less than the bill, so your booking is not
+           confirmed yet. It is kept for you while the rest is paid.</p>
+        <table style="border-collapse:collapse;margin:16px 0;font-size:14px;">
+          <tr><td style="padding:4px 16px 4px 0;color:#64748b;">Received</td>
+              <td style="padding:4px 0;"><strong>${esc(received)}</strong></td></tr>
+          <tr><td style="padding:4px 16px 4px 0;color:#64748b;">Still to pay</td>
+              <td style="padding:4px 0;"><strong>${esc(remaining)}</strong></td></tr>
+        </table>
+        ${where}
       `),
     });
   }

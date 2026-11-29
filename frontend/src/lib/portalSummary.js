@@ -51,9 +51,15 @@ export function nextVisit(appointments = [], options) {
  * What is still to pay: upcoming bookings not yet paid. A booking whose day has passed is not
  * asked for money here — an unattended visit is not a bill.
  */
+/** [1.175.0] What one booking still owes: the rest after a confirmed short payment, otherwise the bill. */
+export const owedOn = (a) => (a?.payment_locked && a.amount_remaining !== null && a.amount_remaining !== undefined
+  ? a.amount_remaining
+  : a?.amount_due);
+
 export function owing(appointments = [], options) {
   const rows = upcomingBookings(appointments, options).filter((a) => !a.is_paid && Number(a.amount_due) > 0);
-  return { rows, total: rows.reduce((sum, a) => sum + Number(a.amount_due), 0) };
+  // [1.175.0] After a short payment the cashier confirmed, what is owed is the rest, not the bill.
+  return { rows, total: rows.reduce((sum, a) => sum + Number(owedOn(a)), 0) };
 }
 
 /**
@@ -181,8 +187,12 @@ export function attentionItems({
   const items = [...waiting, ...invitesError, ...missed, ...owing(appointments, { patientId, today }).rows.map((a) => ({
     id: `pay-${a.id}`,
     tone: 'amber',
-    title: `Pay for your visit on ${formatAppointmentDate(a.scheduled_date)}`,
-    detail: `${formatCurrency(a.amount_due)}. Your booking pass appears once it is paid.`,
+    title: a.payment_locked
+      ? `Pay the rest for your visit on ${formatAppointmentDate(a.scheduled_date)}`
+      : `Pay for your visit on ${formatAppointmentDate(a.scheduled_date)}`,
+    detail: a.payment_locked
+      ? `${formatCurrency(owedOn(a))} still to pay of ${formatCurrency(a.amount_due)}. Your booking pass appears once it is paid.`
+      : `${formatCurrency(a.amount_due)}. Your booking pass appears once it is paid.`,
     action: 'Pay',
     tab: 'appointments',
   }))];

@@ -342,3 +342,23 @@ describe('nextSevenDays', () => {
     expect(days[6]).toMatchObject({ open: false, changed: false });
   });
 });
+
+// [1.175.0] Overpaid online, owed back at the counter: a row on the till's Today.
+describe('the till is told what to hand back', () => {
+  it('counts the overpayments, names who, and the total', () => {
+    const rows = tillNeeds({
+      toReturn: [
+        { first_name: 'Ana', last_name: 'Reyes', to_return: '550.00', appointment_today: true },
+        { first_name: 'Ben', last_name: 'Cruz', to_return: '100.50', appointment_today: false },
+      ],
+      canCheck: true,
+    });
+    const row = rows.find((r) => r.id === 'to-return');
+    expect(row.title).toBe('2 overpayments to hand back, 1 with an appointment today');
+    expect(row.detail).toContain('₱650.50 in all');
+    expect(row.action.go).toBe('cashier-payments');
+  });
+  it('says nothing when nothing is owed back', () => {
+    expect(tillNeeds({ toReturn: [] }).find((r) => r.id === 'to-return')).toBeUndefined();
+  });
+});

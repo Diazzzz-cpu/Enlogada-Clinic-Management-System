@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { QrCode, AlertCircle, ExternalLink, Clock } from 'lucide-react';
 import DataBadge from './ui/data-badge';
+import { formatCurrency } from '../lib/currency';
 
 /**
  * The scannable booking pass for a paid online appointment.
@@ -57,6 +58,8 @@ const BookingPass = ({
   // [1.132.0] Kept because the patient's HMO approved it, as a paid booking is.
   hmoApproved = false,
   receiptNumber = null,
+  // [1.175.0] Paid more than the bill: what is handed back at the counter, once a cashier confirmed it.
+  toReturn = null,
   // [1.62.0] Absent on any booking not currently in today's queue, and the pass simply omits the
   // estimate in that case rather than showing a zero.
   estimatedWaitMinutes = null,
@@ -193,6 +196,11 @@ const BookingPass = ({
                 Please come at your appointment time.
               </span>
             )}
+          </span>
+        )}
+        {isPaid === true && toReturn && (
+          <span data-testid="pass-to-return" className="max-w-[16rem] rounded-md bg-azure-50 px-2 py-1 text-center text-micro font-semibold text-azure-800 ring-1 ring-inset ring-azure-200 sm:text-left">
+            {formatCurrency(toReturn)} to be handed back to you at the counter
           </span>
         )}
         {hmoApproved && isPaid !== true && (

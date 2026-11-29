@@ -3,6 +3,7 @@ import api from '../config/api';
 import { prepareCardImage, DOCUMENT_MAX_EDGE } from '../lib/cardImage';
 import { readDraft, writeDraft, clearDraft, fileToStored, storedToFile } from '../lib/formDraft';
 import { toastSuccess } from '../lib/toast';
+import { paymentPosition, toPesos, MAX_PATIENT_TRANSFERS } from '../lib/paymentReview';
 
 const SHRINK_ABOVE_BYTES = 2 * 1024 * 1024;
 const PDF_LIMIT_BYTES = 8 * 1024 * 1024;
@@ -26,7 +27,7 @@ const PDF_LIMIT_BYTES = 8 * 1024 * 1024;
  * nothing assumes it failed and pays twice; a patient whose proof was rejected without a reason
  * rings the clinic, and whoever answers cannot help them.
  */
-export function usePaymentSubmission(visitId, { onSettled, onRefused } = {}) {
+export function usePaymentSubmission(visitId, { onSettled, onRefused, amountDue = null } = {}) {
   const [methods, setMethods] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -67,9 +68,160 @@ export function usePaymentSubmission(visitId, { onSettled, onRefused } = {}) {
 
   // Newest first from the API, so the head is the current state of play.
   const latest = submissions[0] || null;
-  const pending = latest?.status === 'Pending' ? latest : null;
+  const pending = submissions.find((s) => s.status === 'Pending') || null;
   const rejected = latest?.status === 'Rejected' ? latest : null;
   const verified = submissions.some((s) => s.status === 'Verified');
+
+  // [1.175.0] A fifth state: SHORT. A cashier confirmed a transfer that does not cover the bill, so
+  // the booking is kept (payment-locked) and the patient owes the rest, to the same account, at most
+  // two transfers in all. Worked out in centavos by the mirror of the server's helper.
+  const position = paymentPosition(amountDue, submissions);
+  const short = !verified && !pending && position.locked;
+  const received = toPesos(position.receivedCentavos);
+  const remaining = toPesos(position.remainingCentavos);
+  const capReached = short && position.transfers >= MAX_PATIENT_TRANSFERS;
+  const firstShort = [...submissions].reverse().find((s) => s.status === 'Short') || null;
+
+  // The second transfer: its own reference and screenshot. [1.175.0]
+  const [topupReference, setTopupReference] = useState('');
+  const [topupProof, setTopupProof] = useState(null);
+  const [topupError, setTopupError] = useState('');
+  const [topupSubmitting, setTopupSubmitting] = useState(false);
+  const [topupScan, setTopupScan] = useState(null);
+  const [topupScanning, setTopupScanning] = useState(false);
+  const resetTopup = () => { setTopupReference(''); setTopupProof(null); setTopupError(''); setTopupScan(null); };
+
+  /**
+   * The second screenshot, read as the first is. [1.175.0] Its reference fills "Reference of this
+   * transfer" only while that field is EMPTY (what the patient typed is never replaced), and a scan
+   * that fails or reads nothing says nothing. A suggestion: it writes nothing on the server.
+   */
+  const chooseTopupProof = useCallback(async (file) => {
+    setTopupScan(null);
+    if (file && file.type === 'application/pdf' && file.size > PDF_LIMIT_BYTES) {
+      setTopupProof(null);
+      setTopupError('That PDF is larger than 8 MB. Attach a screenshot of the payment instead.');
+      return;
+    }
+    let chosen = file;
+    if (file && String(file.type || '').startsWith('image/') && file.size > SHRINK_ABOVE_BYTES) {
+      try {
+        chosen = await prepareCardImage(file, { name: 'payment-proof.jpg', maxEdge: DOCUMENT_MAX_EDGE });
+      } catch (err) {
+        setTopupProof(null);
+        setTopupError(err.message);
+        return;
+      }
+    }
+    setTopupError('');
+    setTopupProof(chosen);
+    if (!chosen || !String(chosen.type || '').startsWith('image/')) return;
+    setTopupScanning(true);
+    try {
+      const fd = new FormData();
+      fd.append('proof', chosen);
+      const res = await api.post('/payments/scan-receipt', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      const result = res.data?.data?.scan;
+      if (!result) return;
+      setTopupScan(result);
+      if (result.reference_number) {
+        setTopupReference((current) => (current.trim() ? current : result.reference_number));
+      }
+    } catch {
+      // Silent by design, as for the first screenshot.
+    } finally {
+      setTopupScanning(false);
+    }
+  }, []);
+
+  /** Sent, re-read and said; the same ending for every way a proof goes in. */
+  const landed = async (message) => {
+    setReference('');
+    setProof(null);
+    setScan(null);
+    resetTopup();
+    clearDraft(draftKey);
+    await reload();
+    toastSuccess(message);
+    onSettled?.();
+  };
+
+  /**
+   * Both transfers in one request [1.175.0], when the screenshot showed less than the bill and the
+   * patient sends the rest now: the first with the amount the screenshot showed, the second for
+   * the rest, to the same account. The server stores both or neither.
+   */
+  const submitPair = async (firstAmount) => {
+    if (topupSubmitting) return false;
+    setTopupError('');
+    if (!reference.trim() || !topupReference.trim()) {
+      setTopupError('Enter the reference number of each transfer.');
+      return false;
+    }
+    if (reference.trim().toUpperCase() === topupReference.trim().toUpperCase()) {
+      setTopupError('The second transfer has its own reference number. Enter the one from the new confirmation.');
+      return false;
+    }
+    if (!proof || !topupProof) {
+      setTopupError('Attach a screenshot of each transfer.');
+      return false;
+    }
+    setTopupSubmitting(true);
+    try {
+      const fd = new FormData();
+      fd.append('patientVisitId', String(visitId));
+      const chosen = methodId || methods[0]?.id;
+      if (chosen) fd.append('paymentMethodId', String(chosen));
+      fd.append('referenceNumber', reference.trim());
+      fd.append('amountClaimed', String(firstAmount));
+      fd.append('topupReference', topupReference.trim());
+      fd.append('proof', proof);
+      fd.append('topupProof', topupProof);
+      await api.post('/payment-submissions/with-topup', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await landed('Both transfers sent for checking. Your pass appears once the cashier confirms them.');
+      return true;
+    } catch (err) {
+      setTopupError(err.response?.data?.message || 'The transfers could not be sent. Please try again.');
+      if (err.response?.status === 409) { await reload(); onRefused?.(); }
+      return false;
+    } finally {
+      setTopupSubmitting(false);
+    }
+  };
+
+  /**
+   * The rest, after a cashier confirmed a short payment. [1.175.0] The server sends it to the first
+   * transfer's account whatever is chosen here, and the default amount is what is still owed.
+   */
+  const submitTopup = async () => {
+    if (topupSubmitting) return false;
+    setTopupError('');
+    if (!topupReference.trim()) {
+      setTopupError('Enter the reference number of the new transfer.');
+      return false;
+    }
+    if (!topupProof) {
+      setTopupError('Attach a screenshot of the new transfer.');
+      return false;
+    }
+    setTopupSubmitting(true);
+    try {
+      const fd = new FormData();
+      fd.append('patientVisitId', String(visitId));
+      if (firstShort?.payment_method_id) fd.append('paymentMethodId', String(firstShort.payment_method_id));
+      fd.append('referenceNumber', topupReference.trim());
+      fd.append('proof', topupProof);
+      await api.post('/payment-submissions', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await landed('Your transfer was sent for checking. Your pass appears once the cashier confirms it.');
+      return true;
+    } catch (err) {
+      setTopupError(err.response?.data?.message || 'The transfer could not be sent. Please try again.');
+      if (err.response?.status === 409) { await reload(); onRefused?.(); }
+      return false;
+    } finally {
+      setTopupSubmitting(false);
+    }
+  };
 
   /**
    * Picking a file runs the OCR pass and offers what it read. [1.62.0]
@@ -156,6 +308,16 @@ export function usePaymentSubmission(visitId, { onSettled, onRefused } = {}) {
     scanProof(chosen);
   }, [scanProof]);
 
+  // [1.175.0] Which screenshot's amount pop-up has been answered, kept with the draft. The panel is
+  // rebuilt when the booking list reloads (a refused send does that) or the page does, and the
+  // screenshot kept in the draft is read again: without this the same pop-up opened every time, and
+  // covered the refusal the patient needed to read.
+  const [amountNoticeSeen, setAmountNoticeSeen] = useState(() => draft?.amountNoticeSeen || '');
+  const amountNoticeKey = proof && scan?.scanned && scan.amount !== null && scan.amount !== undefined
+    ? `${proof.name}|${proof.size}|${Number(scan.amount)}`
+    : '';
+  const markAmountNoticeSeen = useCallback(() => { if (amountNoticeKey) setAmountNoticeSeen(amountNoticeKey); }, [amountNoticeKey]);
+
   // A restored screenshot is read again, so its amount check shows as it did.
   const restoredProof = useState(proof)[0];
   useEffect(() => { if (restoredProof) scanProof(restoredProof); }, [restoredProof, scanProof]);
@@ -165,10 +327,10 @@ export function usePaymentSubmission(visitId, { onSettled, onRefused } = {}) {
     let current = true;
     const timer = setTimeout(async () => {
       const stored = await fileToStored(proof);
-      if (current) writeDraft(draftKey, { reference, confirmed, files: { proof: stored } });
+      if (current) writeDraft(draftKey, { reference, confirmed, amountNoticeSeen, files: { proof: stored } });
     }, 300);
     return () => { current = false; clearTimeout(timer); };
-  }, [visitId, draftKey, reference, confirmed, proof]);
+  }, [visitId, draftKey, reference, confirmed, proof, amountNoticeSeen]);
 
   const submit = async (e) => {
     e?.preventDefault();
@@ -253,6 +415,13 @@ export function usePaymentSubmission(visitId, { onSettled, onRefused } = {}) {
     methodId, setMethodId, reference, setReference, proof, setProof,
     error, submitting, submit,
     latest, pending, rejected, verified,
+    // [1.175.0] Whether this screenshot's amount pop-up was already answered.
+    amountNoticeAnswered: Boolean(amountNoticeKey) && amountNoticeKey === amountNoticeSeen,
+    markAmountNoticeSeen,
+    // [1.175.0] Short payments and top-ups.
+    short, received, remaining, capReached, firstShort,
+    topupReference, setTopupReference, topupProof, setTopupProof, topupError, setTopupError, topupSubmitting,
+    submitPair, submitTopup, resetTopup, chooseTopupProof, topupScan, topupScanning,
     // [1.62.0] `chooseProof` is what the file input should call — `setProof` is still exported
     // for the Remove button, which must clear the file WITHOUT starting a scan of nothing.
     chooseProof, scan, scanning,

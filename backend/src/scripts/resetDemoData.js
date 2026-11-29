@@ -45,6 +45,8 @@ const PROTECTED_EMAILS = [
 // matters: deleting a parent first fails the constraint and aborts the whole transaction.
 const TRANSACTIONAL_TABLES = [
   'cash_counts',
+  // [1.178.0] The home page's announcements go with the demo they were written for.
+  'announcements',
   'payment_refund_tests',
   'payment_refunds',
   'notification_reads',

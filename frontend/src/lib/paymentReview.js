@@ -84,3 +84,137 @@ export function appointmentUrgency(submission) {
   if (minutes <= URGENT_MINUTES) return { state: 'soon', minutes };
   return { state: 'later', minutes };
 }
+
+/* ── Short payments, top-ups and overpayments [1.175.0] ─────────────────────────────────────────
+ *
+ * A MIRROR of backend/src/utils/shortfall.js, which is authoritative: the server works out what is
+ * received, owed and to hand back, and refuses a decision these figures would not allow. This copy
+ * only lets a screen say it before the round trip. Centavos throughout, so ₱1,350.00 + ₱100.00 is
+ * exactly ₱1,450.00.
+ */
+
+/** Pesos (number or NUMERIC string) to whole centavos; NaN for something that is not an amount. */
+export function toCentavos(value) {
+  if (value === null || value === undefined || String(value).trim() === '') return NaN;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.round(n * 100) : NaN;
+}
+
+export const toPesos = (centavos) => Math.round(centavos) / 100;
+
+/** A transfer a cashier confirmed short of the bill. Only this locks a visit; an upload never does. */
+export const isConfirmedShort = (row) => row?.status === 'Short' && row.reviewed_by !== null && row.reviewed_by !== undefined;
+
+/**
+ * Where a visit's payment stands, from its transfers.
+ * @returns {{billCentavos:number, receivedCentavos:number, remainingCentavos:number, locked:boolean, transfers:number}}
+ */
+export function paymentPosition(bill, rows = []) {
+  const billCentavos = toCentavos(bill) || 0;
+  const receivedCentavos = rows.filter(isConfirmedShort).reduce((sum, r) => sum + (toCentavos(r.amount_claimed) || 0), 0);
+  return {
+    billCentavos,
+    receivedCentavos,
+    remainingCentavos: Math.max(0, billCentavos - receivedCentavos),
+    locked: rows.some(isConfirmedShort),
+    transfers: rows.filter((r) => r.status !== 'Rejected').length,
+  };
+}
+
+/**
+ * What a set of confirmed amounts allows against the bill: 'short' (mark it Short), 'exact' or
+ * 'over' (verify; over needs the acknowledgement), or 'invalid' (an amount missing or not positive).
+ */
+export function settleOutcome(bill, amounts = []) {
+  const billCentavos = toCentavos(bill);
+  const each = amounts.map(toCentavos);
+  if (!Number.isFinite(billCentavos) || each.some((c) => !Number.isFinite(c) || c <= 0)) {
+    return { totalCentavos: NaN, billCentavos, outcome: 'invalid', overCentavos: 0, shortCentavos: 0 };
+  }
+  const totalCentavos = each.reduce((a, b) => a + b, 0);
+  return {
+    totalCentavos,
+    billCentavos,
+    outcome: totalCentavos < billCentavos ? 'short' : totalCentavos > billCentavos ? 'over' : 'exact',
+    overCentavos: Math.max(0, totalCentavos - billCentavos),
+    shortCentavos: Math.max(0, billCentavos - totalCentavos),
+  };
+}
+
+/** The most transfers a patient sends for one visit; the rest is settled at the clinic. */
+export const MAX_PATIENT_TRANSFERS = 2;
+
+/**
+ * The transfers a cashier's decision on one pending proof covers. [1.175.0] `confirmed`: Short ones a
+ * cashier already confirmed (their amounts stand); `undecided`: this proof, and a first transfer the
+ * patient sent Short with it, each needing an amount now. A queue row from before [1.175.0] carries
+ * no `transfers`, and is its own only transfer.
+ */
+export function transfersToDecide(submission) {
+  const all = submission?.transfers?.length
+    ? submission.transfers
+    : submission ? [{ ...submission, status: 'Pending', confirmed: false }] : [];
+  return {
+    all,
+    confirmed: all.filter((t) => t.status === 'Short' && t.confirmed),
+    undecided: all.filter((t) => t.status === 'Pending' || (t.status === 'Short' && !t.confirmed)),
+  };
+}
+
+/**
+ * What the amounts typed into the decision allow, against the bill: 'short' (Mark short), 'exact' or
+ * 'over' (Record payment; over needs the hand-back tick), 'invalid' (an amount missing).
+ *
+ * @param {object} submission  a pending queue row
+ * @param {object} amounts     { [transferId]: string } typed for each undecided transfer
+ */
+export function decisionFor(submission, amounts = {}) {
+  const { confirmed, undecided } = transfersToDecide(submission);
+  return settleOutcome(submission?.amount_due, [
+    ...confirmed.map((t) => t.amount_claimed),
+    ...undecided.map((t) => amounts[t.id]),
+  ]);
+}
+
+/** The figures a decision starts from: what each undecided transfer claimed (the reader's figure, or the default). */
+export function prefillAmounts(submission) {
+  return Object.fromEntries(transfersToDecide(submission).undecided.map((t) => [t.id, String(Number(t.amount_claimed))]));
+}
+
+/**
+ * The labels a queue row carries about its amounts. [1.175.0] Said on the row, not only inside the
+ * dialog, so the cashier sees which payment needs a closer look before opening it.
+ * - "2 TRANSFERS - UNDERPAID": a second transfer exists only because the first fell short.
+ * - "UNDERPAID": one proof claiming less than the bill.
+ * - "OVERPAID": the transfers claim more than the bill (the difference would be handed back).
+ *
+ * @param {object} submission  a pending queue row
+ * @returns {Array<{key: string, label: string, tone: 'under'|'over'}>}
+ */
+export function amountFlags(submission) {
+  const { confirmed, undecided } = transfersToDecide(submission);
+  const count = confirmed.length + undecided.length;
+  const outcome = settleOutcome(submission?.amount_due, [...confirmed, ...undecided].map((t) => t.amount_claimed)).outcome;
+  const flags = [];
+  if (count > 1) flags.push({ key: 'transfers', label: `${count} transfers - underpaid`, tone: 'under' });
+  else if (outcome === 'short') flags.push({ key: 'under', label: 'Underpaid', tone: 'under' });
+  if (outcome === 'over') flags.push({ key: 'over', label: 'Overpaid', tone: 'over' });
+  return flags;
+}
+
+/**
+ * One patient's waiting payments together. [1.175.0] The queue arrives soonest appointment first;
+ * a patient's group sits where their earliest payment does, and keeps their payments in that order.
+ *
+ * @param {Array} submissions  the pending queue, in the server's order
+ * @returns {Array<{key: string, name: string, rows: Array}>}
+ */
+export function groupByPatient(submissions = []) {
+  const groups = new Map();
+  for (const s of submissions) {
+    const key = s.patient_id != null ? `patient-${s.patient_id}` : `submission-${s.id}`;
+    if (!groups.has(key)) groups.set(key, { key, name: `${s.first_name || ''} ${s.last_name || ''}`.trim(), rows: [] });
+    groups.get(key).rows.push(s);
+  }
+  return [...groups.values()];
+}

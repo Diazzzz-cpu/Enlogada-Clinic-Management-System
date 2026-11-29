@@ -72,7 +72,8 @@ export default function PatientFile({ id, entry, patientName, archived, canStart
   const onFile = [
     ['Address', patient.address],
     ['Email', patient.email],
-    ['Emergency contact', patient.emergency_contact],
+    ['Emergency contact name', patient.emergency_contact_name],
+    ['Emergency contact number', patient.emergency_contact_number],
     ['Portal account', !patient.user_id
       ? 'No, a walk-in record'
       : MANAGED_BY[patient.account_relationship]

@@ -47,3 +47,7 @@ docs/diagrams/.$*
 
 # Letterhead cut from a scanned patient report, for demo reports only [1.141.0]
 backend/src/scripts/assets/clinic-letterhead.jpg
+backend/src/scripts/assets/clinic-letterhead-imaging.jpg
+
+# Real patients' reports the demo seed attaches [1.178.0] (PHI — never committed)
+backend/seed-reports/

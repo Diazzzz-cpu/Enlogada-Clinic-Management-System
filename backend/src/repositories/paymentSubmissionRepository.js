@@ -66,6 +66,28 @@ class PaymentSubmissionRepository {
     return result.rows[0];
   }
 
+  /**
+   * The PAYMENT LOCK on a visit, or null. [1.175.0] Derived, never stored: a cashier has confirmed a
+   * Short transfer on it (reviewed_by) and it has no paid receipt. Only a cashier's confirmation
+   * locks; a patient's upload or the screenshot reader never does. (`visitRepository.lockVisit` is a
+   * row lock, and something else.)
+   *
+   * @returns {Promise<{received: number, transfers: number}|null>}
+   */
+  async findPaymentLock(patientVisitId) {
+    const { rows } = await db.query(
+      `SELECT COALESCE(SUM(ps.amount_claimed) FILTER (WHERE ps.status = 'Short' AND ps.reviewed_by IS NOT NULL), 0) AS received,
+              COUNT(*) FILTER (WHERE ps.status <> 'Rejected')::int AS transfers,
+              BOOL_OR(ps.status = 'Short' AND ps.reviewed_by IS NOT NULL) AS locked
+         FROM payment_submissions ps
+        WHERE ps.patient_visit_id = $1
+          AND NOT EXISTS (SELECT 1 FROM payments pay WHERE pay.patient_visit_id = $1 AND pay.payment_status = 'Paid')`,
+      [patientVisitId]
+    );
+    const row = rows[0];
+    return row?.locked ? { received: Number(row.received), transfers: row.transfers } : null;
+  }
+
   /** The live claim on a visit, if there is one. At most one by uq_paysub_one_live_per_visit. */
   async findPendingForVisit(patientVisitId) {
     const result = await db.query(
@@ -82,7 +104,8 @@ class PaymentSubmissionRepository {
          FROM payment_submissions ps
          LEFT JOIN payment_methods pm ON pm.id = ps.payment_method_id
         WHERE ps.patient_visit_id = $1
-        ORDER BY ps.submitted_at DESC`,
+        -- id breaks a tie: a patient's two transfers [1.175.0] are written in one transaction.
+        ORDER BY ps.submitted_at DESC, ps.id DESC`,
       [patientVisitId]
     );
     return result.rows;
@@ -137,7 +160,8 @@ class PaymentSubmissionRepository {
                    AND UPPER(TRIM(pay.reference_number)) = UPPER(TRIM(ps.reference_number))
               ) AS duplicate_count,
               pm.label AS method_label, pm.kind AS method_kind,
-              p.first_name, p.last_name,
+              -- [1.175.0] Whose: the queue groups one patient's payments under one row.
+              pv.patient_id, p.first_name, p.last_name,
               pv.queue_number, pv.visit_type,
               a.appointment_reference, a.scheduled_date, a.scheduled_time,
               -- When the appointment starts, and how long until then. [1.146.0] A booking's time
@@ -176,7 +200,7 @@ class PaymentSubmissionRepository {
   async findRecentlyReviewed(limit = 20) {
     const result = await db.query(
       `SELECT ps.id, ps.patient_visit_id, ps.reference_number, ps.amount_claimed,
-              ps.status, ps.reviewed_at, ps.review_note,
+              ps.status, ps.reviewed_at, ps.review_note, ps.payment_id, pay.amount AS payment_amount,
               (ps.proof_file_path IS NOT NULL) AS has_proof,
               pm.label AS method_label, pm.kind AS method_kind,
               p.first_name, p.last_name,
@@ -189,7 +213,9 @@ class PaymentSubmissionRepository {
          LEFT JOIN payment_methods pm ON pm.id = ps.payment_method_id
          LEFT JOIN payments pay       ON pay.id = ps.payment_id
          LEFT JOIN users reviewer     ON reviewer.id = ps.reviewed_by
-        WHERE ps.status <> 'Pending'
+        -- [1.175.0] Decided by a cashier: a patient's first transfer, sent Short with its top-up, is
+        -- not a decision until a cashier confirms it.
+        WHERE ps.status <> 'Pending' AND ps.reviewed_at IS NOT NULL
         ORDER BY ps.reviewed_at DESC NULLS LAST
         LIMIT $1`,
       [limit]
@@ -214,6 +240,169 @@ class PaymentSubmissionRepository {
       [id, status, reviewedBy, reviewNote || null, paymentId || null]
     );
     return result.rows[0];
+  }
+
+  /**
+   * [1.175.0] The transfers on one visit that still count: every row but a rejected one, oldest
+   * first (the first transfer decides the account a top-up goes to). Read inside the visit's lock.
+   */
+  async findTransfersForVisit(patientVisitId) {
+    const result = await db.query(
+      `SELECT ps.*, pm.label AS method_label, pm.kind AS method_kind, pm.is_active AS method_active,
+              (ps.proof_file_path IS NOT NULL) AS has_proof
+         FROM payment_submissions ps
+         LEFT JOIN payment_methods pm ON pm.id = ps.payment_method_id
+        WHERE ps.patient_visit_id = $1 AND ps.status <> 'Rejected'
+        ORDER BY ps.submitted_at ASC, ps.id ASC`,
+      [patientVisitId]
+    );
+    return result.rows;
+  }
+
+  /**
+   * Writes a transfer that is not a plain Pending proof: the first of a patient's two transfers
+   * ('Short', not yet confirmed). [1.175.0] Same columns as `create`.
+   */
+  async createWithStatus(status, fields) {
+    const { patientVisitId, paymentMethodId, referenceNumber, amountClaimed, submittedBy, proof } = fields;
+    const result = await db.query(
+      `INSERT INTO payment_submissions
+         (patient_visit_id, payment_method_id, reference_number, amount_claimed, submitted_by,
+          proof_file_path, proof_original_name, proof_mime_type, proof_size_bytes, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING *`,
+      [patientVisitId, paymentMethodId || null, referenceNumber, amountClaimed, submittedBy || null,
+        proof?.filePath || null, proof?.originalName || null, proof?.mimeType || null,
+        proof?.sizeBytes || null, status]
+    );
+    return result.rows[0];
+  }
+
+  /**
+   * A cashier's decision on one transfer, with the amount they CONFIRMED. [1.175.0] Guarded on the
+   * status it was read in (`from`), so two cashiers cannot both decide it.
+   */
+  async confirmTransfer(id, { from, to, amount, reviewedBy, paymentId = null, keepReviewer = false }) {
+    const result = await db.query(
+      `UPDATE payment_submissions
+          SET status = $3,
+              amount_claimed = COALESCE($4::numeric, amount_claimed),
+              reviewed_by = CASE WHEN $7::boolean AND reviewed_by IS NOT NULL THEN reviewed_by ELSE $5 END,
+              reviewed_at = CASE WHEN $7::boolean AND reviewed_at IS NOT NULL THEN reviewed_at ELSE CURRENT_TIMESTAMP END,
+              payment_id = $6
+        WHERE id = $1 AND status = $2
+      RETURNING *`,
+      [id, from, to, amount ?? null, reviewedBy, paymentId, keepReviewer]
+    );
+    return result.rows[0];
+  }
+
+  /**
+   * Undo short: a confirmed Short row goes back to Pending, unreviewed. [1.175.0] Any Short row the
+   * same cashier confirmed in the same decision (the patient's first transfer, sent with it) goes
+   * back to unconfirmed with it, so the undo is a true undo.
+   */
+  async reopenShort(id) {
+    const { rows } = await db.query(
+      `WITH target AS (
+         SELECT id, patient_visit_id, reviewed_by, reviewed_at FROM payment_submissions
+          WHERE id = $1 AND status = 'Short' AND reviewed_by IS NOT NULL
+       ), siblings AS (
+         UPDATE payment_submissions s
+            SET reviewed_by = NULL, reviewed_at = NULL
+           FROM target t
+          WHERE s.patient_visit_id = t.patient_visit_id AND s.id <> t.id AND s.status = 'Short'
+            AND s.reviewed_by = t.reviewed_by AND s.reviewed_at = t.reviewed_at
+          RETURNING s.id
+       )
+       UPDATE payment_submissions s
+          SET status = 'Pending', reviewed_by = NULL, reviewed_at = NULL, review_note = NULL
+         FROM target t
+        WHERE s.id = t.id
+       RETURNING s.*, (SELECT COUNT(*) FROM siblings)::int AS reopened_siblings`,
+      [id]
+    );
+    return rows[0];
+  }
+
+  /** The patient's first transfer, sent Short with a top-up, turned down with it. [1.175.0] */
+  async rejectUnconfirmedShort(patientVisitId, { reviewedBy, reviewNote }) {
+    const { rows } = await db.query(
+      `UPDATE payment_submissions
+          SET status = 'Rejected', reviewed_by = $2, reviewed_at = CURRENT_TIMESTAMP, review_note = $3
+        WHERE patient_visit_id = $1 AND status = 'Short' AND reviewed_by IS NULL
+      RETURNING *`,
+      [patientVisitId, reviewedBy, reviewNote]
+    );
+    return rows;
+  }
+
+  /**
+   * Visits with part of their bill confirmed and the rest owed: Online Payments' "Balance owed". [1.175.0]
+   * A confirmed Short row and no paid receipt. The figures owed are worked out by the service from
+   * the bill; this is who, when, and what was received.
+   */
+  async findBalanceOwed() {
+    const { rows } = await db.query(
+      `SELECT pv.id AS patient_visit_id, p.first_name, p.last_name, pv.queue_number,
+              a.appointment_reference, a.scheduled_date, a.scheduled_time,
+              (a.scheduled_date + a.scheduled_time) < CURRENT_TIMESTAMP AS time_passed,
+              COUNT(ps.id) FILTER (WHERE ps.status <> 'Rejected')::int AS transfers,
+              COALESCE(SUM(ps.amount_claimed) FILTER (WHERE ps.status = 'Short' AND ps.reviewed_by IS NOT NULL), 0) AS received,
+              BOOL_OR(ps.status = 'Pending') AS topup_waiting,
+              JSON_AGG(JSON_BUILD_OBJECT('id', ps.id, 'reference', ps.reference_number, 'amount', ps.amount_claimed,
+                         'status', ps.status, 'confirmed', ps.reviewed_by IS NOT NULL, 'submitted_at', ps.submitted_at,
+                         'has_proof', ps.proof_file_path IS NOT NULL, 'method', COALESCE(pm.label, pm.kind))
+                       ORDER BY ps.submitted_at, ps.id) FILTER (WHERE ps.status <> 'Rejected') AS transfer_rows
+         FROM patient_visits pv
+         JOIN patients p ON p.id = pv.patient_id
+         JOIN payment_submissions ps ON ps.patient_visit_id = pv.id
+         LEFT JOIN payment_methods pm ON pm.id = ps.payment_method_id
+         LEFT JOIN appointments a ON a.patient_visit_id = pv.id
+        WHERE EXISTS (SELECT 1 FROM payment_submissions s
+                       WHERE s.patient_visit_id = pv.id AND s.status = 'Short' AND s.reviewed_by IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM payments pay WHERE pay.patient_visit_id = pv.id AND pay.payment_status = 'Paid')
+        GROUP BY pv.id, p.first_name, p.last_name, pv.queue_number, a.appointment_reference, a.scheduled_date, a.scheduled_time
+        ORDER BY (a.scheduled_date + a.scheduled_time) ASC NULLS LAST, pv.id`
+    );
+    return rows;
+  }
+
+  /**
+   * Paid receipts that took more than the bill, and how much: the confirmed total of the transfers
+   * behind each receipt less what it recorded. [1.175.0] Only a receipt whose verification wrote a
+   * `payment.overpaid` line counts, so a verified proof from before this release is never read as
+   * overpaid; `returned` says whether a `payment.overpayment_returned` line followed it.
+   *
+   * @param {{paymentId?: number, open?: boolean}} [filter]  one receipt, or only those still to return
+   */
+  async findOverpayments({ paymentId = null, open = false } = {}) {
+    const { rows } = await db.query(
+      `SELECT pay.id AS payment_id, pay.receipt_number, pay.amount AS recorded, pay.patient_visit_id,
+              pay.payment_method,
+              (SELECT SUM(ps.amount_claimed) FROM payment_submissions ps
+                WHERE ps.payment_id = pay.id AND ps.status = 'Verified') AS received,
+              p.first_name, p.last_name,
+              a.appointment_reference, a.scheduled_date, a.scheduled_time,
+              (a.scheduled_date = CURRENT_DATE) AS appointment_today,
+              ret.created_at AS returned_at, ret.actor_name AS returned_by
+         FROM payments pay
+         JOIN audit_log o ON o.entity_type = 'payment' AND o.entity_id = pay.id AND o.action = 'payment.overpaid'
+         JOIN patient_visits pv ON pv.id = pay.patient_visit_id
+         JOIN patients p ON p.id = pv.patient_id
+         LEFT JOIN appointments a ON a.patient_visit_id = pv.id
+         LEFT JOIN LATERAL (
+           SELECT r.created_at, r.actor_name FROM audit_log r
+            WHERE r.entity_type = 'payment' AND r.entity_id = pay.id AND r.action = 'payment.overpayment_returned'
+            ORDER BY r.created_at LIMIT 1
+         ) ret ON TRUE
+        WHERE pay.payment_status = 'Paid'
+          AND ($1::int IS NULL OR pay.id = $1)
+          AND (NOT $2::boolean OR ret.created_at IS NULL)
+        ORDER BY (a.scheduled_date + a.scheduled_time) ASC NULLS LAST, pay.id`,
+      [paymentId, open]
+    );
+    return rows;
   }
 
   /**

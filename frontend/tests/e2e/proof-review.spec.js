@@ -14,6 +14,18 @@ import {
 // So the two numbers have to be readable together, and the reference has to be checkable. These
 // guard the data behind both.
 
+
+/**
+ * [1.175.0] A patient with several payments waiting is one dropdown on the queue; open them all, so a
+ * test that takes "the first row" finds one whoever is waiting.
+ */
+async function openPatientGroups(page) {
+  await page.getByTestId('patient-group').first().or(page.getByRole('button', { name: /^Review$/ }).first()).waitFor({ timeout: 20000 });
+  for (const toggle of await page.locator('[data-testid="patient-group"] > button[aria-expanded="false"]').all()) {
+    await toggle.click();
+  }
+}
+
 test.describe('Proof of payment review', () => {
   let ctx;
   let token;
@@ -84,6 +96,7 @@ test.describe('Proof of payment review', () => {
     await page.goto('/');
 
     await page.getByText('Online Payments').first().click();
+    await openPatientGroups(page);
 
     const review = page.getByRole('button', { name: /^Review$/ }).first();
     await expect(review).toBeVisible({ timeout: 20000 });
@@ -115,6 +128,7 @@ test.describe('Proof of payment review', () => {
     await page.evaluate((t) => localStorage.setItem('token', t), token);
     await page.goto('/');
     await page.getByText('Online Payments').first().click();
+    await openPatientGroups(page);
     await page.getByRole('button', { name: /^Review$/ }).first().click();
 
     const zoomIn = page.getByRole('button', { name: /Zoom in/i });
@@ -210,7 +224,9 @@ test.describe('Proof of payment review', () => {
     await api.dispose();
   });
 
-  test('a flagged payment will not confirm until what was flagged is acknowledged', async ({ page }) => {
+  // [1.175.0] Rewritten: the cashier now states the amount on the screenshot, and less than the bill
+  // is marked Short, never verified. It asserted the old rule (tick, then record the bill).
+  test('an understated payment is offered Short, not Verify, until the amount on it covers the bill', async ({ page }) => {
     const api = await request.newContext();
     const superToken = await loginAs(api, CREDS.superadmin);
     const recToken = await loginAs(api, CREDS.receptionist);
@@ -237,24 +253,21 @@ test.describe('Proof of payment review', () => {
     await row.getByRole('button', { name: /Verify & issue receipt/i }).click();
 
     const confirm = page.getByRole('dialog');
+    // Pre-filled with the claimed tenth: Short is offered, and Verify is not.
+    await expect(confirm.getByRole('heading', { name: /Mark this payment short\?/i })).toBeVisible();
+    await expect(confirm.getByTestId('decide-short')).toBeVisible();
+    await expect(confirm.getByRole('button', { name: /^Record payment$/ })).toHaveCount(0);
+    await expect(confirm.getByRole('button', { name: /^Mark short$/ })).toBeEnabled();
+
+    // The cashier reads the full bill on the screenshot: now it is a payment to record.
+    await confirm.getByRole('spinbutton').fill(String(total));
     await expect(confirm.getByRole('heading', { name: /Record this payment\?/i })).toBeVisible();
-
-    // The warning is repeated INSIDE the confirmation. A confirm step that drops what the queue
-    // objected to is a confirm step that launders it.
-    await expect(confirm.getByText(/claims/i).first()).toBeVisible();
-
-    const record = confirm.getByRole('button', { name: /^Record payment$/ });
-    await expect(record, 'a flagged payment cannot be confirmed on the first click').toBeDisabled();
-
-    const ack = confirm.getByRole('checkbox');
-    await expect(ack).toBeVisible();
-    await ack.check();
-    await expect(record, 'acknowledging what was flagged is what unlocks it').toBeEnabled();
-
-    // Unticking puts it back: the acknowledgement is a live condition, not a latch that stays
-    // satisfied once it has been touched.
-    await ack.uncheck();
-    await expect(record).toBeDisabled();
+    await expect(confirm.getByRole('button', { name: /^Record payment$/ })).toBeEnabled();
+    // More than the bill needs the hand-back ticked before it records.
+    await confirm.getByRole('spinbutton').fill(String(total + 100));
+    await expect(confirm.getByRole('button', { name: /^Record payment$/ })).toBeDisabled();
+    await confirm.getByTestId('decide-over').getByRole('checkbox').check();
+    await expect(confirm.getByRole('button', { name: /^Record payment$/ })).toBeEnabled();
 
     await confirm.getByRole('button', { name: /^Cancel$/ }).click();
     await expect(confirm).toBeHidden();

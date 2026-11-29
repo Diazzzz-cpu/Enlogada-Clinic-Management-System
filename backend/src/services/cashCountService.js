@@ -10,6 +10,7 @@ const {
   readCount, readChangeFund, expectedInDrawer, differenceOf, outcomeOf,
 } = require('../utils/cashCount');
 const { formatCurrency } = require('../utils/money');
+const { summarisePeriod } = require('../utils/cashCountReport');
 
 /** How far back a day can still be counted: a forgotten Friday is counted on Saturday, not next month. */
 const COUNT_BACK_DAYS = 7;
@@ -47,6 +48,22 @@ const shapeCount = (row) => row && ({
   countedBy: row.counted_by_name || 'Former staff',
   countedAt: row.counted_at,
   isCurrent: row.is_current,
+});
+
+/** One day (and drawer) as the Closed days list and the Departments report read it. */
+const shapeDay = (r, today) => ({
+  date: r.day,
+  drawerName: r.drawer ? (r.drawer_name || 'Former staff') : null,
+  drawerKey: r.drawer || 'shared',
+  isToday: r.day === today,
+  receipts: r.receipts_now,
+  cash: money(r.cash_now),
+  gcash: money(r.gcash_now),
+  bank: money(r.bank_now),
+  takenAfter: r.id ? money(r.taken_after) : 0,
+  beforeCounting: !r.id && r.before_counting,
+  recounts: r.id ? r.recounts : 0,
+  count: r.id ? shapeCount(r) : null,
 });
 
 /**
@@ -101,18 +118,32 @@ class CashCountService {
     }
   }
 
-  /** What the till says for one day. */
+  /**
+   * What the till says for one day.
+   *
+   * [1.175.0] `returned` is cash handed back over the counter for an overpaid online transfer: the
+   * transfer reached the clinic's account, but the change came out of this drawer, so what should be
+   * in it is less by that much. Reported beside what was taken, as a reversal is, and already taken
+   * off `cash`, the figure the count is checked against.
+   */
   async expectedFor(date, drawerOf = null) {
+    const { returned, returns } = await cashCountRepository.findReturnedCash(date, drawerOf);
     if (drawerOf) {
       const mine = await cashCountRepository.findCashierDay(date, drawerOf);
-      return { cash: money(mine.cash), gcash: money(mine.gcash), bank: money(mine.bank), receipts: mine.receipts };
+      return {
+        cash: Math.round((money(mine.cash) - returned) * 100) / 100,
+        returned, returns,
+        gcash: money(mine.gcash), bank: money(mine.bank), receipts: mine.receipts,
+      };
     }
     const [all, cash] = await Promise.all([
       paymentRepository.findTransactionSummary({ startDate: date, endDate: date }),
       paymentRepository.findTransactionSummary({ startDate: date, endDate: date, method: CASH_METHOD }),
     ]);
     return {
-      cash: Math.round((money(all.cash) - money(cash.reversed)) * 100) / 100,
+      cash: Math.round((money(all.cash) - money(cash.reversed) - returned) * 100) / 100,
+      returned,
+      returns,
       gcash: money(all.ewallet),
       bank: money(all.bank),
       receipts: all.receipts,
@@ -224,25 +255,38 @@ class CashCountService {
         short: money(summary.short),
         over: money(summary.over),
       },
-      days: rows.map((r) => ({
-        date: r.day,
-        drawerName: r.drawer ? (r.drawer_name || 'Former staff') : null,
-        drawerKey: r.drawer || 'shared',
-        isToday: r.day === today,
-        receipts: r.receipts_now,
-        cash: money(r.cash_now),
-        gcash: money(r.gcash_now),
-        bank: money(r.bank_now),
-        takenAfter: r.id ? money(r.taken_after) : 0,
-        beforeCounting: !r.id && r.before_counting,
-        recounts: r.id ? r.recounts : 0,
-        count: r.id ? shapeCount(r) : null,
-      })),
+      days: rows.map((r) => shapeDay(r, today)),
       total: summary.days,
       page: pageNum,
       limit: limitNum,
       totalPages: Math.max(1, Math.ceil(summary.days / limitNum)),
     };
+  }
+
+  /**
+   * The drawer over a period, for the Departments report. [1.177.0] Every day with cash or a count,
+   * oldest first, each balanced, short, over or not counted, with the counts a recount replaced and
+   * the cash handed back for overpayments (utils/cashCountReport.js decides what is irregular).
+   */
+  async periodReport(startDate, endDate) {
+    const today = localDateStr();
+    const drawerMode = await this.drawerMode();
+    const [rows, superseded, handedBack] = await Promise.all([
+      cashCountRepository.findDays({ startDate, endDate, limit: 10000, offset: 0, perCashier: drawerMode === 'per_cashier' }),
+      cashCountRepository.findSupersededBetween(startDate, endDate),
+      cashCountRepository.findReturnedCashBetween(startDate, endDate),
+    ]);
+    const replaced = superseded.map((s) => ({
+      date: s.date,
+      drawerKey: s.drawer_of || 'shared',
+      counted: money(s.counted_cash),
+      expectedInDrawer: expectedInDrawer({ changeFund: s.change_fund, cash: s.expected_cash }),
+      difference: money(s.difference),
+      note: s.note,
+      countedBy: s.counted_by_name || 'Former staff',
+      countedAt: s.counted_at,
+    }));
+    return { drawerMode, ...summarisePeriod(rows.map((r) => shapeDay(r, today)), replaced, { today, handedBack }) };
   }
 
   /** What Today needs to remind whoever closes: days left uncounted, and whether today has been. */

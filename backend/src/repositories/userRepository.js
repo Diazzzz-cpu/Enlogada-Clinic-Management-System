@@ -1,4 +1,8 @@
 const db = require('../config/database');
+const { normalisePhoneNumber } = require('../validations/phone');
+
+/** [1.174.0] An account's contact number as stored: normalised, and NULL for blank (never ''). */
+const storedContact = (value) => normalisePhoneNumber(value) || null;
 
 /**
  * Join condition for a role grant that is in force *right now*.
@@ -126,13 +130,27 @@ class UserRepository {
     await db.query('UPDATE users SET password_changed_at = CURRENT_TIMESTAMP WHERE id = $1', [userId]);
   }
 
+  /**
+   * Another account already holding this contact number, if any. [1.174.0] `contactNumber` is the
+   * normalised form (validations/phone.js); served by uq_users_contact_number.
+   */
+  async findOtherByContactNumber(contactNumber, exceptUserId = null) {
+    if (!contactNumber) return null;
+    const { rows } = await db.query(
+      'SELECT id FROM users WHERE contact_number = $1 AND id <> COALESCE($2::int, -1) LIMIT 1',
+      [contactNumber, exceptUserId]
+    );
+    return rows[0] || null;
+  }
+
   async createUser(firstName, lastName, email, passwordHash, contactNumber, { acceptedTerms = false } = {}) {
     const queryText = `
       INSERT INTO users (first_name, last_name, email, password_hash, contact_number, terms_accepted_at)
       VALUES ($1, $2, $3, $4, $5, CASE WHEN $6::boolean THEN CURRENT_TIMESTAMP END)
       RETURNING id, first_name, last_name, email, contact_number, status, created_at
     `;
-    const result = await db.query(queryText, [firstName, lastName, email, passwordHash, contactNumber, acceptedTerms]);
+    // [1.174.0] Stored normalised, blank as NULL, whoever writes it.
+    const result = await db.query(queryText, [firstName, lastName, email, passwordHash, storedContact(contactNumber), acceptedTerms]);
     return result.rows[0];
   }
 
@@ -220,7 +238,7 @@ class UserRepository {
       WHERE id = $4
       RETURNING id, first_name, last_name, email, contact_number, status, created_at
     `;
-    const result = await db.query(queryText, [firstName, lastName, contactNumber, userId]);
+    const result = await db.query(queryText, [firstName, lastName, storedContact(contactNumber), userId]);
     return result.rows[0];
   }
 
@@ -237,7 +255,7 @@ class UserRepository {
       WHERE id = $5
       RETURNING id, first_name, last_name, email, contact_number, status, created_at
     `;
-    const result = await db.query(queryText, [firstName, lastName, email, contactNumber, userId]);
+    const result = await db.query(queryText, [firstName, lastName, email, storedContact(contactNumber), userId]);
     return result.rows[0];
   }
 

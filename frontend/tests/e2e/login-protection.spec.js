@@ -36,7 +36,7 @@ test.describe('Account lockout after repeated failures', () => {
     apiContext = await request.newContext();
     email = `lockout_${Date.now()}_${Math.floor(Math.random() * 10000)}@enlogada-e2e.test`;
     await registerClient(apiContext, {
-      firstName: 'Perlita', lastName: 'Ilagan', email, password: PASSWORD, contactNumber: '09170000000',
+      firstName: 'Perlita', lastName: 'Ilagan', email, password: PASSWORD, contactNumber: '', // [1.174.0] one account per number
     });
   });
 

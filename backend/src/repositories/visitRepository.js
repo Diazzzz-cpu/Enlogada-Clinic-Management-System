@@ -140,6 +140,10 @@ class VisitRepository {
                              AND (pay.payment_status = 'Paid' OR pay.receipt_number IS NOT NULL))
           AND NOT EXISTS (SELECT 1 FROM payment_submissions s
                            WHERE s.patient_visit_id = pv.id AND s.status = 'Pending')
+          -- [1.175.0] Never a payment-locked visit: part of its bill is confirmed money, and the rest
+          -- is owed. Only a cashier's confirmation locks (reviewed_by), never the patient's upload.
+          AND NOT EXISTS (SELECT 1 FROM payment_submissions s
+                           WHERE s.patient_visit_id = pv.id AND s.status = 'Short' AND s.reviewed_by IS NOT NULL)
           AND (
                 ${HOLD_LAPSED}
              OR (NOT ${HMO_UNDECIDED} AND (
@@ -171,7 +175,10 @@ class VisitRepository {
               EXISTS (SELECT 1 FROM payments pay WHERE pay.patient_visit_id = pv.id
                         AND (pay.payment_status = 'Paid' OR pay.receipt_number IS NOT NULL)) AS paid,
               EXISTS (SELECT 1 FROM payment_submissions s WHERE s.patient_visit_id = pv.id
-                        AND s.status = 'Pending') AS proof_waiting
+                        AND s.status = 'Pending') AS proof_waiting,
+              -- [1.175.0] Part of the bill confirmed, the rest owed: never removed.
+              EXISTS (SELECT 1 FROM payment_submissions s WHERE s.patient_visit_id = pv.id
+                        AND s.status = 'Short' AND s.reviewed_by IS NOT NULL) AS payment_locked
          FROM appointments a
          JOIN patient_visits pv ON pv.id = a.patient_visit_id
          JOIN patients p ON p.id = pv.patient_id

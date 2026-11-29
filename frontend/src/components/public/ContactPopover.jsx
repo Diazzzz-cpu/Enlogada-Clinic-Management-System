@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Phone, Mail, MapPin } from 'lucide-react';
 import FacebookIcon from './FacebookIcon';
-import { useClinic, httpsUrl, displayUrl } from '../../lib/clinic';
+import { useClinic, httpsUrl, displayUrl, directionsUrl } from '../../lib/clinic';
 import { cn } from '../../lib/utils';
 
 /**
@@ -43,6 +43,7 @@ export default function ContactPopover({ className }) {
 
   const tel = CLINIC.phone.replace(/\s/g, '');
   const facebook = httpsUrl(CLINIC.facebook);
+  const directions = directionsUrl(CLINIC);
 
   return (
     <div ref={wrapRef} className={cn('relative', className)}>
@@ -111,12 +112,22 @@ export default function ContactPopover({ className }) {
                 </a>
               </li>
             )}
-            <li className="flex items-start gap-3 px-2 py-2 text-note leading-relaxed text-ink-soft">
-              <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-azure-100 text-azure-700">
-                <MapPin className="h-4 w-4" aria-hidden="true" />
-              </span>
-              {/* Wraps rather than truncates — a clipped address is a wrong address. */}
-              <span className="pt-1">{CLINIC.address}</span>
+            <li>
+              {/* [1.174.0] The whole row opens the clinic's pin on Google Maps (directionsUrl). */}
+              <a
+                href={directions}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="contact-address"
+                className="flex items-start gap-3 rounded-lg px-2 py-2 text-note font-semibold leading-relaxed text-ink no-underline transition-colors hover:bg-sunken"
+              >
+                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-azure-100 text-azure-700">
+                  <MapPin className="h-4 w-4" aria-hidden="true" />
+                </span>
+                {/* Wraps rather than truncates — a clipped address is a wrong address. */}
+                <span className="min-w-0 pt-1">{CLINIC.address}</span>
+                <span className="sr-only"> (opens Google Maps in a new tab)</span>
+              </a>
             </li>
           </ul>
         </div>

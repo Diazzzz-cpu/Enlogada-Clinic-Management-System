@@ -77,6 +77,7 @@ function reportFor(row, known) {
       : null,
     comment: imaging ? (row.remarks || '') : (row.findings || row.remarks || ''),
     signatories: signatoriesFor(row.category),
+    fileNo: row.visit_id,
   };
 }
 
@@ -91,7 +92,7 @@ async function main() {
   }
 
   const rows = (await db.query(`
-    SELECT tr.id, tr.visit_test_id, tr.file_path, tr.findings, tr.remarks,
+    SELECT tr.id, tr.visit_test_id, tr.file_path, tr.file_original_name, tr.findings, tr.remarks,
            t.name AS test_name, tc.name AS category,
            pv.id AS visit_id, pv.created_at AS visit_date, pv.referring_physician,
            p.first_name, p.last_name, p.birthdate, p.sex, pt.name AS patient_type
@@ -105,6 +106,22 @@ async function main() {
      WHERE tr.file_path IS NOT NULL
      ORDER BY tr.id
   `)).rows;
+
+  // [1.179.0] Never the clinic's own scanned reports (backend/seed-reports): they are the document.
+  const SCANS = path.resolve(__dirname, '..', '..', 'seed-reports');
+  const scans = fs.existsSync(SCANS) ? fs.readdirSync(SCANS).map((n) => n.replace(/.[^.]+$/, '')) : [];
+  const isScan = (r) => {
+    const base = String(r.file_original_name || '').replace(/.[^.]+$/, '');
+    return Boolean(base) && scans.some((s) => s.startsWith(base));
+  };
+  const all = rows.length;
+  rows.splice(0, rows.length, ...rows.filter((r) => !isScan(r)));
+  if (rows.length < all) logger.info(`  the clinic's own scans, left as they are: ${all - rows.length}`);
+  // [1.180.0] A result holds no typed findings (the department attaches the file and nothing else),
+  // so an imaging report's text exists only in its file: redrawn from the record it would be blank.
+  const before = rows.length;
+  rows.splice(0, rows.length, ...rows.filter((r) => !(['Ultrasound', 'Xray'].includes(r.category) && !String(r.findings || '').trim())));
+  if (rows.length < before) logger.info(`  imaging reports with no text on record, left as they are: ${before - rows.length}`);
 
   const knownFor = (r) => known[r.id] || known[path.basename(r.file_path)];
   const kept = rows.filter(knownFor).length;

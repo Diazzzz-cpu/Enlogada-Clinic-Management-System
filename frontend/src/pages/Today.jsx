@@ -100,6 +100,8 @@ const Today = ({ onSelectNav }) => {
       params: { startDate: yesterday, endDate: yesterday, page: 1, limit: 1 },
     }).then(body)),
     online: (till || clinic) && can.billing && (() => api.get('/payment-submissions/pending').then((r) => body(r).submissions || [])),
+    // [1.175.0] Overpaid receipts still to hand back. The same response as above, read again (an ETag 304).
+    toReturn: till && can.billing && (() => api.get('/payment-submissions/pending').then((r) => body(r).toReturn || [])),
     bookings: desk && can.bookings && (() => api.get('/appointments', {
       params: { dateFrom: today, dateTo: today, limit: 100 },
     }).then((r) => body(r).appointments || [])),
@@ -133,6 +135,7 @@ const Today = ({ onSelectNav }) => {
   const queue = reads.read('queue');
   const paid = reads.read('paid');
   const online = reads.read('online');
+  const toReturn = reads.read('toReturn');
   const hmo = reads.read('hmo');
   const ops = reads.read('ops');
   const analytics = reads.read('analytics');
@@ -155,6 +158,7 @@ const Today = ({ onSelectNav }) => {
     needs.push(...tillNeeds({
       waiting: counted ? waitingToPay(queue.data.visits || [], paid.data.transactions || []) : [],
       online: online.data || [],
+      toReturn: toReturn.data || [],
       canCheck: can.takeMoney,
       now,
     }));

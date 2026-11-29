@@ -51,7 +51,8 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
     sex: 'Male',
     address: '',
     contactNumber: '',
-    emergencyContact: '',
+    emergencyContactName: '',
+    emergencyContactNumber: '',
     email: '',
     patientTypeId: ''
   });
@@ -90,7 +91,8 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
       sex: 'Male',
       address: '',
       contactNumber: '',
-      emergencyContact: '',
+      emergencyContactName: '',
+      emergencyContactNumber: '',
       email: '',
       patientTypeId: ''
     });

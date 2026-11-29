@@ -14,7 +14,7 @@ import CtaBand from '../../components/public/CtaBand';
 import DecorBlobs from '../../components/public/DecorBlobs';
 import Reveal from '../../components/public/Reveal';
 import FacebookIcon from '../../components/public/FacebookIcon';
-import { useClinic, httpsUrl, displayUrl } from '../../lib/clinic';
+import { useClinic, httpsUrl, displayUrl, directionsUrl } from '../../lib/clinic';
 import {
   ShieldCheck,
   Clock,
@@ -84,7 +84,8 @@ const AboutUs = ({ onNavigate }) => {
   const CLINIC = useClinic();
   const tel = CLINIC.phone.replace(/\s/g, '');
   const facebook = httpsUrl(CLINIC.facebook);
-  const directions = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(CLINIC.address)}`;
+  // [1.174.0] The clinic's own pin when it is set, the same link as the footer and Contact Us.
+  const directions = directionsUrl(CLINIC);
   const go = (tab) => onNavigate?.(tab);
 
   return (

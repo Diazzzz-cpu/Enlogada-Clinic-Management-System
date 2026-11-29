@@ -32,11 +32,50 @@ class PaymentSubmissionController {
     }
   }
 
-  /** The cashier's review queue. */
+  /**
+   * A patient's two transfers at once [1.175.0]: `proof` and `topupProof`, `referenceNumber` and
+   * `topupReference`, and `amountClaimed`, the amount the first screenshot showed.
+   */
+  async submitWithTopup(req, res, next) {
+    try {
+      const { patientVisitId, paymentMethodId, referenceNumber, amountClaimed, topupReference } = req.body;
+      if (!patientVisitId) {
+        return res.status(400).json({ status: 'error', message: 'A booking is required.' });
+      }
+      const rows = await paymentSubmissionService.submitWithTopup(
+        {
+          patientVisitId: parseInt(patientVisitId, 10),
+          paymentMethodId: paymentMethodId ? parseInt(paymentMethodId, 10) : null,
+          referenceNumber,
+          amountClaimed,
+          topupReference,
+        },
+        req.file,
+        req.topupFile,
+        req.user
+      );
+      return res.status(201).json({
+        status: 'success',
+        message: 'Both transfers sent for verification. Your pass appears once the cashier confirms them.',
+        data: { submission: rows.topup, first: rows.shortRow },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * The cashier's review queue, with [1.175.0] the visits that owe a balance after a short payment
+   * and the overpaid receipts still to hand back, so one poll keeps the whole screen current.
+   */
   async getPending(req, res, next) {
     try {
-      const submissions = await paymentSubmissionService.listPending();
-      return res.status(200).json({ status: 'success', data: { submissions } });
+      const [submissions, balanceOwed, toReturn] = await Promise.all([
+        paymentSubmissionService.listPending(),
+        paymentSubmissionService.listBalanceOwed(),
+        paymentSubmissionService.listToReturn(),
+      ]);
+      return res.status(200).json({ status: 'success', data: { submissions, balanceOwed, toReturn } });
     } catch (err) {
       next(err);
     }
@@ -66,14 +105,19 @@ class PaymentSubmissionController {
 
   async verify(req, res, next) {
     try {
-      const { submission, payment } = await paymentSubmissionService.verify(req.params.id, req.user, {
+      const { submission, payment, toReturn } = await paymentSubmissionService.verify(req.params.id, req.user, {
         // [1.146.0] The cashier looked at the photo of a Senior Citizen / PWD ID declared online.
         discountIdChecked: req.body?.discountIdChecked === true,
+        // [1.175.0] The amount confirmed for each transfer, and the acknowledgement of an overpayment.
+        amounts: req.body?.amounts && typeof req.body.amounts === 'object' ? req.body.amounts : null,
+        overpaymentAcknowledged: req.body?.overpaymentAcknowledged === true,
       });
       return res.status(200).json({
         status: 'success',
-        message: `Payment verified — receipt ${payment.receipt_number} issued.`,
-        data: { submission, payment }
+        message: toReturn
+          ? `Payment verified — receipt ${payment.receipt_number} issued. ₱${toReturn} to hand back to the patient.`
+          : `Payment verified — receipt ${payment.receipt_number} issued.`,
+        data: { submission, payment, toReturn }
       });
     } catch (err) {
       next(err);
@@ -94,6 +138,57 @@ class PaymentSubmissionController {
           : 'Payment rejected, with your reason recorded.',
         data: { submission }
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.175.0] Confirmed short: the amount received for each transfer, less than the bill. */
+  async short(req, res, next) {
+    try {
+      const result = await paymentSubmissionService.short(req.params.id, req.user, {
+        amounts: req.body?.amounts && typeof req.body.amounts === 'object' ? req.body.amounts : null,
+      });
+      return res.status(200).json({
+        status: 'success',
+        message: `Marked short: ₱${result.received} received, ₱${result.remaining} still owed. The patient has been told.`,
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.175.0] A short decision taken back, while no further transfer has been sent. */
+  async undoShort(req, res, next) {
+    try {
+      const submission = await paymentSubmissionService.undoShort(req.params.id, req.user);
+      return res.status(200).json({ status: 'success', message: 'Short payment undone: it is waiting for a decision again.', data: { submission } });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.175.0] A further transfer recorded at the counter for a visit that owes a balance. */
+  async recordTransfer(req, res, next) {
+    try {
+      const submission = await paymentSubmissionService.recordTransfer(
+        parseInt(req.params.visitId, 10),
+        { referenceNumber: req.body?.referenceNumber, amount: req.body?.amount },
+        req.file,
+        req.user
+      );
+      return res.status(201).json({ status: 'success', message: 'Transfer recorded. Check it below to issue the receipt.', data: { submission } });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.175.0] The overpaid amount handed back, once. */
+  async markReturned(req, res, next) {
+    try {
+      const result = await paymentSubmissionService.markReturned(req.params.paymentId, req.user);
+      return res.status(200).json({ status: 'success', message: `₱${result.returned} marked as handed back.`, data: result });
     } catch (err) {
       next(err);
     }

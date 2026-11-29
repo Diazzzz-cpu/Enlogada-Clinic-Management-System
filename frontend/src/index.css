@@ -1388,6 +1388,25 @@ body.printing-report {
   display: none;
 }
 
+/* Android Chrome draws a date input as a dropdown (its UA sheet gives it a menulist appearance),
+ * with a ▾ arrow at the right edge that the indicator rule above does not reach. It sat a few
+ * pixels from our calendar trigger, so every DateField on a phone showed two icons run together.
+ * `appearance: none` removes only that drawing: tapping the field still opens the OS picker, and
+ * the value, min/max and required are untouched. Desktop Chromium has no arrow and is unchanged.
+ * iOS centres a chosen date once the appearance is gone, so it is put back on the left. */
+[data-datefield] input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+[data-datefield] input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+}
+/* While date-field.jsx shows its "Select a date" hint (empty, touch screen, not focused), a touch
+ * browser that does draw mm/dd/yyyy would print it under the hint; it reappears on focus. */
+[data-datefield][data-datefield-hint="true"] input[type="date"]::-webkit-datetime-edit {
+  color: transparent;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════════════════════
  * DARK MODE [1.39.0]
  *

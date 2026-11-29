@@ -65,10 +65,11 @@ class PatientRepository {
     return rows.length;
   }
 
-  async createPatient({ userId, patientTypeId, firstName, lastName, birthdate, sex, address, contactNumber, emergencyContact, email = null }) {
+  async createPatient({ userId, patientTypeId, firstName, lastName, birthdate, sex, address, contactNumber, emergencyContactName = null, emergencyContactNumber = null, email = null }) {
     const queryText = `
-      INSERT INTO patients (user_id, patient_type_id, first_name, last_name, birthdate, sex, address, contact_number, emergency_contact, email)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      INSERT INTO patients (user_id, patient_type_id, first_name, last_name, birthdate, sex, address, contact_number,
+                            emergency_contact_name, emergency_contact_number, email)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       RETURNING *
     `;
     const result = await db.query(queryText, [
@@ -80,7 +81,8 @@ class PatientRepository {
       sex,
       address,
       contactNumber,
-      emergencyContact,
+      emergencyContactName,
+      emergencyContactNumber,
       email
     ]);
     return result.rows[0];
@@ -331,11 +333,12 @@ class PatientRepository {
     return rows[0].n;
   }
 
-  async updatePatient(id, { patientTypeId, firstName, lastName, birthdate, sex, address, contactNumber, emergencyContact, email = null }) {
+  async updatePatient(id, { patientTypeId, firstName, lastName, birthdate, sex, address, contactNumber, emergencyContactName = null, emergencyContactNumber = null, email = null }) {
     const queryText = `
       UPDATE patients
-      SET patient_type_id = $1, first_name = $2, last_name = $3, birthdate = $4, sex = $5, address = $6, contact_number = $7, emergency_contact = $8, email = $9, updated_at = CURRENT_TIMESTAMP
-      WHERE id = $10
+      SET patient_type_id = $1, first_name = $2, last_name = $3, birthdate = $4, sex = $5, address = $6, contact_number = $7,
+          emergency_contact_name = $8, emergency_contact_number = $9, email = $10, updated_at = CURRENT_TIMESTAMP
+      WHERE id = $11
       RETURNING *
     `;
     const result = await db.query(queryText, [
@@ -346,7 +349,8 @@ class PatientRepository {
       sex,
       address,
       contactNumber,
-      emergencyContact,
+      emergencyContactName,
+      emergencyContactNumber,
       email,
       id
     ]);

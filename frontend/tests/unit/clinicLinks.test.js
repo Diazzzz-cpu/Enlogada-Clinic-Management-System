@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { httpsUrl, displayUrl, CLINIC_DEFAULTS } from '../../src/lib/clinic';
+import { httpsUrl, displayUrl, directionsUrl, CLINIC_DEFAULTS } from '../../src/lib/clinic';
 
 // The public site links to the clinic's Facebook page, and that address is operator-configurable
 // (CLINIC_FACEBOOK in backend/.env). httpsUrl is the only thing standing between a value typed
@@ -44,5 +44,19 @@ describe('displayUrl', () => {
   it('returns an empty string for nothing', () => {
     expect(displayUrl('')).toBe('');
     expect(displayUrl(undefined)).toBe('');
+  });
+});
+
+// [1.174.0] The footer, Contact Us and About's Get directions all open this one link.
+describe('directionsUrl', () => {
+  it("is the clinic's own Maps link when one is set", () => {
+    expect(directionsUrl({ ...CLINIC_DEFAULTS, mapsUrl: ' https://maps.app.goo.gl/abc123 ' })).toBe('https://maps.app.goo.gl/abc123');
+  });
+
+  it('falls back to a search for the name and address, and never to an unsafe link', () => {
+    const search = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(CLINIC_DEFAULTS.name + ', ' + CLINIC_DEFAULTS.address);
+    for (const mapsUrl of ['', '   ', 'javascript:alert(1)', 'http://maps.google.com', undefined]) {
+      expect(directionsUrl({ ...CLINIC_DEFAULTS, mapsUrl })).toBe(search);
+    }
   });
 });

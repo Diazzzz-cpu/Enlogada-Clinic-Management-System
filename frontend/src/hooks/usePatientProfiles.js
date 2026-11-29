@@ -10,7 +10,8 @@ const BLANK_PROFILE = {
   sex: 'Male',
   address: '',
   contactNumber: '',
-  emergencyContact: '',
+  emergencyContactName: '',
+  emergencyContactNumber: '',
   patientTypeId: '',
 };
 
@@ -167,7 +168,8 @@ export function usePatientProfiles() {
       sex: selected.sex || 'Male',
       address: selected.address || '',
       contactNumber: selected.contact_number || '',
-      emergencyContact: selected.emergency_contact || '',
+      emergencyContactName: selected.emergency_contact_name || '',
+      emergencyContactNumber: selected.emergency_contact_number || '',
       patientTypeId: selected.patient_type_id ? selected.patient_type_id.toString() : '',
     });
     setShowEdit(true);

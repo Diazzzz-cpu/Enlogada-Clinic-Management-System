@@ -49,6 +49,12 @@ export const CLINIC_DEFAULTS = Object.freeze({
   // menu and the FAQ; CLINIC_FACEBOOK overrides it like every contact detail here. Render it
   // through httpsUrl() below, never as a raw href.
   facebook: 'https://www.facebook.com/enlogadaclinic',
+  // The clinic's own pin on Google Maps. [1.174.0] The address rows in the footer and Contact Us,
+  // and About's "Get directions", open it through directionsUrl() below, so the three cannot
+  // disagree. CLINIC_MAPS_URL overrides it like the Facebook link. Blank until the clinic's share
+  // link (Google Maps → the clinic's pin → Share → Copy link) is pasted here: until then the link
+  // is a search for the clinic's name and address, which is not guaranteed to land on the pin.
+  mapsUrl: 'https://www.google.com/maps/place/Enlogada+Ultrasound+Clinic/@8.5061162,124.7537407,7a,75y,103.82h,93.14t/data=!3m7!1e1!3m5!1syygkI2Hb9g4LNdFhQU_vrg!2e0!6shttps:%2F%2Fstreetviewpixels-pa.clients6.google.com%2Fv1%2Fthumbnail%3Fcb_client%3Dmaps_sv.tactile%26w%3D900%26h%3D600%26pitch%3D-3.1432836069323002%26panoid%3DyygkI2Hb9g4LNdFhQU_vrg%26yaw%3D103.82339056880855!7i16384!8i8192!4m16!1m9!3m8!1s0x32ffec686fd9442b:0xdeca5058775a9891!2sEnlogada+Ultrasound+Clinic!8m2!3d8.5061523!4d124.7539414!9m1!1b1!16s%2Fg%2F11c2k_5_g_!3m5!1s0x32ffec686fd9442b:0xdeca5058775a9891!8m2!3d8.5061523!4d124.7539414!16s%2Fg%2F11c2k_5_g_?entry=ttu&g_ep=EgoyMDI2MTEyMy4wIKXMDSoASAFQAw%3D%3D',
   proprietor: '',
   // Who signs "Noted by" on a printed report. [1.118.0] The clinic's proprietor, as its own invoice
   // booklet names her ("JESIE B. ENLOGADA - Prop."). CLINIC_REPORT_NOTED_BY / _TITLE override.
@@ -115,6 +121,15 @@ export const httpsUrl = (value) => {
   const v = (value || '').trim();
   return /^https:\/\/[^\s"'<>]+$/i.test(v) ? v : '';
 };
+
+/**
+ * Where "directions" goes. [1.174.0] The clinic's own Google Maps link when one is set (and is an
+ * https:// address), otherwise a Maps search for the clinic's name and address. The footer, the
+ * header's Contact Us and About's "Get directions" all use this.
+ */
+export const directionsUrl = (clinic = current) =>
+  httpsUrl(clinic?.mapsUrl)
+  || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([clinic?.name, clinic?.address].filter(Boolean).join(', '))}`;
 
 /** A web address the way a person would say it: no scheme, no "www.", no trailing slash. */
 export const displayUrl = (value) => (value || '').replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '');

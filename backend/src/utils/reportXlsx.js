@@ -1,4 +1,6 @@
 const { buildXlsx } = require('./xlsxWriter');
+// [1.177.0] The cash count rows, built once for the CSV and the workbook.
+const { cashDayRows, cashReplacedRows } = require('./reportCsv');
 
 /**
  * What each report puts in its Excel file. [1.119.0]
@@ -100,6 +102,65 @@ function operationsXlsx(report, startDate, endDate) {
         empty: 'Nothing was sold in this period.',
       }],
     });
+  }
+  // [1.177.0] The drawer over the period: regular days and every irregular one.
+  if (report.cashCount) {
+    const { summary: s, days } = report.cashCount;
+    sections.push({
+      title: 'Cash count',
+      note: 'Every day that took cash. Irregular: short, over, not counted, recounted, or cash taken after the count.',
+      blocks: [
+        { type: 'pairs', items: [
+          { label: 'Days with cash', value: s.days, kind: 'int' },
+          { label: 'Balanced', value: s.balanced, kind: 'int' },
+          { label: 'Short days', value: s.shortDays, kind: 'int' },
+          { label: 'Short', value: s.shortAmount, kind: 'money' },
+          { label: 'Over days', value: s.overDays, kind: 'int' },
+          { label: 'Over', value: s.overAmount, kind: 'money' },
+          { label: 'Net difference', value: s.netDifference, kind: 'money' },
+          { label: 'Not counted', value: s.notCounted, kind: 'int' },
+          { label: 'Recounted days', value: s.recountedDays, kind: 'int' },
+          { label: 'Cash taken after a count', value: s.takenAfterDays, kind: 'int' },
+          { label: 'Overpayments handed back', value: s.overpaymentsHandedBack, kind: 'money' },
+        ] },
+        {
+          type: 'table',
+          columns: [
+            { key: 'date', header: 'Date', kind: 'text' },
+            { key: 'drawer', header: 'Drawer', kind: 'text' },
+            { key: 'cash', header: 'Cash taken', kind: 'money' },
+            { key: 'expected', header: 'Should be in drawer', kind: 'money' },
+            { key: 'counted', header: 'Counted', kind: 'money' },
+            { key: 'difference', header: 'Difference', kind: 'money' },
+            { key: 'result', header: 'Result', kind: 'text' },
+            { key: 'irregular', header: 'Irregular', kind: 'text' },
+            { key: 'note', header: 'Note', kind: 'text' },
+            { key: 'counted_by', header: 'Counted by', kind: 'text' },
+          ],
+          rows: cashDayRows(days),
+          empty: 'No cash was taken in this period.',
+        },
+      ],
+    });
+    const replaced = cashReplacedRows(days);
+    if (replaced.length) {
+      sections.push({
+        title: 'Cash counts replaced by a recount',
+        note: 'Kept for the record: a recount never erases the count before it.',
+        blocks: [{
+          type: 'table',
+          columns: [
+            { key: 'date', header: 'Date', kind: 'text' },
+            { key: 'drawer', header: 'Drawer', kind: 'text' },
+            { key: 'counted_by', header: 'Counted by', kind: 'text' },
+            { key: 'counted', header: 'Counted', kind: 'money' },
+            { key: 'difference', header: 'Difference', kind: 'money' },
+            { key: 'note', header: 'Note', kind: 'text' },
+          ],
+          rows: replaced,
+        }],
+      });
+    }
   }
   if (!sections.length) {
     sections.push({ title: 'Takings', blocks: [{ type: 'note', text: 'This account may not see the takings.' }] });

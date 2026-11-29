@@ -3,6 +3,7 @@ const path = require('path');
 const db = require('../config/database');
 const logger = require('../config/logger');
 const visitRepository = require('../repositories/visitRepository');
+const paymentSubmissionRepository = require('../repositories/paymentSubmissionRepository');
 const auditService = require('./auditService');
 const appointmentEmailService = require('./appointmentEmailService');
 
@@ -104,6 +105,12 @@ class UnpaidExpiryService {
    */
   async removeNow(booking, { why, actorId = null, actorName = null }) {
     const files = await db.withTransaction(async () => {
+      // [1.175.0] Never a payment-locked visit: part of its bill is confirmed money.
+      if (await paymentSubmissionRepository.findPaymentLock(booking.id)) {
+        const error = new Error('Part of this booking has been paid and confirmed, and the rest is still owed, so it is kept. It is settled on Online Payments.');
+        error.statusCode = 409;
+        throw error;
+      }
       const removed = await visitRepository.removeVisits([booking.id]);
       const actor = actorId ? { actorId } : { actorName: actorName || ACTOR };
       await recordRemovedProofs(removed.proofs, [booking], actor);

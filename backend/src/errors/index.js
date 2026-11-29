@@ -184,6 +184,8 @@ const CONSTRAINT_MESSAGES = {
   uq_hmo_one_live_claim_per_test: 'That test already has an HMO claim open.',
   uq_hmo_request_visit_test: 'That test is already on this HMO claim.',
   uq_users_email_lower: 'That email address is already used by another account.',
+  // [1.174.0] One account per contact number; the services say it first, this is the race.
+  uq_users_contact_number: 'This contact number is already registered to another account. Use a different number.',
   users_email_key: 'That email address is already used by another account.',
   uq_visit_tests_visit_test: 'That test is already on this visit.',
   uq_tests_category_name: 'A service with that name already exists in this department.',

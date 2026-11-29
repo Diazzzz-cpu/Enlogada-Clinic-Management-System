@@ -224,6 +224,7 @@ const feedbackRoutes = require('./routes/feedbackRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const clinicRoutes = require('./routes/clinicRoutes');
 const discountRoutes = require('./routes/discountRoutes');
+const announcementRoutes = require('./routes/announcementRoutes');
 const verificationRoutes = require('./routes/verificationRoutes');
 const cashCountRoutes = require('./routes/cashCountRoutes');
 
@@ -249,6 +250,8 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/clinic', clinicRoutes);
 app.use('/api/verify', verificationRoutes);
 app.use('/api/cash-counts', cashCountRoutes);
+// [1.176.0] Announcements on the public home page.
+app.use('/api/announcements', announcementRoutes);
 
 // 6. Global Catch-all Error Handling Middleware
 app.use(errorHandler);

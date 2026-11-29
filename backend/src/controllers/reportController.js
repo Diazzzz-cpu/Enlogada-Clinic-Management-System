@@ -101,8 +101,18 @@ class ReportController {
    */
   async getOperations(req, res, next) {
     try {
-      const { startDate, endDate } = req.query;
-      const report = await reportService.getOperationsReport(startDate, endDate, req.user);
+      const { startDate, endDate, format } = req.query;
+      // [1.177.0] The cash count section: asked for by the Departments tab, and always in an export.
+      const exporting = format === 'csv' || format === 'xlsx';
+      const report = await reportService.getOperationsReport(startDate, endDate, req.user, {
+        withCash: exporting || req.query.cash === '1',
+      });
+      // An export leaves the system, so it is recorded, with what its cash count said.
+      if (exporting) {
+        await reportService.recordOperationsOutput(
+          { startDate, endDate, how: 'exported', format, cashCount: report.cashCount ?? null }, req.user
+        );
+      }
 
       return reportExport.respond(req, res, report, {
         name: 'operations',
@@ -112,6 +122,17 @@ class ReportController {
         toCsv: reportCsv.operationsCsv,
         toXlsx: reportXlsx.operationsXlsx,
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** POST /reports/operations/printed: the Departments report was printed. [1.177.0] Recorded. */
+  async recordOperationsPrinted(req, res, next) {
+    try {
+      const { startDate, endDate } = req.body || {};
+      const result = await reportService.recordOperationsOutput({ startDate, endDate, how: 'printed' }, req.user);
+      return res.status(201).json({ status: 'success', data: result });
     } catch (err) {
       next(err);
     }

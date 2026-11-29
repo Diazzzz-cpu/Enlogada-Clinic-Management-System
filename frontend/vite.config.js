@@ -26,10 +26,26 @@ const tunnel = {
   },
 }
 
+// With `ws: false` nothing answers the page's attempt to open the live-update socket, and when that
+// half-open connection is reset (a phone sleeping, switching apps or losing signal; a browser
+// closing) the socket's 'error' has no listener, so Node throws "read ECONNRESET" and Vite exits.
+// Measured: a reset page load or /api call is survived, a reset upgrade request kills the server.
+// The phone then sees the tunnel stop answering mid-session. Refuse the upgrade and swallow the reset.
+const refuseSocketUpgrades = {
+  name: 'tunnel-refuse-socket-upgrades',
+  configureServer(server) {
+    server.httpServer?.on('upgrade', (_req, socket) => {
+      socket.on('error', () => {});
+      socket.destroy();
+    });
+  },
+}
+
 export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     tailwindcss(),
+    ...(mode === 'tunnel' ? [refuseSocketUpgrades] : []),
   ],
   resolve: {
     alias: {

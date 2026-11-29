@@ -176,6 +176,67 @@ class CashCountRepository {
   }
 
   /** One cashier's day: their receipts, and cash handed back on them. Shared drawers read the cash book. [1.162.0] */
+  /**
+   * Overpayments handed back in cash on one day, from one drawer (the cashier who handed it back) or
+   * the shared one. [1.175.0] Each amount is worked out from the columns (the confirmed transfers
+   * behind the receipt less what the receipt recorded), never read out of the Activity Log's words;
+   * the log line only says when, and by whom.
+   */
+  async findReturnedCash(date, drawerOf = null) {
+    const { rows } = await db.query(
+      `SELECT COALESCE(SUM(GREATEST(t.received - t.recorded, 0)), 0)::numeric(12,2) AS returned, COUNT(*)::int AS returns
+         FROM (
+           SELECT pay.amount AS recorded,
+                  (SELECT COALESCE(SUM(ps.amount_claimed), 0) FROM payment_submissions ps
+                    WHERE ps.payment_id = pay.id AND ps.status = 'Verified') AS received
+             FROM audit_log r
+             JOIN payments pay ON pay.id = r.entity_id
+            WHERE r.entity_type = 'payment' AND r.action = 'payment.overpayment_returned'
+              AND r.created_at >= $1::date AND r.created_at < ($1::date + 1)
+              AND ($2::int IS NULL OR r.actor_id = $2::int)
+         ) t`,
+      [date, drawerOf]
+    );
+    return { returned: Number(rows[0].returned), returns: rows[0].returns };
+  }
+
+  /**
+   * Counts a recount replaced, in a period: what each said, who made it and when, and the note it
+   * carried. [1.177.0] The Departments report lists them under the day, so a shortage counted away
+   * still shows it was found.
+   */
+  async findSupersededBetween(startDate, endDate) {
+    const { rows } = await db.query(
+      `SELECT to_char(c.business_date, 'YYYY-MM-DD') AS date, c.drawer_of, c.change_fund, c.expected_cash,
+              c.counted_cash, c.difference, c.note, c.counted_at,
+              NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS counted_by_name
+         FROM cash_counts c
+         LEFT JOIN users u ON u.id = c.counted_by
+        WHERE NOT c.is_current AND c.business_date >= $1::date AND c.business_date <= $2::date
+        ORDER BY c.business_date, c.counted_at`,
+      [startDate, endDate]
+    );
+    return rows;
+  }
+
+  /** Overpayments handed back in cash over a period, in all drawers. [1.177.0] Amounts from the columns. */
+  async findReturnedCashBetween(startDate, endDate) {
+    const { rows } = await db.query(
+      `SELECT COALESCE(SUM(GREATEST(t.received - t.recorded, 0)), 0)::numeric(12,2) AS returned, COUNT(*)::int AS returns
+         FROM (
+           SELECT pay.amount AS recorded,
+                  (SELECT COALESCE(SUM(ps.amount_claimed), 0) FROM payment_submissions ps
+                    WHERE ps.payment_id = pay.id AND ps.status = 'Verified') AS received
+             FROM audit_log r
+             JOIN payments pay ON pay.id = r.entity_id
+            WHERE r.entity_type = 'payment' AND r.action = 'payment.overpayment_returned'
+              AND r.created_at >= $1::date AND r.created_at < ($2::date + 1)
+         ) t`,
+      [startDate, endDate]
+    );
+    return { amount: Number(rows[0].returned), count: rows[0].returns };
+  }
+
   async findCashierDay(date, cashierId) {
     const { rows } = await db.query(
       `${takingsByDay(true)} WHERE COALESCE(p.drawer, b.drawer) = $3::int AND COALESCE(p.day, b.day) = $1::date`,

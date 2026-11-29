@@ -1,5 +1,8 @@
 const reportRepository = require('../repositories/reportRepository');
 const { departmentsForUser } = require('../constants/modality');
+const cashCountService = require('./cashCountService');
+const auditService = require('./auditService');
+const { describeForLog } = require('../utils/cashCountReport');
 
 const DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -104,7 +107,7 @@ class ReportService {
    * should not receive the clinic's revenue merely because it asked for its own turnaround
    * figures. Absent rather than zeroed — a zero would read as "no money taken today".
    */
-  async getOperationsReport(startDate, endDate, requestingUser) {
+  async getOperationsReport(startDate, endDate, requestingUser, { withCash = false } = {}) {
     assertValidRange(startDate, endDate);
 
     const permissions = requestingUser?.permissions || [];
@@ -133,6 +136,12 @@ class ReportService {
           report.billing = { totals, byService, byMethod };
         })
       );
+      // [1.177.0] The drawer over the period: regular days and every irregular one, with the counts
+      // a recount replaced. Asked for by the Departments tab and its print and export only: Today
+      // reads this report too, and does not need it.
+      if (withCash) {
+        work.push(cashCountService.periodReport(startDate, endDate).then((cash) => { report.cashCount = cash; }));
+      }
     }
     if (may('visits:read')) {
       work.push(
@@ -164,6 +173,34 @@ class ReportService {
 
     await Promise.all(work);
     return report;
+  }
+
+  /**
+   * The Departments report printed or exported, in the Activity Log. [1.177.0] With the period and
+   * what its cash count said (days short, over, not counted, recounted, and each irregular day), so
+   * the record shows who took the report out of the system, when, and what it told them.
+   *
+   * @param {{startDate: string, endDate: string, how: 'printed'|'exported', format?: string, cashCount?: object|null}} what
+   */
+  async recordOperationsOutput({ startDate, endDate, how, format = null, cashCount }, requestingUser) {
+    assertValidRange(startDate, endDate);
+    const permissions = requestingUser?.permissions || [];
+    const isSuperAdmin = (requestingUser?.roles || []).includes('SuperAdmin');
+    const mayBilling = isSuperAdmin || permissions.includes('billing:read');
+    if (!mayBilling && !permissions.includes('visits:read') && !permissions.includes('results:read')) {
+      const error = new Error('Access forbidden. You hold no permission that this report covers.');
+      error.statusCode = 403;
+      throw error;
+    }
+    const cash = cashCount !== undefined ? cashCount : (mayBilling ? await cashCountService.periodReport(startDate, endDate) : null);
+    await auditService.log({
+      actorId: requestingUser?.userId,
+      action: how === 'printed' ? 'report.printed' : 'report.exported',
+      entityType: 'report',
+      entityId: null,
+      description: `${how === 'printed' ? 'Printed' : `Exported (${String(format).toUpperCase()})`} the Departments report for ${startDate} to ${endDate}. ${describeForLog(cash)}`,
+    });
+    return { recorded: true };
   }
 
   /**

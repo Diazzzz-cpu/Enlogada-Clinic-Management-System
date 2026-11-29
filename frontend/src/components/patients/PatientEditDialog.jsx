@@ -9,6 +9,7 @@ import { AlertCircle, AlertTriangle } from 'lucide-react';
 import { DateField, BIRTHDATE_YEAR_RANGE } from '../ui/date-field';
 import { todayStr } from '../../lib/date';
 import { toastSuccess } from '../../lib/toast';
+import { toMobileInput } from '../../lib/phone';
 
 /**
  * Correcting a patient's details. [1.24.0]
@@ -26,7 +27,7 @@ import { toastSuccess } from '../../lib/toast';
  * — a log entry saying only "patient updated" does not answer the question that gets asked
  * afterwards, which is always what the record said before.
  */
-const FIELDS = ['patientTypeId', 'firstName', 'lastName', 'birthdate', 'sex', 'address', 'contactNumber', 'emergencyContact', 'email'];
+const FIELDS = ['patientTypeId', 'firstName', 'lastName', 'birthdate', 'sex', 'address', 'contactNumber', 'emergencyContactName', 'emergencyContactNumber', 'email'];
 
 /** A DATE arriving as a UTC instant, as the calendar date an <input type="date"> wants. */
 const toDateInput = (value) => {
@@ -44,7 +45,8 @@ const fromPatient = (patient) => ({
   sex: patient?.sex || '',
   address: patient?.address || '',
   contactNumber: patient?.contact_number || '',
-  emergencyContact: patient?.emergency_contact || '',
+  emergencyContactName: patient?.emergency_contact_name || '',
+  emergencyContactNumber: patient?.emergency_contact_number || '',
   email: patient?.email || '',
 });
 
@@ -89,7 +91,8 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
         sex: form.sex,
         address: form.address.trim(),
         contactNumber: form.contactNumber.trim(),
-        emergencyContact: form.emergencyContact.trim(),
+        emergencyContactName: form.emergencyContactName.trim(),
+        emergencyContactNumber: form.emergencyContactNumber.trim(),
         email: form.email.trim(),
       });
       const saved = res.data.data.patient;
@@ -224,9 +227,24 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
             </p>
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="patienteditdialog-emergency-contact" className="field-label">Emergency Contact</label>
-            <Input id="patienteditdialog-emergency-contact" value={form.emergencyContact} disabled={saving} onChange={(e) => set('emergencyContact')(e.target.value)} />
+          {/* [1.174.0] A name and a mobile number, where there was one free-text box. */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <label htmlFor="patienteditdialog-emergency-contact-name" className="field-label">Emergency Contact Name</label>
+              <Input id="patienteditdialog-emergency-contact-name" maxLength={100} value={form.emergencyContactName} disabled={saving} onChange={(e) => set('emergencyContactName')(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="patienteditdialog-emergency-contact-number" className="field-label">Emergency Contact Number</label>
+              <Input
+                id="patienteditdialog-emergency-contact-number"
+                type="tel"
+                inputMode="numeric"
+                placeholder="09171234567"
+                value={form.emergencyContactNumber}
+                disabled={saving}
+                onChange={(e) => set('emergencyContactNumber')(toMobileInput(e.target.value))}
+              />
+            </div>
           </div>
 
           {error && (

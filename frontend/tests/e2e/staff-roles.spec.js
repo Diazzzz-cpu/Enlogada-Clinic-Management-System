@@ -46,7 +46,7 @@ test.describe('Staff roles', () => {
       headers: auth(admin),
       data: {
         firstName: person.firstName, lastName: person.lastName, email,
-        password: PASSWORD, contactNumber: FIXTURE_CONTACT, roles: ['Cashier', 'Receptionist'],
+        password: PASSWORD, contactNumber: '', roles: ['Cashier', 'Receptionist'],
       },
     });
     expect(created.status(), await created.text()).toBe(201);

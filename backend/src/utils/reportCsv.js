@@ -153,6 +153,67 @@ function summaryCsv(report, startDate, endDate) {
  * collected nothing, which is worse than not mentioning money at all — the same reasoning the
  * service gives for omitting rather than zeroing.
  */
+/** [1.177.0] The words a cash count's result is written in, in every export. */
+const OUTCOME_WORDS = {
+  balanced: 'Balanced', short: 'Short', over: 'Over', not_counted: 'Not counted',
+  not_yet_counted: 'Not yet counted (today)', before_counting: 'Before counting began',
+};
+
+/** One row per day and drawer, flat, for the CSV and the workbook. */
+function cashDayRows(days = []) {
+  return days.map((d) => ({
+    date: d.date,
+    drawer: d.drawerName || 'Shared drawer',
+    cash: d.cash,
+    expected: d.count ? d.count.expectedInDrawer : null,
+    counted: d.count ? d.count.counted : null,
+    difference: d.count ? d.count.difference : null,
+    result: OUTCOME_WORDS[d.outcome] || d.outcome,
+    irregular: d.reasons.join('; '),
+    note: d.count?.note || '',
+    counted_by: d.count?.countedBy || '',
+    counted_at: d.count?.countedAt || null,
+    counts: d.count ? d.recounts + 1 : 0,
+  }));
+}
+
+function cashReplacedRows(days = []) {
+  return days.flatMap((d) => d.replacedCounts.map((r) => ({
+    date: d.date,
+    drawer: d.drawerName || 'Shared drawer',
+    counted_at: r.countedAt,
+    counted_by: r.countedBy,
+    counted: r.counted,
+    difference: r.difference,
+    note: r.note || '',
+  })));
+}
+
+const CASH_DAY = [
+  { key: 'date', header: 'Date', format: f.text },
+  { key: 'drawer', header: 'Drawer', format: f.text },
+  { key: 'cash', header: 'Cash Taken (PHP)', format: f.money },
+  { key: 'expected', header: 'Should Be in Drawer (PHP)', format: f.money },
+  { key: 'counted', header: 'Counted (PHP)', format: f.money },
+  { key: 'difference', header: 'Difference (PHP)', format: f.money },
+  { key: 'result', header: 'Result', format: f.text },
+  { key: 'irregular', header: 'Irregular', format: f.text },
+  { key: 'note', header: 'Note', format: f.text },
+  { key: 'counted_by', header: 'Counted By', format: f.text },
+  { key: 'counted_at', header: 'Counted At', format: f.dateTime },
+  { key: 'counts', header: 'Counts Made', format: f.integer },
+];
+
+const CASH_REPLACED = [
+  { key: 'date', header: 'Date', format: f.text },
+  { key: 'drawer', header: 'Drawer', format: f.text },
+  { key: 'counted_at', header: 'Counted At', format: f.dateTime },
+  { key: 'counted_by', header: 'Counted By', format: f.text },
+  { key: 'counted', header: 'Counted (PHP)', format: f.money },
+  { key: 'difference', header: 'Difference (PHP)', format: f.money },
+  { key: 'note', header: 'Note', format: f.text },
+];
+
 function operationsCsv(report, startDate, endDate) {
   const sections = [];
 
@@ -175,6 +236,32 @@ function operationsCsv(report, startDate, endDate) {
     });
     sections.push({ title: 'Sales by Service', rows: report.billing.byService, columns: SALES_BY_SERVICE });
     sections.push({ title: 'Collections by Payment Method', rows: report.billing.byMethod, columns: PAYMENT_METHOD });
+  }
+
+  // [1.177.0] The drawer over the period: the totals, every day, and the counts a recount replaced.
+  if (report.cashCount) {
+    const { summary: s, days } = report.cashCount;
+    sections.push({
+      title: 'Cash Count',
+      pairs: [
+        ['Days with Cash', f.integer(s.days)],
+        ['Counted', f.integer(s.counted)],
+        ['Balanced', f.integer(s.balanced)],
+        ['Short Days', f.integer(s.shortDays)],
+        ['Short (PHP)', f.money(s.shortAmount)],
+        ['Over Days', f.integer(s.overDays)],
+        ['Over (PHP)', f.money(s.overAmount)],
+        ['Net Difference (PHP)', f.money(s.netDifference)],
+        ['Not Counted', f.integer(s.notCounted)],
+        ['Recounted Days', f.integer(s.recountedDays)],
+        ['Cash Taken After a Count', f.integer(s.takenAfterDays)],
+        ['Overpayments Handed Back (PHP)', f.money(s.overpaymentsHandedBack)],
+        ['Irregular Days', f.integer(s.irregularDays)],
+      ],
+    });
+    sections.push({ title: 'Cash Count by Day', rows: cashDayRows(days), columns: CASH_DAY });
+    const replaced = cashReplacedRows(days);
+    if (replaced.length) sections.push({ title: 'Cash Counts Replaced by a Recount', rows: replaced, columns: CASH_REPLACED });
   }
 
   if (report.reception) {
@@ -253,6 +340,8 @@ function analyticsCsv(report, startDate, endDate) {
 module.exports = {
   summaryCsv,
   operationsCsv,
+  cashDayRows,
+  cashReplacedRows,
   hmoClaimsCsv,
   staffWorkloadCsv,
   analyticsCsv,

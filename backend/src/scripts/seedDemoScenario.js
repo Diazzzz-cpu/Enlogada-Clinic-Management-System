@@ -35,6 +35,8 @@
  * Requires both dev servers running.
  *   node src/scripts/seedDemoScenario.js
  */
+const fs = require('fs');
+const path = require('path');
 const db = require('../config/database');
 const { DENOMINATIONS } = require('../utils/cashCount');
 const { LAB_FIELD_SETS, SIGNATORIES } = require('../constants/labResultForms');
@@ -522,7 +524,7 @@ async function main() {
         method: 'POST', token: tok.receptionist,
         body: {
           patientTypeId: typeId(patientTypeName), firstName, lastName, birthdate, sex,
-          address: pick(PLACES, i * 5), contactNumber: phone(i), emergencyContact: phone(i, 7),
+          address: pick(PLACES, i * 5), contactNumber: phone(i), emergencyContactNumber: phone(i, 7),
         },
       })).data.patient;
       records.set(key, { patient, sex, seed: i + 1, birthdate });
@@ -614,6 +616,7 @@ async function main() {
       narrative: imaging ? { title: v.category === 'Xray' ? 'RADIOGRAPHIC REPORT' : 'ULTRASOUND REPORT', exam, body, impression } : null,
       comment: form ? (comment ?? text ?? '') : (comment || ''),
       signatories: signatoriesFor(v.category),
+      fileNo: v.visit.id,      // [1.179.0] the imaging form's FILE NO
     });
   };
 
@@ -635,9 +638,11 @@ async function main() {
     const hasForm = v.category === 'Laboratory' && labFormFor(v.test.name);
     const text = findings ?? (imaging ? imagingReport(v.test, v.sex, variant) : (hasForm ? '' : 'Within normal limits.'));
 
+    // [1.180.0] Only the file, as the department's Attach Report dialog sends it: there is nowhere
+    // to type findings or remarks, so a released result is its document and nothing else. The text
+    // above is what the report is drawn with.
+    void remarks;
     const body = new FormData();
-    if (text) body.append('findings', text);
-    if (remarks) body.append('remarks', remarks);
     // Every result carries its report, not only the imaging ones. [1.94.0]
     //
     // This attached a PDF for Ultrasound and X-ray and left Laboratory with findings text alone,
@@ -655,9 +660,8 @@ async function main() {
 
   /** A corrected version of a released or recorded result, with the reason the clinic requires. */
   const amend = async (v, { findings, values, reason, remarks }) => {
+    // [1.180.0] The corrected file and the reason, which is all the dialog takes.
     const body = new FormData();
-    if (findings) body.append('findings', findings);
-    if (remarks) body.append('remarks', remarks);
     body.append('amendmentReason', reason);
     // A corrected result carries a CORRECTED document. [1.94.0] Without this the amendment would
     // inherit the original file and the demo would show an "amendment" whose report is identical
@@ -930,7 +934,9 @@ async function main() {
   const STRIDE = [11, 13, 17, 19, 23, 29].find((n) => gcd(n, KIND_DECK.length) === 1);
 
   const providers = (await call('/hmo/providers', { token: tok.receptionist })).data.providers;
-  const HISTORY_DAYS = 60;
+  // [1.178.0] Four months, so the reports have quarters and month-on-month to compare and a
+  // returning patient's record goes back more than one visit. Up to yesterday; today is below.
+  const HISTORY_DAYS = 120;
   const VISITS_PER_DAY = [2, 3, 1, 3, 2, 4, 2, 3, 1, 2];
   let k = 0;
   for (let daysAgo = HISTORY_DAYS; daysAgo >= 1; daysAgo--) {
@@ -1025,6 +1031,81 @@ async function main() {
         historical.push({ ...v, ...when, slot: n });
       } catch (err) {
         logger.warn(`  ${key}'s past visit skipped: ${err.message}`);
+      }
+    }
+  }
+
+  // [1.178.0] Four of the clinic's own released reports, as the clinic issued them: the scanned page
+  // (and for the X-ray the film) is the result file, so the patient's copy, its DIGITAL COPY watermark
+  // and its verification code are shown on real documents. Real patients, kept at the clinic's
+  // request; the files live in backend/seed-reports/ (git-ignored, never committed) and a missing one
+  // is skipped with a warning.
+  {
+    const dir = path.resolve(__dirname, '..', '..', 'seed-reports');
+    const daysAgoOf = (iso) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      const then = new Date(y, m - 1, d);
+      const now = new Date(); now.setHours(0, 0, 0, 0);
+      return { daysAgo: Math.round((now - then) / 86400000), saturday: then.getDay() === 6, day: then };
+    };
+    const REAL = [
+      {
+        person: ['Melani', 'Capangpangan', 'Female', '1994-03-14'], on: '2026-10-06', notes: 'Left ankle injury',
+        tests: [['Xray', 'Ankle APL']], pay: CASH_METHOD,
+        pages: ['capangpangan-melani-xray-left-ankle-report.jpg', 'capangpangan-melani-xray-left-ankle-film.png'],
+        findings: 'A comminuted fracture is seen at the distal 3rd of the fibula with the distal fractured segment displaced laterally.\nJoint spaces are intact.\nSoft tissue swelling is noted around the ankle joint.\n\nIMPRESSION: FRACTURE, FIBULA, LEFT AS DESCRIBED',
+      },
+      {
+        person: ['Maria Zoe', 'Abao', 'Female', '1998-08-21'], on: '2026-10-08', notes: 'Complete blood count',
+        tests: [['Laboratory', 'Complete Blood Count (CBC)']], pay: 'GCash',
+        pages: ['abao-maria-zoe-cbc.jpg'],
+        findings: 'WBC 3.9 x10^9/L (low); RBC 5.4 x10^12/L; Hemoglobin 15.1 g/dl (high); Hematocrit 41.6 %; MCV 77.3 fL; MCH 28.1 pg; MCHC 36.3 g/dl (high); Platelet count 123 x10^9/L (low).\nDifferential: Neutrophils 22.6 % (low); Lymphocytes 55.4 % (high); Monocytes 16.4 % (high); Eosinophils 5.0 %; Basophils 0.6 %. RDW-CV 12.3 %.',
+      },
+      {
+        // The paper is dated 05 June 2024 (file no. 2024-1371); placed in this history's window.
+        person: ['Benvinido', 'Bultron', 'Male', '1975-02-10'], on: '2026-09-10', notes: 'KUB and lower abdomen ultrasound',
+        tests: [['Ultrasound', 'KUB / Prostate'], ['Ultrasound', 'Lower Abdomen']], pay: CASH_METHOD,
+        pages: ['bultron-benvinido-ultrasound-kub-lower-abdomen.jpg'],
+        findings: 'Right kidney 9.89 x 5.45 x 4.55 cm, CT 1.55 cm. Left kidney 10.08 x 5.51 x 5.04 cm, CT 1.38 cm. Prostate gland 3.74 x 3.47 x 3.49 cm (wt. 23.72 gms).\nBoth kidneys are normal in size and echopattern. No lithiasis nor pelvocaliectasia noted. Both ureters are undilated. The urinary bladder is physiologically distended with smooth and not thickened wall. No intravesical lithiasis seen. The prostate gland is not enlarged. However, calcifications are seen. The central and peripheral prostatic zones are devoid of focal mass. The appendix was not visualized due to intervening gas. Bowel loops are unremarkable. No intra-abdominal mass, abscess-formation nor ascites seen.\n\nIMPRESSION: PROSTATIC CONCRETION. NEGATIVE ULTRASOUND STUDY OF BOTH KIDNEYS, URETERS AND URINARY BLADDER',
+      },
+    ];
+    /** One file for the result: an image as it is, or several pages (report and film) as one PDF. */
+    const reportFile = async (pages) => {
+      const files = pages.map((name) => path.join(dir, name));
+      const missing = files.find((f) => !fs.existsSync(f));
+      if (missing) throw new Error(`${path.basename(missing)} is not in backend/seed-reports`);
+      if (files.length === 1) {
+        const png = files[0].endsWith('.png');
+        return { bytes: fs.readFileSync(files[0]), type: png ? 'image/png' : 'image/jpeg', name: path.basename(files[0]) };
+      }
+      const { PDFDocument } = require('pdf-lib');
+      const pdf = await PDFDocument.create();
+      for (const f of files) {
+        const img = f.endsWith('.png') ? await pdf.embedPng(fs.readFileSync(f)) : await pdf.embedJpg(fs.readFileSync(f));
+        // A4 width, the image's own proportions.
+        const width = 595;
+        const height = (img.height / img.width) * width;
+        pdf.addPage([width, height]).drawImage(img, { x: 0, y: 0, width, height });
+      }
+      return { bytes: Buffer.from(await pdf.save()), type: 'application/pdf', name: path.basename(files[0]).replace(/-report\.jpg$/, '.pdf') };
+    };
+    for (const [n, r] of REAL.entries()) {
+      try {
+        const file = await reportFile(r.pages);
+        const when = daysAgoOf(r.on);
+        const v = await makeVisit({ person: r.person, tests: r.tests, notes: r.notes, date: when.day });
+        await payFor(v, r.pay);
+        for (const item of v.items) {
+          // [1.180.0] The scan alone; `findings` stays here only as a transcription for whoever edits this.
+          const body = new FormData();
+          body.append('file', new Blob([file.bytes], { type: file.type }), file.name);
+          await postResult({ ...v, ...item }, body);
+        }
+        await releaseVisit(v);
+        historical.push({ ...v, daysAgo: when.daysAgo, saturday: when.saturday, slot: n });
+        stages.push(`${r.person[0]} ${r.person[1]} — ${r.on}, the clinic's own report attached and released`);
+      } catch (err) {
+        logger.warn(`  ${r.person[0]} ${r.person[1]}'s report skipped: ${err.message}`);
       }
     }
   }
@@ -1242,7 +1323,8 @@ async function main() {
   // of them later TODAY when the day still has room, so the Desk has bookings to check in; the
   // rest over the next working days.
   const nowTime = new Date();
-  const laterToday = `${String(nowTime.getHours() + 1).padStart(2, '0')}:${String(nowTime.getMinutes()).padStart(2, '0')}`;
+  // [1.178.0] Today's pending work is 11:00 to 12:00, the bookings with it.
+  const laterToday = '10:59';
   let dayOffset = 1;
   for (const [i, b] of BOOKING_POOL.entries()) {
     try {
@@ -1366,7 +1448,7 @@ async function main() {
   for (const line of stages) logger.info(`   • ${line}`);
   logger.info('');
   logger.info(`   patients            ${c.patients}`);
-  logger.info(`   visits today        ${c.visits_today}   (${c.visits_total} including 60 days of history)`);
+  logger.info(`   visits today        ${c.visits_today}   (${c.visits_total} including 120 days of history)`);
   logger.info(`   paid today          ${c.paid_today}   —  PHP ${c.revenue_today}`);
   logger.info(`   amended results     ${c.amended}`);
   logger.info(`   appointments        ${c.appointments}`);
@@ -1435,12 +1517,15 @@ async function retimeActivity(since) {
  * receipts are renumbered afterwards in the order these times give (renumberSeeded).
  */
 async function retimeToday(visits) {
+  if (visits.length === 0) return;
   const now = new Date();
-  const open = new Date(now); open.setHours(8, 0, 0, 0);
-  const close = new Date(now); close.setHours(17, 0, 0, 0);
-  const end = new Date(Math.min(now.getTime() - 3 * 60000, close.getTime()));
-  const span = end.getTime() - open.getTime();
-  if (span < 60 * 60000 || visits.length === 0) return;
+  const hour = (h, m = 0) => { const d = new Date(now); d.setHours(h, m, 0, 0); return d.getTime(); };
+  const open = new Date(hour(8));
+  // [1.178.0] The morning's finished work by 11:00, and what is still pending from 11:00 to 12:00, as
+  // the clinic asked for its demo, whenever the seed runs. (Run before noon, the pending times are
+  // still ahead of the clock.)
+  const end = new Date(hour(12));
+  const finishedBy = hour(10, 58);
 
   const TURNAROUND = { Laboratory: 40, Xray: 30, Ultrasound: 45 };
   const at = (ms) => new Date(Math.min(ms, end.getTime()));
@@ -1449,15 +1534,11 @@ async function retimeToday(visits) {
   // a test still with its department could land at 08:15, so a seed run at 13:40 opened on a clinic
   // with patients five hours past the 60-minute alert, red on every staff screen. Now nobody is past
   // it when the seed ends; a demo that runs on sees the alert arrive as it would.
-  const RECENT = 50 * 60000;
-  const finishedEnd = Math.max(open.getTime() + 10 * 60000, end.getTime() - RECENT);
   const windows = {
-    released: [open.getTime(), finishedEnd],
-    // A report attached and waiting for release is recent too: its wait badge counts from arrival,
-    // and from the morning it read "3h 18m waiting, over the 60-min target".
-    recorded: [end.getTime() - RECENT, end.getTime() - 15 * 60000],
-    paid: [end.getTime() - RECENT, end.getTime() - 4 * 60000],
-    waiting: [end.getTime() - 40 * 60000, end.getTime() - 2 * 60000],
+    released: [open.getTime(), hour(9, 50)],
+    recorded: [hour(11), hour(11, 20)],
+    paid: [hour(11, 10), hour(11, 40)],
+    waiting: [hour(11, 30), hour(11, 58)],
   };
   const slotOf = new Map();
   for (const stage of Object.keys(windows)) {
@@ -1471,7 +1552,7 @@ async function retimeToday(visits) {
       const arrival = at(Math.max(open.getTime(), slotOf.get(v)));
       const paid = at(arrival.getTime() + 4 * 60000);
       const turnaround = (TURNAROUND[v.category] ?? 40) * 60000 * (0.8 + ((i * 7) % 5) / 10);
-      const reported = at(paid.getTime() + turnaround);
+      const reported = new Date(Math.min(paid.getTime() + turnaround, finishedBy));
 
       await db.query('UPDATE patient_visits SET created_at = $2, updated_at = $2 WHERE id = $1', [v.visit.id, arrival]);
       // Cast, or Postgres reads `$2 + interval` as interval arithmetic and refuses the assignment.
@@ -1605,13 +1686,34 @@ async function seedCashCounts() {
       ORDER BY 1`
   );
   const CHANGE_FUND = 1000;
+  // [1.178.0] Four months of days, so the report's cash count section has every kind of day: short
+  // and over with the cashier's note, two never counted, and a recount with the count it replaced.
   const OUT = {
     11: [-20, 'Short by twenty pesos: change given twice to one patient, noticed at closing.'],
     23: [10, 'Over by ten pesos: a patient left their change on the counter.'],
+    38: [-100, 'Short by one hundred pesos: a ₱100 note missing from the ₱1,000 bundle. Reported to the clinic admin.'],
+    52: [50, 'Over by fifty pesos: a patient paid ₱500 for a ₱450 bill and left before the change was given.'],
+    67: [-5, 'Short by five pesos: coins given as change for a ₱1,000 note, miscounted.'],
   };
+  const NOT_COUNTED = new Set([days.length - 7, 30]);
+  const RECOUNTED = 60;
   for (const [i, d] of days.entries()) {
-    if (i === days.length - 7) continue;
-    const [off, note] = OUT[i] || [0, null];
+    if (NOT_COUNTED.has(i)) continue;
+    if (i === RECOUNTED) {
+      // The first count came up ₱200 short; the bundle was found in the drawer's back tray and the
+      // drawer counted again. Both counts stay: the first marked replaced.
+      const first = CHANGE_FUND + Number(d.cash) - 200;
+      await db.query(
+        `INSERT INTO cash_counts
+           (business_date, change_fund, expected_cash, expected_gcash, expected_bank, receipts, counted_cash, pieces, note, counted_by, counted_at, is_current)
+         VALUES ($1::date, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $1::date + TIME '17:05', FALSE)`,
+        [d.day, CHANGE_FUND, d.cash, d.gcash, d.bank, d.receipts, first, JSON.stringify(piecesFor(first)),
+          'Short by two hundred pesos at the first count.', cashier?.id ?? null]
+      );
+    }
+    const [off, note] = i === RECOUNTED
+      ? [0, 'Recounted: two ₱100 notes were in the back tray of the drawer. Balanced.']
+      : OUT[i] || [0, null];
     const counted = CHANGE_FUND + Number(d.cash) + off;
     await db.query(
       `INSERT INTO cash_counts

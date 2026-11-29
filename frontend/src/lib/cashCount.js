@@ -54,3 +54,13 @@ export const OUTCOME_TONE = {
   short: 'border-rose-200 bg-rose-50 text-rose-800',
   over: 'border-amber-200 bg-amber-50 text-amber-800',
 };
+
+/** [1.177.0] A day's cash count result in words, as the Departments report shows and prints it. */
+export const DAY_OUTCOME_WORDS = Object.freeze({
+  balanced: 'Balanced',
+  short: 'Short',
+  over: 'Over',
+  not_counted: 'Not counted',
+  not_yet_counted: 'Not yet counted (today)',
+  before_counting: 'Before counting began',
+});

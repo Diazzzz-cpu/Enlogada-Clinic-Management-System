@@ -19,8 +19,17 @@
  * of the clinic's workbook; nothing about the form is invented here.
  *
  * Demo-only, and it says so in a small line at the foot: the patients are invented, and a page that
- * looks this much like a real result must never pass for one. There is no signature image and no
- * seal, which is also what the clinic's own note says a genuine result requires.
+ * looks this much like a real result must never pass for one. There is no seal, which is what the
+ * clinic's own note says a genuine result requires.
+ *
+ * [1.179.0] X-ray and ultrasound are on the clinic's imaging form, as their scanned reports lay it out:
+ * the grey letterhead (`assets/clinic-letterhead-imaging.jpg`, cut from one), X-RAY REPORT or
+ * ULTRASOUND REPORT over a boxed NAME / AGE/SEX / EXAMINATION | FILE NO / DATE / PHYSICIAN table,
+ * FINDINGS, the IMPRESSION in capitals, and the radiologist under it; X-ray in bold throughout and
+ * ENLOGADA faint grey across it, ultrasound in regular type with ENLOGADA faint pink, as the scans
+ * are. Every signatory signs: a pen stroke drawn for each name (`signaturePath`), the same every time
+ * for the same person and different between people. It is drawn, never copied from a scan: nobody's
+ * real signature goes on a page they did not sign.
  */
 const fs = require('fs');
 const path = require('path');
@@ -31,6 +40,9 @@ try { fontkit = require('@pdf-lib/fontkit'); } catch { /* Helvetica, below */ }
 
 const LOGO = path.join(__dirname, '..', '..', '..', 'frontend', 'src', 'assets', 'Enlogada_Logo.png');
 const LETTERHEAD = path.join(__dirname, 'assets', 'clinic-letterhead.jpg');
+// [1.179.0] The grey band of the X-ray and ultrasound forms. Not in the repo either; without it the
+// imaging form falls back to the drawn letterhead.
+const LETTERHEAD_IMAGING = path.join(__dirname, 'assets', 'clinic-letterhead-imaging.jpg');
 const FONT_DIR = process.env.WINDIR ? path.join(process.env.WINDIR, 'Fonts') : 'C:\\Windows\\Fonts';
 const FONTS = {
   regular: 'calibri.ttf', bold: 'calibrib.ttf', boldItalic: 'calibriz.ttf', heavy: 'ariblk.ttf',
@@ -47,6 +59,7 @@ const LIME = rgb(0.47, 0.71, 0.12);
 const NAVY = rgb(0.10, 0.27, 0.53);
 const INK = rgb(0.06, 0.06, 0.08);
 const MUTED = rgb(0.42, 0.45, 0.50);
+const PEN = rgb(0.09, 0.12, 0.33);              // a signature's ink: blue-black ballpoint
 const PAGE = { w: 595.28, h: 841.89 };
 const S = PAGE.w / 1462;                       // one pixel of the scan, in points
 const X = (px) => px * S;                      // scan x to page x
@@ -129,6 +142,71 @@ async function drawLetterhead(pdf, page, fonts, text, department) {
 }
 
 /**
+ * A signature for `name`: a capital, a run of joined letters with the odd loop above or below the
+ * line, and a flourish back under it. Seeded on the name, so a signatory signs the same way on every
+ * report and two signatories never alike. SVG units, the line at y = 0, y downward.
+ */
+function signaturePath(name) {
+  let seed = 2166136261;
+  for (const c of String(name)) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const H = 20;
+  const n = (v) => v.toFixed(1);
+  // The capital: up a tall stem, round, and back down into the line.
+  const lean = 4 + rnd() * 6;
+  let d = `M 0 ${n(H * 0.4)} C ${n(lean - 6)} ${n(-H * 0.7)}, ${n(lean + 12)} ${n(-H * 1.15)}, ${n(lean + 11)} ${n(-H * 0.45)}`
+    + ` C ${n(lean + 10)} ${n(H * 0.15)}, ${n(lean - 4)} ${n(H * 0.5)}, ${n(lean - 2)} ${n(H * 0.2)}`
+    + ` C ${n(lean + 4)} ${n(-H * 0.05)}, ${n(lean + 12)} ${n(-H * 0.1)}, ${n(lean + 16)} 0`;
+  let x = lean + 16;
+  const letters = 6 + Math.floor(rnd() * 5);
+  for (let i = 0; i < letters; i++) {
+    const w = 5 + rnd() * 5;
+    const kind = rnd();
+    if (kind < 0.2) {
+      // A loop above the line (an l, a b, a d).
+      const top = -H * (0.8 + rnd() * 0.35);
+      d += ` C ${n(x + w * 0.9)} ${n(top * 0.4)}, ${n(x + w * 0.95)} ${n(top)}, ${n(x + w * 0.5)} ${n(top)}`
+        + ` C ${n(x + w * 0.1)} ${n(top)}, ${n(x + w * 0.3)} ${n(top * 0.3)}, ${n(x + w)} 0`;
+    } else if (kind < 0.32) {
+      // A loop below it (a g, a y).
+      const bottom = H * (0.6 + rnd() * 0.35);
+      d += ` C ${n(x + w * 0.6)} ${n(H * 0.1)}, ${n(x + w * 0.85)} ${n(bottom)}, ${n(x + w * 0.4)} ${n(bottom)}`
+        + ` C ${n(x)} ${n(bottom)}, ${n(x + w * 0.4)} ${n(H * 0.1)}, ${n(x + w)} 0`;
+    } else {
+      // A hump on the line.
+      const top = -H * (0.18 + rnd() * 0.25);
+      d += ` C ${n(x + w * 0.15)} ${n(top)}, ${n(x + w * 0.85)} ${n(top)}, ${n(x + w)} ${n(H * 0.08 * rnd())}`;
+    }
+    x += w;
+  }
+  // The flourish: back under the name, and out to the right.
+  d += ` C ${n(x + 10)} ${n(H * 0.3)}, ${n(x * 0.6)} ${n(H * 0.8)}, ${n(x * 0.12)} ${n(H * 0.6)}`
+    + ` C ${n(x * 0.02)} ${n(H * 0.55)}, ${n(x * 0.5)} ${n(H * 0.3)}, ${n(x + 18)} ${n(H * 0.15)}`;
+  return { d, width: x + 18 };
+}
+
+/** The signature over a signatory's printed name, centred on `cx`, its line at `y`, `width` wide. */
+function sign(page, name, cx, y, width = 105) {
+  const { d, width: w } = signaturePath(name);
+  const scale = width / w;
+  page.drawSvgPath(d, { x: cx - width / 2, y, scale, borderColor: PEN, borderWidth: 1.15 / scale, borderLineCap: 1 });
+}
+
+/** Age in whole years on `date`, or '' without a birthdate. */
+function ageOn(birthdate, date) {
+  if (!birthdate) return '';
+  const b = new Date(`${String(birthdate).slice(0, 10)}T12:00:00`);
+  const d = date instanceof Date ? date : new Date(`${String(date).slice(0, 10)}T12:00:00`);
+  let age = d.getFullYear() - b.getFullYear();
+  if (d.getMonth() < b.getMonth() || (d.getMonth() === b.getMonth() && d.getDate() < b.getDate())) age -= 1;
+  return Number.isFinite(age) ? String(age) : '';
+}
+
+const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+const asDate = (value) => (value instanceof Date ? value : new Date(`${String(value).slice(0, 10)}T12:00:00`));
+const two = (v) => String(v).padStart(2, '0');
+
+/**
  * @param {object} r
  * @param {{name:string, birthdate?:string, sex:string}} r.patient   name as "LAST, FIRST"
  * @param {string|Date} r.date
@@ -138,6 +216,7 @@ async function drawLetterhead(pdf, page, fonts, text, department) {
  * @param {{title:string, exam:string, body:string, impression:string}} [r.narrative]
  * @param {string} [r.comment]
  * @param {Array<{name:string, caption:string, prc?:string|null}>} r.signatories
+ * @param {string|number} [r.fileNo]  the imaging form's FILE NO (a visit id becomes YYYY-MM-NNN)
  */
 async function renderClinicReport(r) {
   const pdf = await PDFDocument.create();
@@ -157,6 +236,14 @@ async function renderClinicReport(r) {
   const rule = (px, thickness = 1.3) =>
     page.drawLine({ start: { x: X(48), y: Y(px) }, end: { x: RIGHT, y: Y(px) }, thickness, color: INK });
 
+  const imaging = !r.lab && Boolean(r.narrative);
+  if (imaging) {
+    await drawImagingForm(pdf, page, fonts, text, r);
+    text('Demo record, Enlogada Clinic Management System. The patient is fictional; this is not a medical result.',
+      PAGE.w / 2, 12, { font: regular, size: 6.5, color: MUTED, align: 'center' });
+    return Buffer.from(await pdf.save());
+  }
+
   // ── The faint mark across the page, under everything, rising left to right as on the form ──
   page.drawText('ENLOGADA', {
     x: X(300), y: Y(1440), size: 88, font: fonts.heavy, color: rgb(0.78, 0.79, 0.81), opacity: 0.18, rotate: degrees(50),
@@ -168,9 +255,8 @@ async function renderClinicReport(r) {
     const h = (img.height / img.width) * PAGE.w;
     page.drawImage(img, { x: 0, y: PAGE.h - h, width: PAGE.w, height: h });
   } else {
-    await drawLetterhead(pdf, page, fonts, text, r.lab ? 'LAB' : r.narrative?.title?.startsWith('RADIO') ? 'X-RAY' : 'US');
+    await drawLetterhead(pdf, page, fonts, text, 'LAB');
   }
-
   // ── Patient block, between the double rule and the single one ─────────────────────────────
   rule(470, 1.1);
   rule(476, 1.1);
@@ -239,32 +325,6 @@ async function renderClinicReport(r) {
       y -= ROW * k;
       drawn = true;
     }
-  } else if (r.narrative) {
-    text(r.narrative.title, PAGE.w / 2, Y(640), { size: 13, align: 'center' });
-    y = Y(700);
-    text('EXAMINATION:', LEFT, y, { size: 11 });
-    text(r.narrative.exam.toUpperCase(), X(300), y, { size: 11 });
-    y -= 26;
-    // A long report steps down a size rather than running into the signatures.
-    const width = RIGHT - LEFT - 10;
-    const paras = lf(r.narrative.body).split(/\n\s*\n+/);
-    const fits = (size, lead) => paras.reduce((h, para) => h + wrap(para, regular, size, width).length * lead + 8, 0)
-      + 6 + lead + 2 + wrap(r.narrative.impression, bold, size, width - 20).length * lead <= y - COMMENT_FLOOR - 14;
-    const [size, lead] = fits(11.5, 16) ? [11.5, 16] : fits(10.5, 14) ? [10.5, 14] : [9.5, 12.5];
-    for (const para of paras) {
-      for (const line of wrap(para, regular, size, width)) {
-        text(line, LEFT + 5, y, { font: regular, size });
-        y -= lead;
-      }
-      y -= 8;
-    }
-    y -= 6;
-    text('IMPRESSION:', LEFT + 5, y, { size });
-    y -= lead + 2;
-    for (const line of wrap(r.narrative.impression, bold, size, width - 20)) {
-      text(line, LEFT + 25, y, { size });
-      y -= lead;
-    }
   }
 
   // ── Comment, the seal note, the signatories ────────────────────────────────────────────────
@@ -283,6 +343,7 @@ async function renderClinicReport(r) {
   const centres = sigs.length > 1 ? [X(390), X(1080)] : [X(1080)];
   sigs.slice(0, 2).forEach((sig, i) => {
     const cx = centres[i];
+    sign(page, sig.name, cx + 4, Y(1745), 92);
     const w = text(sig.name, cx, Y(1802), { size: 11.5, align: 'center' });
     page.drawLine({ start: { x: cx - w / 2, y: Y(1806) }, end: { x: cx + w / 2, y: Y(1806) }, thickness: 0.9, color: INK });
     text(sig.caption, cx, Y(1840), { size: 11.5, align: 'center' });
@@ -293,6 +354,108 @@ async function renderClinicReport(r) {
     PAGE.w / 2, 12, { font: regular, size: 6.5, color: MUTED, align: 'center' });
 
   return Buffer.from(await pdf.save());
+}
+
+/**
+ * The X-ray and ultrasound form, as the clinic's scanned reports lay it out. [1.179.0] Positions in
+ * points from the top of the page, measured off those scans.
+ */
+async function drawImagingForm(pdf, page, fonts, text, r) {
+  const { regular, bold } = fonts;
+  const T = (pt) => PAGE.h - pt;
+  const title = String(r.narrative.title || '');
+  const xray = /^(X-RAY|RADIO)/i.test(title);
+  const ink = xray ? bold : regular;          // the X-ray form is bold throughout, the ultrasound regular
+  const date = asDate(r.date || new Date());
+
+  // ENLOGADA across the page under everything: grey on X-ray, pink on ultrasound.
+  page.drawText('ENLOGADA', {
+    x: 95, y: 215, size: 78, font: fonts.heavy,
+    color: xray ? rgb(0.72, 0.72, 0.74) : rgb(0.93, 0.55, 0.60), opacity: xray ? 0.2 : 0.28, rotate: degrees(52),
+  });
+
+  if (fileOnce('letterheadImaging', LETTERHEAD_IMAGING)) {
+    const img = await pdf.embedJpg(fileOnce('letterheadImaging', LETTERHEAD_IMAGING));
+    const h = (img.height / img.width) * PAGE.w;
+    page.drawImage(img, { x: 0, y: PAGE.h - h, width: PAGE.w, height: h });
+  } else {
+    await drawLetterhead(pdf, page, fonts, text, xray ? 'X-RAY' : 'US');
+  }
+
+  text(xray ? 'X-RAY REPORT' : 'ULTRASOUND REPORT', PAGE.w / 2, T(160), { size: xray ? 12.5 : 15, align: 'center' });
+
+  // The boxed table: three rows, label and value on each side.
+  const top = 170;
+  const rowH = 17;
+  const cols = [44, 142, 372, 440, 560];
+  page.drawRectangle({ x: cols[0], y: T(top + 3 * rowH), width: cols[4] - cols[0], height: 3 * rowH, borderColor: INK, borderWidth: 1 });
+  for (let i = 1; i < 3; i++) {
+    page.drawLine({ start: { x: cols[0], y: T(top + i * rowH) }, end: { x: cols[4], y: T(top + i * rowH) }, thickness: 0.9, color: INK });
+  }
+  for (const c of cols.slice(1, 4)) {
+    page.drawLine({ start: { x: c, y: T(top) }, end: { x: c, y: T(top + 3 * rowH) }, thickness: 0.9, color: INK });
+  }
+  const cell = (value, col, row, font) => {
+    const room = cols[col + 1] - cols[col] - 9;
+    let size = 10.5;
+    while (size > 6.5 && font.widthOfTextAtSize(safe(value), size) > room) size -= 0.5;
+    text(value, cols[col] + 5, T(top + row * rowH + 12.3), { font, size });
+  };
+  const sex = String(r.patient.sex || '');
+  const age = ageOn(r.patient.birthdate, date);
+  const exam = String(r.narrative.exam || '').replace(/\s+ultrasound$/i, '');
+  const fileNo = typeof r.fileNo === 'number' || /^\d+$/.test(String(r.fileNo || ''))
+    ? `${date.getFullYear()}-${two(date.getMonth() + 1)}-${String(Number(r.fileNo) % 1000).padStart(3, '0')}`
+    : (r.fileNo || `${date.getFullYear()}-${two(date.getMonth() + 1)}-${String(date.getDate() * 7).padStart(3, '0')}`);
+  const physician = String(r.physician || '').toUpperCase();
+  [['NAME:', r.patient.name.toUpperCase()],
+    ['AGE/SEX:', xray ? `${age}/${sex.charAt(0).toUpperCase()}` : `${age}/${sex}`],
+    ['EXAMINATION:', xray ? exam.toUpperCase() : `ULTRASOUND OF THE ${exam.toUpperCase()}`],
+  ].forEach(([label, value], i) => { cell(label, 0, i, bold); cell(value, 1, i, ink); });
+  [['FILE NO:', fileNo],
+    ['DATE', xray ? `${two(date.getMonth() + 1)}-${two(date.getDate())}-${date.getFullYear()}` : `${two(date.getDate())} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`],
+    ['PHYSICIAN:', xray ? `DR. ${physician.replace(/^DR\.?\s*/, '')}`.trim() : physician],
+  ].forEach(([label, value], i) => { cell(label, 2, i, bold); cell(value, 3, i, ink); });
+
+  // FINDINGS, then the IMPRESSION, stepping down a size rather than running into the signature.
+  const left = 68;
+  const width = 530 - left;
+  const floor = T(655);
+  const paras = lf(r.narrative.body).split(/\n\s*\n+|\n/).map((p) => p.trim()).filter(Boolean);
+  const impressionLines = (size) => wrap(String(r.narrative.impression || '').toUpperCase(), bold, size, xray ? width : width - 45);
+  const need = (size, lead) => 34 + paras.reduce((h, p) => h + wrap(p, ink, size, width).length * lead + lead * 0.6, 0)
+    + lead * 1.5 + (xray ? lead : 0) + impressionLines(size).length * lead;
+  const [size, lead] = [[12, 16.5], [11, 15], [10, 13.5], [9, 12]].find(([sz, ld]) => need(sz, ld) <= T(262) - floor) || [9, 12];
+
+  let y = T(262);
+  text('FINDINGS:', left, y, { font: ink, size: size + 0.5 });
+  y -= 34;
+  for (const p of paras) {
+    for (const line of wrap(p, ink, size, width)) { text(line, left, y, { font: ink, size }); y -= lead; }
+    y -= lead * 0.6;
+  }
+  y -= lead * 0.9;
+  if (xray) {
+    text('IMPRESSION:', left, y, { font: bold, size: size + 0.5 });
+    y -= lead * 1.4;
+    for (const line of impressionLines(size)) { text(line, left, y, { font: bold, size }); y -= lead; }
+  } else {
+    text('IMPRESSION:', 30, y, { font: regular, size: size + 0.5 });
+    for (const line of impressionLines(size)) { text(line, left + 33, y, { font: bold, size }); y -= lead; }
+  }
+
+  // The radiologist: signed, the name underlined, the caption beneath.
+  const sig = (r.signatories || [])[0];
+  if (sig) {
+    const cx = PAGE.w / 2 + 10;
+    sign(page, sig.name, cx + 6, T(722), 108);
+    // The X-ray form prints the name in capitals; the ultrasound form as it is written.
+    const name = xray ? sig.name.replace(/.$/, '') : sig.name.split(' ')
+      .map((w) => (/^[A-Z]{2,}[.,]*$/.test(w) ? w[0] + w.slice(1).toLowerCase() : w)).join(' ');
+    const w = text(name, cx, T(745), { font: bold, size: 11.5, align: 'center' });
+    page.drawLine({ start: { x: cx - w / 2, y: T(747.5) }, end: { x: cx + w / 2, y: T(747.5) }, thickness: 0.9, color: INK });
+    text(xray ? 'Radiologist' : sig.caption, cx, T(761), { font: regular, size: 11.5, align: 'center' });
+  }
 }
 
 module.exports = { renderClinicReport, usDate };

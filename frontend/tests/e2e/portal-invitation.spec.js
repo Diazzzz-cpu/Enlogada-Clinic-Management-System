@@ -38,7 +38,7 @@ test.describe('Portal invitations', () => {
   const newAccount = async () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
-    const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD, contactNumber: FIXTURE_CONTACT });
+    const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD, contactNumber: '' }); // [1.174.0] one account per number
     return { person, email, token };
   };
 

@@ -26,7 +26,8 @@ const AUDITED_FIELDS = [
   ['patient_type_id', 'Patient type'],
   ['contact_number', 'Contact number'],
   ['address', 'Address'],
-  ['emergency_contact', 'Emergency contact'],
+  ['emergency_contact_name', 'Emergency contact name'],
+  ['emergency_contact_number', 'Emergency contact number'],
   // Audited like any other contact detail, and for a sharper reason than most: this is where a
   // medical report gets sent. A wrong address here delivers someone's results to a stranger, and
   // "what did it say before?" is the first question asked afterwards.
@@ -128,7 +129,8 @@ class PatientService {
         sex,
         address: data.address,
         contactNumber: data.contactNumber,
-        emergencyContact: data.emergencyContact,
+        emergencyContactName: data.emergencyContactName,
+        emergencyContactNumber: data.emergencyContactNumber,
       }, localToday()),
       email: normaliseEmail(data.email),
     };
@@ -207,6 +209,9 @@ class PatientService {
       : normaliseEmail(patientData.email);
 
     const fields = normalisePatientFields(patientData, localToday());
+    // [1.174.0] Like email: a caller that does not send the emergency contact keeps it.
+    if (patientData.emergencyContactName === undefined) fields.emergencyContactName = before.emergency_contact_name ?? null;
+    if (patientData.emergencyContactNumber === undefined) fields.emergencyContactNumber = before.emergency_contact_number ?? null;
     // [1.161.0] Whatever the desk recorded stays: a patient no longer sets it.
     if (!isStaffUser(requestingUser)) fields.patientTypeId = before.patient_type_id;
 

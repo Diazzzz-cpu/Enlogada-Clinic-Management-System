@@ -162,7 +162,7 @@ export function deskNeeds(visits = [], now = new Date()) {
 }
 
 /** The till's work: people waiting to pay, and online payments waiting to be checked. */
-export function tillNeeds({ waiting = [], online = [], canCheck = false, now = new Date() } = {}) {
+export function tillNeeds({ waiting = [], online = [], toReturn = [], canCheck = false, now = new Date() } = {}) {
   const rows = [];
   if (waiting.length) {
     const [oldest] = waiting;
@@ -189,6 +189,20 @@ export function tillNeeds({ waiting = [], online = [], canCheck = false, now = n
       detail: [someNames(sorted.map(personName), 3), since && `the oldest was sent ${since} ago`]
         .filter(Boolean).join(' · '),
       action: canCheck ? { label: 'Check them', go: 'cashier-payments' } : undefined,
+    });
+  }
+  // [1.175.0] Patients who paid more than the bill online, owed the difference back at the counter.
+  if (toReturn.length) {
+    const today = toReturn.filter((r) => r.appointment_today).length;
+    const total = toReturn.reduce((sum, r) => sum + Math.round(Number(r.to_return || 0) * 100), 0) / 100;
+    rows.push({
+      id: 'to-return',
+      tone: 'amber',
+      icon: 'wallet',
+      title: `${count(toReturn.length, 'overpayment')} to hand back${today ? `, ${today} with an appointment today` : ''}`,
+      detail: [someNames(toReturn.map(personName), 3), `₱${total.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in all`]
+        .filter(Boolean).join(' · '),
+      action: canCheck ? { label: 'See them', go: 'cashier-payments' } : undefined,
     });
   }
   return rows;

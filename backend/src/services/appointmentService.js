@@ -26,6 +26,7 @@ const visitService = require('./visitService');
 const paymentService = require('./paymentService');
 const discountService = require('./discountService');
 const unpaidExpiryService = require('./unpaidExpiryService');
+const { toCentavos, toPesos } = require('../utils/shortfall');
 const { formatCurrency } = require('../utils/money');
 const auditService = require('./auditService');
 const appointmentEmailService = require('./appointmentEmailService');
@@ -797,6 +798,10 @@ class AppointmentService {
       if (booking.proof_waiting) {
         refuse(409, 'Your payment for this booking is waiting to be checked by the clinic. If you do not want to go ahead, please call the clinic before it is confirmed.');
       }
+      // [1.175.0] Part of it is paid and confirmed: a partial payment is not refunded, so the booking stays.
+      if (booking.payment_locked) {
+        refuse(409, 'Part of this booking has been paid and the clinic has confirmed it, so it cannot be released. Pay the rest to keep it, or call the clinic.');
+      }
       await unpaidExpiryService.removeNow(booking, { why: 'released_by_patient', actorId: requestingUser.userId });
       return { reference: booking.appointment_reference, released: true };
     });
@@ -807,12 +812,28 @@ class AppointmentService {
     if (!rows.length) return rows;
     // The amount to pay is the bill the cashier will record, discount included. [1.146.0] It was
     // the sum of the tests, so a senior who declared the discount was asked for the full price.
-    const bookings = rows.map((b) => (b.discount_percentage == null ? b : {
+    const billed = rows.map((b) => (b.discount_percentage == null ? b : {
       ...b,
       amount_due: discountService.computeBreakdown({
         subtotal: b.amount_due, hmoCoverage: 0, percentage: b.discount_percentage, isStatutory: b.discount_is_statutory,
       }).netDue.toFixed(2),
     }));
+    // [1.175.0] A short payment: what the cashier confirmed, and what is still to pay against the
+    // bill, in centavos (utils/shortfall.js). A paid one that took more than the bill: what is to be
+    // handed back, said only once a cashier has confirmed it, until it has been.
+    const bookings = billed.map((b) => {
+      const locked = Boolean(b.has_confirmed_short) && !b.is_paid;
+      const remaining = Math.max(0, toCentavos(b.amount_due) - toCentavos(b.amount_received || 0));
+      const over = Number(b.overpaid_amount) || 0;
+      return {
+        ...b,
+        payment_locked: locked,
+        amount_received: locked ? toPesos(toCentavos(b.amount_received)).toFixed(2) : '0.00',
+        amount_remaining: locked ? toPesos(remaining).toFixed(2) : null,
+        to_return: b.is_paid && over > 0 && !b.overpayment_returned ? over.toFixed(2) : null,
+        returned_amount: b.is_paid && over > 0 && b.overpayment_returned ? over.toFixed(2) : null,
+      };
+    });
 
     // One rate for the whole list. Rows with a null `patients_ahead` are not in today's queue and
     // are returned untouched, without an estimate.
@@ -1078,6 +1099,12 @@ class AppointmentService {
     }
     if (status !== 'Confirmed') {
       refuse('A booking is checked in, or moved. An unpaid one is released on its own when its time is up.');
+    }
+    // [1.175.0] Payment-locked: part paid and confirmed, the rest owed online. No check-in until it is
+    // paid, as for any unpaid booking the till cannot take: one receipt carries one payment method.
+    if (status === 'Confirmed' && appointment.status === 'Pending'
+      && await paymentSubmissionRepository.findPaymentLock(appointment.patient_visit_id)) {
+      refuse('Part of this booking has been paid online and the rest is still owed. Take the rest on Online Payments (record the further transfer there), then check the patient in.');
     }
     const bookedFor = formatDateOnly(appointment.scheduled_date);
     const today = todayLocalDateString();

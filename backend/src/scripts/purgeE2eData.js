@@ -198,6 +198,10 @@ async function purgeNameScopedFixtures() {
         WHERE pm.label LIKE 'E2E %'
           AND NOT EXISTS (SELECT 1 FROM payment_submissions ps WHERE ps.payment_method_id = pm.id)`
     );
+
+    // [1.176.0] Announcements a spec posted, by the reference every one carries. The spec ends its
+    // own as it finishes, so none stays on the public home page; this keeps them off Ended too.
+    await db.query(`DELETE FROM announcements WHERE message LIKE '%E2E-ANN-%'`);
 }
 
 async function main() {

@@ -31,7 +31,7 @@ async function registerAndLoginClient(apiContext, prefix) {
   const person = fixturePerson();
 
   // Through the real sign-up, emailed code and all. See helpers/accounts.js.
-  await registerClient(apiContext, { ...person, email, password, contactNumber: FIXTURE_CONTACT });
+  await registerClient(apiContext, { ...person, email, password, contactNumber: '' }); // [1.174.0] one account per number
 
   const loginRes = await apiContext.post(`${API}/auth/login`, {
     data: { email, password },

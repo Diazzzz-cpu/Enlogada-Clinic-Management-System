@@ -3,6 +3,11 @@ const userRepository = require('../repositories/userRepository');
 const db = require('../config/database');
 const auditService = require('./auditService');
 const { normaliseAccountEmail } = require('../validations/email');
+const { normaliseAccountContact } = require('../validations/phone');
+const { ConflictError } = require('../errors');
+
+// [1.174.0] One account per contact number (uq_users_contact_number). The same words as My Account.
+const NUMBER_TAKEN = 'This contact number is already registered to another account. Use a different number.';
 
 // Module 12 (Admin Dashboard) manages the 5 operational staff roles only. Creating or managing
 // Admin/SuperAdmin accounts is Module 13 (Super Admin Management)'s explicit responsibility —
@@ -87,6 +92,10 @@ class AdminService {
       throw error;
     }
 
+    // [1.174.0] One account per contact number.
+    const contact = normaliseAccountContact(contactNumber);
+    if (contact && await userRepository.findOtherByContactNumber(contact)) throw new ConflictError(NUMBER_TAKEN);
+
     // Hashing stays outside the transaction — ~100ms of CPU should not hold a pooled connection.
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
@@ -96,7 +105,7 @@ class AdminService {
     // created one: a staff member with working credentials and no role, who logs in to an empty
     // console. Inside a transaction the same check now rolls the account back.
     const user = await db.withTransaction(async () => {
-      const created = await userRepository.createUser(firstName, lastName, address, passwordHash, contactNumber);
+      const created = await userRepository.createUser(firstName, lastName, address, passwordHash, contact);
       for (const roleId of await roleIdsFor(chosen)) {
         await userRepository.assignRoleToUser(created.id, roleId);
       }
@@ -217,7 +226,11 @@ class AdminService {
       }
     }
 
-    const updated = await userRepository.updateStaffDetails(userId, { firstName, lastName, email: address, contactNumber });
+    // [1.174.0] One account per contact number; their own is not a clash.
+    const contact = normaliseAccountContact(contactNumber);
+    if (contact && await userRepository.findOtherByContactNumber(contact, Number(userId))) throw new ConflictError(NUMBER_TAKEN);
+
+    const updated = await userRepository.updateStaffDetails(userId, { firstName, lastName, email: address, contactNumber: contact });
 
     await auditService.log({
       actorId: requestingUser?.userId,

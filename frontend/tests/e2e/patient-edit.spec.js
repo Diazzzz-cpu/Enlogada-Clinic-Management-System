@@ -72,7 +72,8 @@ test.describe('Patient record corrections', () => {
     sex: p.sex,
     address: p.address || '',
     contactNumber: p.contact_number || '',
-    emergencyContact: p.emergency_contact || '',
+    emergencyContactName: p.emergency_contact_name || '',
+    emergencyContactNumber: p.emergency_contact_number || '',
     ...overrides,
   });
 

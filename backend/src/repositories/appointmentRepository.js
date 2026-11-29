@@ -280,6 +280,44 @@ class AppointmentRepository {
                SELECT 1 FROM payment_submissions ps
                WHERE ps.patient_visit_id = pv.id AND ps.status = 'Pending'
              ) AS has_pending_proof,
+             -- [1.175.0] Short payments and top-ups. What the cashier has confirmed of a bill not yet
+             -- paid (the service turns it into "still to pay" against the bill), how many transfers
+             -- count (at most two from the patient), and the account the first went to, which a
+             -- top-up must go to as well.
+             (
+               SELECT COALESCE(SUM(ps.amount_claimed), 0) FROM payment_submissions ps
+                WHERE ps.patient_visit_id = pv.id AND ps.status = 'Short' AND ps.reviewed_by IS NOT NULL
+             ) AS amount_received,
+             EXISTS (
+               SELECT 1 FROM payment_submissions ps
+                WHERE ps.patient_visit_id = pv.id AND ps.status = 'Short' AND ps.reviewed_by IS NOT NULL
+             ) AS has_confirmed_short,
+             (
+               SELECT COUNT(*)::int FROM payment_submissions ps
+                WHERE ps.patient_visit_id = pv.id AND ps.status <> 'Rejected'
+             ) AS transfer_count,
+             (
+               SELECT ps.payment_method_id FROM payment_submissions ps
+                WHERE ps.patient_visit_id = pv.id AND ps.status = 'Short'
+                ORDER BY ps.submitted_at, ps.id LIMIT 1
+             ) AS topup_method_id,
+             -- [1.175.0] Money to hand back, once a cashier verified more than the bill: the confirmed
+             -- transfers behind the paid receipt less what it recorded, and only on a receipt whose
+             -- verification said so (payment.overpaid). Whether it has been handed back yet.
+             (
+               SELECT GREATEST(COALESCE(SUM(ps.amount_claimed), 0) - MAX(pay.amount), 0)
+                 FROM payments pay
+                 JOIN payment_submissions ps ON ps.payment_id = pay.id AND ps.status = 'Verified'
+                WHERE pay.patient_visit_id = pv.id AND pay.payment_status = 'Paid'
+                  AND EXISTS (SELECT 1 FROM audit_log o WHERE o.entity_type = 'payment' AND o.entity_id = pay.id
+                                AND o.action = 'payment.overpaid')
+             ) AS overpaid_amount,
+             EXISTS (
+               SELECT 1 FROM payments pay
+                 JOIN audit_log r ON r.entity_type = 'payment' AND r.entity_id = pay.id
+                                 AND r.action = 'payment.overpayment_returned'
+                WHERE pay.patient_visit_id = pv.id AND pay.payment_status = 'Paid'
+             ) AS overpayment_returned,
              -- The receipt for money already taken, so the pass and the receipt travel together.
              -- [1.52.0] A patient who has paid holds two things that belong side by side: the pass
              -- they present at the desk, and proof of what they paid. They lived on separate
@@ -422,6 +460,13 @@ class AppointmentRepository {
       params.push(dateTo);
       conditions.push(`a.scheduled_date <= $${params.length}`);
     }
+    // [1.175.0] A payment-locked booking (part of its bill confirmed, the rest owed online) whose
+    // time has passed leaves the day's lists and counts: nobody can check it in or take it at the
+    // till. It waits on Online Payments' "Balance owed" until it is paid, then is moved.
+    conditions.push(`NOT ((a.scheduled_date + a.scheduled_time) < CURRENT_TIMESTAMP
+      AND NOT EXISTS (SELECT 1 FROM payments lp WHERE lp.patient_visit_id = a.patient_visit_id AND lp.payment_status = 'Paid')
+      AND EXISTS (SELECT 1 FROM payment_submissions ls WHERE ls.patient_visit_id = a.patient_visit_id
+                    AND ls.status = 'Short' AND ls.reviewed_by IS NOT NULL))`);
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 

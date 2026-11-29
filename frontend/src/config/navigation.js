@@ -14,7 +14,7 @@
 import {
   House, Users, ClipboardList, FileText, CreditCard, Calendar,
   FolderKanban, BarChart3, Activity, ShieldCheck, History,
-  Receipt, FlaskConical, Stethoscope, Scan, Wallet, CalendarCog, MessageSquareText, Calculator } from 'lucide-react';
+  Receipt, FlaskConical, Stethoscope, Scan, Wallet, CalendarCog, MessageSquareText, Calculator, Megaphone } from 'lucide-react';
 
 // Which top-level screen component handles a destination. App.jsx maps these to real
 // components; this module stays free of component imports so it can be used from anywhere
@@ -88,6 +88,9 @@ export const MAIN_NAV_ITEMS = [
   // this feature exists to end. Deciding when the clinic opens is the same tier as pricing and
   // staffing, both already Admin's. The API agrees: authorizeRoles('SuperAdmin', 'Admin').
   { id: 'clinic-schedule', label: 'Clinic Schedule', icon: CalendarCog, roleRequired: ADMINS, console: CONSOLE.ADMIN },
+  // [1.176.0] The home page's announcements. By role, like Clinic Schedule and for the same reason:
+  // what the clinic says to the public is the tier of its hours and prices. The API agrees.
+  { id: 'announcements', label: 'Announcement', icon: Megaphone, roleRequired: ADMINS, console: CONSOLE.ADMIN },
   { id: 'reports', label: 'Reports', icon: BarChart3, roleRequired: ADMINS, permission: 'reports:view', console: CONSOLE.ADMIN },
   // [1.112.0] Read like a report, so it answers to reports:view; its Questions tab asks feedback:manage.
   { id: 'patient-feedback', label: 'Patient Feedback', icon: MessageSquareText, roleRequired: ADMINS, permission: 'reports:view', console: CONSOLE.ADMIN },

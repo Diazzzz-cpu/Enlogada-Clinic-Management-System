@@ -6,6 +6,7 @@ import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { DateField, BIRTHDATE_YEAR_RANGE } from '../ui/date-field';
 import { todayStr } from '../../lib/date';
+import { toMobileInput } from '../../lib/phone';
 
 /**
  * Adding a patient profile, or correcting one: one form. [1.82.0]
@@ -158,15 +159,34 @@ export default function ProfileFormDialog({ profiles, mode }) {
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor={id('emergency-contact')} className="field-label">Emergency contact</label>
-            <Input
-              id={id('emergency-contact')}
-              placeholder="Name and contact number"
-              value={draft.emergencyContact}
-              onChange={(e) => set('emergencyContact')(e.target.value)}
-              disabled={busy}
-            />
+          {/* [1.174.0] Two fields where one box asked for "Name and contact number". */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor={id('emergency-contact-name')} className="field-label">Emergency contact name</label>
+              <Input
+                id={id('emergency-contact-name')}
+                placeholder="Maria Dela Cruz"
+                autoComplete="off"
+                maxLength={100}
+                value={draft.emergencyContactName}
+                onChange={(e) => set('emergencyContactName')(e.target.value)}
+                disabled={busy}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor={id('emergency-contact-number')} className="field-label">Emergency contact number</label>
+              <Input
+                id={id('emergency-contact-number')}
+                // Digits only, at most 11; a pasted +63 number becomes 09… (lib/phone.js).
+                type="tel"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="09171234567"
+                value={draft.emergencyContactNumber}
+                onChange={(e) => set('emergencyContactNumber')(toMobileInput(e.target.value))}
+                disabled={busy}
+              />
+            </div>
           </div>
 
           {error && (

@@ -42,6 +42,9 @@ class ClinicController {
             // if it is an https:// address, so a mistyped value shows no link rather than a
             // broken one.
             facebook: env('CLINIC_FACEBOOK'),
+            // The clinic's pin on Google Maps. [1.174.0] Same rule: only an https:// address
+            // becomes a link; otherwise the site searches Maps for the name and address.
+            mapsUrl: env('CLINIC_MAPS_URL'),
             // A sole proprietorship's receipts name the proprietor; the clinic's own invoice
             // booklet prints "JESIE B. ENLOGADA - Prop." beneath the trade name.
             proprietor: env('CLINIC_PROPRIETOR'),

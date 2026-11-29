@@ -302,7 +302,7 @@ test.describe('Corrections [1.156.0]', () => {
       const email = fixtureEmail(person);
       const made = await ctx.post(`${API}/admin/staff`, {
         headers: auth(admin),
-        data: { firstName: person.firstName, lastName: person.lastName, email, password: PASSWORD, contactNumber: FIXTURE_CONTACT, roles: ['Cashier'] },
+        data: { firstName: person.firstName, lastName: person.lastName, email, password: PASSWORD, contactNumber: '', roles: ['Cashier'] }, // [1.174.0] one account per number
       });
       expect(made.status(), await made.text()).toBe(201);
       const body = (await made.json()).data;

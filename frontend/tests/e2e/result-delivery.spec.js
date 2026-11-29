@@ -326,7 +326,7 @@ test.describe('Where the report is sent', () => {
     const accountEmail = `owner.${stamp}@enlogada-e2e.test`;
     await registerClient(ctx, {
       firstName: 'Owner', lastName: 'Probe', email: accountEmail,
-      password: PASSWORD, contactNumber: FIXTURE_CONTACT,
+      password: PASSWORD, contactNumber: '', // [1.174.0] one account per number
     });
     const owner = await login(ctx, accountEmail);
     const types = (await (await ctx.get(`${API}/patients/types`, { headers: auth(owner) })).json()).data.patientTypes;

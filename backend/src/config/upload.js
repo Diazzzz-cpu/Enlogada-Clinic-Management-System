@@ -372,7 +372,7 @@ const PAYMENT_QR_MIME_EXTENSIONS = new Map([
 ]);
 const MAX_PAYMENT_FILE_SIZE_BYTES = 8 * 1024 * 1024; // 8MB, matching the HMO card
 
-const paymentUpload = (extensions, prefix, message) => {
+const paymentUpload = (extensions, prefix, message, maxFiles = 1) => {
   const storage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, PAYMENT_UPLOAD_ROOT),
     filename: (req, file, cb) => {
@@ -393,7 +393,7 @@ const paymentUpload = (extensions, prefix, message) => {
   return multer({
     storage,
     fileFilter,
-    limits: { fileSize: MAX_PAYMENT_FILE_SIZE_BYTES, files: 1, fields: 30, fieldNameSize: 200 }
+    limits: { fileSize: MAX_PAYMENT_FILE_SIZE_BYTES, files: maxFiles, fields: 30, fieldNameSize: 200 }
   });
 };
 
@@ -429,6 +429,35 @@ const uploadPaymentProofMiddleware = paymentUploadMiddleware(
 const uploadPaymentQrMiddleware = paymentUploadMiddleware(
   uploadPaymentQr, 'qr', 'The QR image must be 8MB or smaller.', 'The QR image'
 );
+
+/**
+ * A patient's two transfers in one request [1.175.0]: the first screenshot (`proof`) and the
+ * top-up's (`topupProof`). The same storage, names, types, size and signature check as a single
+ * proof; `req.file` is the first and `req.topupFile` the second. multer removes what it wrote if
+ * either is refused, and a damaged file takes both with it.
+ */
+const uploadPaymentProofPair = paymentUpload(
+  PAYMENT_PROOF_MIME_EXTENSIONS, 'proof',
+  'The proof of payment must be a JPEG, PNG, WebP or PDF file.', 2
+);
+const uploadPaymentProofPairMiddleware = (req, res, next) => {
+  uploadPaymentProofPair.fields([{ name: 'proof', maxCount: 1 }, { name: 'topupProof', maxCount: 1 }])(req, res, (err) => {
+    if (err) {
+      if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+        err.friendlyMessage = 'Each screenshot must be 8MB or smaller.';
+      }
+      return next(classifyUploadError(err));
+    }
+    req.file = req.files?.proof?.[0];
+    req.topupFile = req.files?.topupProof?.[0];
+    try {
+      verifyEvidence([req.file, req.topupFile], (f) => (f === req.topupFile ? 'The second screenshot' : 'The first screenshot'));
+    } catch (e) {
+      return next(e);
+    }
+    next();
+  });
+};
 
 /** Best-effort cleanup, same contract and same reasoning as discardHmoCard. */
 const discardPaymentFile = (file) => {
@@ -504,6 +533,7 @@ module.exports = {
   discardHmoCard,
   uploadPaymentProofMiddleware,
   uploadPaymentQrMiddleware,
+  uploadPaymentProofPairMiddleware,
   PAYMENT_UPLOAD_ROOT,
   discardPaymentFile
 };

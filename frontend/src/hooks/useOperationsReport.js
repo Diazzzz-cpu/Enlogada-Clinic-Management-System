@@ -28,7 +28,8 @@ export function useOperationsReport({ days = 7, enabled = true } = {}) {
     setLoading(true);
     setError('');
     try {
-      const res = await api.get('/reports/operations', { params: { startDate, endDate } });
+      // [1.177.0] With the cash count section, which only this tab asks for.
+      const res = await api.get('/reports/operations', { params: { startDate, endDate, cash: 1 } });
       if (id !== latest.current) return;
       setReport(res.data.data.report);
     } catch (err) {

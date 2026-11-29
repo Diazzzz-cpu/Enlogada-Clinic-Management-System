@@ -98,6 +98,15 @@ const DateField = React.forwardRef(({
   const triggerRef = React.useRef(null);
   const ownsPicker = useOwnsPicker();
   const finePointer = useFinePointer();
+  const [focused, setFocused] = React.useState(false);
+  const { onFocus, onBlur, ...inputProps } = props;
+
+  // "Select a date" on an empty field, on a touch screen only. Android Chrome and iOS Safari draw
+  // an empty date input as a blank box, with no mm/dd/yyyy, so a phone showed an empty field with
+  // nothing to say it takes a date. A mouse user's browser already shows the segments to type
+  // into, so nothing changes there. Hidden while the field has focus, which is when a touch
+  // browser that does draw segments (desktop Chrome on a touch screen) shows them.
+  const showHint = !finePointer && !value && !focused;
 
   // Close on outside click and on Escape. Escape returns focus to the trigger rather than
   // dropping it on the body, which is what makes the control usable without a mouse.
@@ -160,6 +169,7 @@ const DateField = React.forwardRef(({
       ref={wrapRef}
       data-datefield
       data-datefield-open={open ? "true" : undefined}
+      data-datefield-hint={showHint ? "true" : undefined}
       className={cn("relative", containerClassName)}
     >
       <Input
@@ -184,8 +194,22 @@ const DateField = React.forwardRef(({
         //
         // Fine pointers only: see useFinePointer.
         onClick={finePointer && !disabled ? () => setOpen(true) : undefined}
-        {...props}
+        onFocus={(e) => { setFocused(true); onFocus?.(e); }}
+        onBlur={(e) => { setFocused(false); onBlur?.(e); }}
+        {...inputProps}
       />
+
+      {showHint && (
+        // Not a placeholder attribute: a date input ignores one. pointer-events-none, so a tap
+        // lands on the field and opens the phone's picker exactly as before.
+        <span
+          aria-hidden="true"
+          data-testid="date-field-hint"
+          className="pointer-events-none absolute inset-y-0 left-3 right-9 flex items-center truncate text-base text-slate-400 md:text-note"
+        >
+          Select a date
+        </span>
+      )}
 
       <button
         ref={triggerRef}

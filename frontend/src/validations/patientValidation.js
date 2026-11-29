@@ -2,7 +2,9 @@
 // (patientTypeId, firstName, lastName, birthdate, sex), which itself mirrors the NOT NULL
 // columns on the `patients` table in database/schema.sql.
 // [1.161.0] A patient is not asked for a type, so only the desk's forms pass `needsType`.
-export function validatePatientProfile({ patientTypeId, firstName, lastName, birthdate, sex, email }, { needsType = true } = {}) {
+import { isPhMobile, MOBILE_FORMAT_MESSAGE } from '../lib/phone';
+
+export function validatePatientProfile({ patientTypeId, firstName, lastName, birthdate, sex, email, emergencyContactNumber }, { needsType = true } = {}) {
   if (
     (needsType && !patientTypeId) ||
     !String(firstName ?? '').trim() ||
@@ -24,6 +26,10 @@ export function validatePatientProfile({ patientTypeId, firstName, lastName, bir
   if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
     return 'That email address does not look right. Check it, or leave it blank.';
   }
+
+  // [1.174.0] Optional; when given, a Philippine mobile number. Mirrors patientFields.js.
+  const emergency = String(emergencyContactNumber ?? '').trim();
+  if (emergency && !isPhMobile(emergency)) return `Emergency contact number ${MOBILE_FORMAT_MESSAGE}`;
 
   return null;
 }

@@ -89,6 +89,8 @@ class PaymentService {
     const undecided = items.filter((item) => item.hmo_approval_status === 'Pending');
     const hmoPendingAmount = undecided.reduce((sum, item) => sum + parseFloat(item.price_at_time), 0);
     const pendingProof = await paymentSubmissionRepository.findPendingForVisit(visitId);
+    // [1.175.0] Part paid online and confirmed, the rest owed: the payment lock.
+    const lock = await paymentSubmissionRepository.findPaymentLock(visitId);
 
     return {
       visitId,
@@ -116,6 +118,10 @@ class PaymentService {
       hmoPendingCount: undecided.length,
       // [1.123.0] An online payment the patient has sent and nobody has checked yet.
       pendingProof: pendingProof ? { reference: pendingProof.reference_number, submittedAt: pendingProof.submitted_at } : null,
+      // [1.175.0] What has been received toward it, and what is still owed.
+      paymentLock: lock
+        ? { received: lock.received.toFixed(2), remaining: Math.max(0, totalAmount - lock.received).toFixed(2), transfers: lock.transfers }
+        : null,
       hmoPendingAmount: hmoPendingAmount.toFixed(2),
       discountAmount: discountAmount.toFixed(2),
       // Zero unless a statutory discount applies at a VAT-registered clinic. The receipt has to
@@ -224,6 +230,17 @@ class PaymentService {
       const hold = await appointmentRepository.findHoldByVisitId(patientVisitId);
       if (hold?.lapsed && hold.status === 'Pending') {
         const error = new Error('This booking was not paid in time, so its slot was released. Start a walk-in visit for the patient instead.');
+        error.statusCode = 409;
+        throw error;
+      }
+
+      // [1.175.0] The payment lock. Part of the bill was paid online and confirmed; the receipt for it
+      // is issued when the rest arrives, as a further transfer to the same account, on Online
+      // Payments. One receipt carries one payment method, so the rest cannot be taken here in cash.
+      if (bill.paymentLock && !fromSubmissionId) {
+        const error = new Error(
+          `Part of this bill was paid online and confirmed (₱${bill.paymentLock.received} received, ₱${bill.paymentLock.remaining} still owed). Take the rest on Online Payments, as a further transfer to the same account: one receipt carries one payment method.`
+        );
         error.statusCode = 409;
         throw error;
       }

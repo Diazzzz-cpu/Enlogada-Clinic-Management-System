@@ -16,6 +16,39 @@ const { formatCurrency } = require('../utils/money');
 const appointmentEmailService = require('./appointmentEmailService');
 const appointmentRepository = require('../repositories/appointmentRepository');
 const unpaidExpiryService = require('./unpaidExpiryService');
+const {
+  toCentavos, toPesos, paymentPosition, settleOutcome, overpaidCentavos, isConfirmedShort,
+} = require('../utils/shortfall');
+
+/** At most this many transfers a patient sends for one visit. [1.175.0] The rest is settled at the clinic. */
+const MAX_PATIENT_TRANSFERS = 2;
+
+const fail = (status, message, details) => {
+  const error = new Error(message);
+  error.statusCode = status;
+  if (details) error.details = details;
+  return error;
+};
+const peso = (centavos) => formatCurrency(toPesos(centavos));
+const sameReference = (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase();
+
+/**
+ * The amount a cashier confirmed for each transfer a decision covers: the Pending row and any Short
+ * row the patient sent with it that nobody has confirmed yet. [1.175.0] Every one must be a positive
+ * amount. `defaultFor` supplies a figure the caller did not send (only the one-proof case, where
+ * Verify without an amount has always meant "the bill").
+ */
+function confirmedAmounts(undecided, amounts, defaultFor = null) {
+  return undecided.map((row) => {
+    const given = amounts?.[row.id] ?? amounts?.[String(row.id)];
+    const blank = given === undefined || given === null || String(given).trim() === '';
+    const centavos = toCentavos(blank && defaultFor ? defaultFor(row) : given);
+    if (!Number.isFinite(centavos) || centavos <= 0) {
+      throw fail(400, `Enter the amount the screenshot for reference ${row.reference_number} shows. It must be more than ₱0.00.`);
+    }
+    return { row, centavos };
+  });
+}
 
 /**
  * Manual proof of payment: the patient pays into the clinic's own account and a cashier checks it.
@@ -32,6 +65,16 @@ const unpaidExpiryService = require('./unpaidExpiryService');
  * receipt number from `daily_counters`, the visit release, and the cash-up entry. A parallel
  * "verified payment" writer would have been a second way to take money, and the two would have
  * drifted the first time either changed.
+ *
+ * ── Short payments, top-ups and overpayments [1.175.0] ───────────────────────────────────────
+ *
+ * One row per transfer, each with its own reference, file and amount. Once a cashier reviews a row,
+ * `amount_claimed` is the amount they CONFIRMED for it. A transfer that does not cover the bill is
+ * 'Short'; a visit with a cashier-confirmed Short row and no paid receipt is payment-locked (kept,
+ * its bill frozen) until a top-up covers it, when Verify still runs `processPayment` ONCE for the
+ * bill and every transfer behind it becomes Verified with that payment. More than the bill is
+ * recorded as the bill, and the difference is handed back at the counter (an Activity Log line when
+ * verified, another when handed back). The screenshot reader suggests; it never writes or decides.
  */
 class PaymentSubmissionService {
   /** Ownership: a client may only act on a visit belonging to one of their own patient profiles. */
@@ -57,6 +100,56 @@ class PaymentSubmissionService {
   }
 
   /**
+   * What every proof is checked against before it is written, behind the visit's lock: the visit can
+   * still be paid, nothing is waiting already, and there is something to pay. Returns the bill.
+   */
+  async assertPayable(patientVisitId) {
+    // Already settled? Nothing to claim against. Checked before the unique index so the patient
+    // gets a sentence rather than a constraint violation.
+    if (await paymentRepository.hasPaidPayment(patientVisitId)) {
+      throw fail(409, 'This visit is already paid.');
+    }
+    // [1.124.0] Nor for a visit or booking that is over. A probe sent a proof for a CANCELLED
+    // booking, and a cashier verifying it would have issued a receipt for a visit with no exam.
+    const visit = await visitRepository.findVisitById(patientVisitId);
+    if (!visit) throw fail(404, 'Visit not found.');
+    const hold = await appointmentRepository.findHoldByVisitId(patientVisitId);
+    if (visit.status === 'Cancelled' || ['Cancelled', 'No Show'].includes(hold?.status)) {
+      throw fail(409, 'This booking was cancelled, so there is nothing to pay. Please book again.');
+    }
+    // Payment first [1.123.0]: a booking whose payment window ran out has released its slot.
+    if (hold?.lapsed) {
+      throw fail(409, "This booking wasn't paid in time, so its slot was released. Please book again.");
+    }
+    const live = await paymentSubmissionRepository.findPendingForVisit(patientVisitId);
+    if (live) throw fail(409, 'A payment for this booking is already awaiting review.');
+
+    // [1.151.0] Nothing to pay yet, or nothing to pay at all. A proof sent while the HMO decides
+    // cleared the booking's hold for good and could never be approved (the till's own rule
+    // refuses a payment over a pending decision), so a rejection left the slot taken, unpaid and
+    // undecided, past the reach of the sweep. The portal offers no form here; the server says so too.
+    const bill = await paymentService.getBillingSummary(patientVisitId);
+    if (Number(bill.hmoPendingCount) > 0) {
+      throw fail(409, 'Your HMO is still deciding on this booking, so there is nothing to pay yet. We email you their answer.');
+    }
+    if (Number(bill.totalAmount) <= 0) {
+      throw fail(409, 'Your HMO covers this booking in full, so there is nothing to pay.');
+    }
+    return bill;
+  }
+
+  /**
+   * [1.152.0] One transfer pays for one booking. Says nothing of whose it was. The same reference
+   * on this booking again is fine: that is a patient correcting a rejected proof.
+   */
+  async assertReferenceFree(reference, kind, patientVisitId) {
+    const used = await paymentRepository.findReferenceUse({ reference, method: kind || 'GCash', visitId: patientVisitId });
+    if (used) {
+      throw fail(409, 'This reference number has already been used for another payment. Each booking needs its own transfer. Check the number on your confirmation, or contact the clinic.');
+    }
+  }
+
+  /**
    * Records a patient's claim that they have paid, with their screenshot as evidence.
    *
    * @param {object} params
@@ -72,19 +165,19 @@ class PaymentSubmissionService {
    *
    * `uq_paysub_one_live_per_visit` allows one Pending claim per visit, so two cashiers cannot be
    * handed the same money twice. It is partial, so a rejected claim never blocks a second attempt.
+   *
+   * [1.175.0] On a payment-locked visit this is the TOP-UP: it goes to the account the first
+   * transfer went to (the client's choice is ignored), needs its own reference, and its default
+   * amount is what is still owed. A patient sends at most two transfers for one visit.
    */
   async submit({ patientVisitId, paymentMethodId, referenceNumber, amountClaimed }, file, user) {
     if (typeof referenceNumber !== 'string' || !referenceNumber.trim()) {
       discardPaymentFile(file);
-      const error = new Error('The transaction reference number is required — it is what the cashier checks against.');
-      error.statusCode = 400;
-      throw error;
+      throw fail(400, 'The transaction reference number is required — it is what the cashier checks against.');
     }
     if (!file) {
       discardPaymentFile(file);
-      const error = new Error('A screenshot or photo of the transaction is required.');
-      error.statusCode = 400;
-      throw error;
+      throw fail(400, 'A screenshot or photo of the transaction is required.');
     }
 
     try {
@@ -95,86 +188,49 @@ class PaymentSubmissionService {
       // checked on a visit already paid.
       const submission = await db.withTransaction(async () => {
         await visitRepository.lockVisit(patientVisitId);
+        const bill = await this.assertPayable(patientVisitId);
+        const reference = referenceNumber.trim();
 
-        // Already settled? Nothing to claim against. Checked before the unique index so the patient
-        // gets a sentence rather than a constraint violation.
-        if (await paymentRepository.hasPaidPayment(patientVisitId)) {
-          const error = new Error('This visit is already paid.');
-          error.statusCode = 409;
-          throw error;
-        }
-        // [1.124.0] Nor for a visit or booking that is over. A probe sent a proof for a CANCELLED
-        // booking, and a cashier verifying it would have issued a receipt for a visit with no exam.
-        const visit = await visitRepository.findVisitById(patientVisitId);
-        if (!visit) {
-          const error = new Error('Visit not found.');
-          error.statusCode = 404;
-          throw error;
-        }
-        const hold = await appointmentRepository.findHoldByVisitId(patientVisitId);
-        if (visit.status === 'Cancelled' || ['Cancelled', 'No Show'].includes(hold?.status)) {
-          const error = new Error('This booking was cancelled, so there is nothing to pay. Please book again.');
-          error.statusCode = 409;
-          throw error;
-        }
-        // Payment first [1.123.0]: a booking whose payment window ran out has released its slot.
-        if (hold?.lapsed) {
-          const error = new Error("This booking wasn't paid in time, so its slot was released. Please book again.");
-          error.statusCode = 409;
-          throw error;
-        }
-        const live = await paymentSubmissionRepository.findPendingForVisit(patientVisitId);
-        if (live) {
-          const error = new Error('A payment for this booking is already awaiting review.');
-          error.statusCode = 409;
-          throw error;
+        // [1.175.0] The transfers already on this visit, and whether this one is a top-up.
+        const transfers = await paymentSubmissionRepository.findTransfersForVisit(patientVisitId);
+        const position = paymentPosition(bill.totalAmount, transfers);
+        const isPatient = Boolean(user?.roles?.includes('Client'));
+        if (isPatient && position.transfers >= MAX_PATIENT_TRANSFERS) {
+          throw fail(409, `Two transfers have been sent for this booking and ${peso(position.remainingCentavos)} is still owed. Please settle the rest at the clinic: the cashier can record a further transfer for you.`);
         }
 
-        // [1.151.0] Nothing to pay yet, or nothing to pay at all. A proof sent while the HMO decides
-        // cleared the booking's hold for good and could never be approved (the till's own rule
-        // refuses a payment over a pending decision), so a rejection left the slot taken, unpaid and
-        // undecided, past the reach of the sweep. The portal offers no form here; the server says so too.
-        const bill = await paymentService.getBillingSummary(patientVisitId);
-        if (Number(bill.hmoPendingCount) > 0) {
-          const error = new Error('Your HMO is still deciding on this booking, so there is nothing to pay yet. We email you their answer.');
-          error.statusCode = 409;
-          throw error;
-        }
-        if (Number(bill.totalAmount) <= 0) {
-          const error = new Error('Your HMO covers this booking in full, so there is nothing to pay.');
-          error.statusCode = 409;
-          throw error;
+        let methodId = paymentMethodId;
+        let defaultCentavos = position.billCentavos;
+        if (position.locked) {
+          // Same account as the first transfer, whatever the client sent.
+          const first = transfers.find((t) => t.status === 'Short');
+          const account = first?.payment_method_id ? await paymentMethodRepository.findById(first.payment_method_id) : null;
+          if (!account || account.is_active === false) {
+            throw fail(409, 'The account your first transfer went to is no longer published, so the rest cannot be sent online. Please contact the clinic.');
+          }
+          methodId = account.id;
+          defaultCentavos = position.remainingCentavos;
+          if (transfers.some((t) => sameReference(t.reference_number, reference))) {
+            throw fail(409, 'That is the reference of your first transfer. Enter the reference of the new transfer.');
+          }
         }
 
-        // [1.152.0] One transfer pays for one booking. Says nothing of whose it was. The same reference
-        // on this booking again is fine: that is a patient correcting a rejected proof.
-        const paidInto = paymentMethodId ? await paymentMethodRepository.findById(paymentMethodId) : null;
-        const used = await paymentRepository.findReferenceUse({
-          reference: referenceNumber.trim(), method: paidInto?.kind || 'GCash', visitId: patientVisitId,
-        });
-        if (used) {
-          const error = new Error('This reference number has already been used for another payment. Each booking needs its own transfer. Check the number on your confirmation, or contact the clinic.');
-          error.statusCode = 409;
-          throw error;
-        }
+        const paidInto = methodId ? await paymentMethodRepository.findById(methodId) : null;
+        await this.assertReferenceFree(reference, paidInto?.kind, patientVisitId);
 
         // The portal no longer asks the patient to type an amount. [1.105.0] The booking already
         // states the figure, and an editable box beside it invited them to send something else. A
         // claim that names no amount is a claim to have sent what was asked, so it records that
         // figure. An explicit amount is still accepted, and still only evidence.
         const stated = amountClaimed !== undefined && amountClaimed !== null && String(amountClaimed).trim() !== '';
-        if (stated && !Number.isFinite(Number(amountClaimed))) {
-          const error = new Error('The amount must be a number.');
-          error.statusCode = 400;
-          throw error;
-        }
+        if (stated && !Number.isFinite(Number(amountClaimed))) throw fail(400, 'The amount must be a number.');
         // [1.146.0] The bill approval will record, discount included, not the gross of the tests.
-        const claimed = stated ? Number(amountClaimed) : Number(bill.totalAmount);
+        const claimed = stated ? Number(amountClaimed) : toPesos(defaultCentavos);
 
         const created = await paymentSubmissionRepository.create({
           patientVisitId,
-          paymentMethodId,
-          referenceNumber: referenceNumber.trim(),
+          paymentMethodId: methodId,
+          referenceNumber: reference,
           amountClaimed: claimed,
           submittedBy: user?.userId,
           proof: {
@@ -185,9 +241,6 @@ class PaymentSubmissionService {
           },
         });
 
-        // The cashier is told, because nothing else would tell them: a patient paying from home
-        // produces no queue ticket and no one at the counter. Without this the claim sits unseen
-        // until somebody happens to open the review screen.
         // A proof sent in time keeps the slot while a cashier checks it. [1.123.0] Checking happens
         // in opening hours, so the window must not run out while the proof waits; a rejection starts
         // it again (reject, below).
@@ -195,6 +248,9 @@ class PaymentSubmissionService {
         return created;
       });
 
+      // The cashier is told, because nothing else would tell them: a patient paying from home
+      // produces no queue ticket and no one at the counter. Without this the claim sits unseen
+      // until somebody happens to open the review screen.
       await notificationService.notifyRoles(['Cashier', 'Admin', 'SuperAdmin'], {
         title: 'Proof of payment to review',
         target: { kind: 'online-payments' },
@@ -210,14 +266,132 @@ class PaymentSubmissionService {
     }
   }
 
+  /**
+   * A patient's screenshot shows less than the bill, and they send the rest at once: both transfers
+   * in ONE request. [1.175.0] The first is stored Short (not yet confirmed: only a cashier confirms),
+   * with the amount the screenshot showed; the second Pending, for the rest. Both to the same account.
+   * If anything fails, neither row nor either file survives.
+   */
+  async submitWithTopup({ patientVisitId, paymentMethodId, referenceNumber, amountClaimed, topupReference }, file, topupFile, user) {
+    const discardBoth = () => { discardPaymentFile(file); discardPaymentFile(topupFile); };
+    const first = typeof referenceNumber === 'string' ? referenceNumber.trim() : '';
+    const second = typeof topupReference === 'string' ? topupReference.trim() : '';
+    if (!first || !second) {
+      discardBoth();
+      throw fail(400, 'Enter the reference number of each transfer.');
+    }
+    if (sameReference(first, second)) {
+      discardBoth();
+      throw fail(400, 'The two transfers need their own reference numbers. Enter the reference of the second transfer.');
+    }
+    if (!file || !topupFile) {
+      discardBoth();
+      throw fail(400, 'Attach a screenshot of each transfer.');
+    }
+
+    try {
+      await this.assertClientOwnsVisit(user, patientVisitId);
+      const rows = await db.withTransaction(async () => {
+        await visitRepository.lockVisit(patientVisitId);
+        const bill = await this.assertPayable(patientVisitId);
+        const transfers = await paymentSubmissionRepository.findTransfersForVisit(patientVisitId);
+        if (transfers.length > 0) {
+          throw fail(409, 'A transfer for this booking is already with the clinic. Send the rest from the booking.');
+        }
+        const firstCentavos = toCentavos(amountClaimed);
+        const billCentavos = toCentavos(bill.totalAmount);
+        if (!Number.isFinite(firstCentavos) || firstCentavos <= 0 || firstCentavos >= billCentavos) {
+          throw fail(400, `The first transfer must be more than ₱0.00 and less than the ${peso(billCentavos)} bill.`);
+        }
+        const account = paymentMethodId ? await paymentMethodRepository.findById(paymentMethodId) : null;
+        if (!account || account.is_active === false) {
+          throw fail(409, 'That account is no longer published. Please choose the account shown on the booking.');
+        }
+        await this.assertReferenceFree(first, account.kind, patientVisitId);
+        await this.assertReferenceFree(second, account.kind, patientVisitId);
+
+        const proofOf = (f) => ({ filePath: path.basename(f.path), originalName: f.originalname, mimeType: f.mimetype, sizeBytes: f.size });
+        const shortRow = await paymentSubmissionRepository.createWithStatus('Short', {
+          patientVisitId, paymentMethodId: account.id, referenceNumber: first,
+          amountClaimed: toPesos(firstCentavos), submittedBy: user?.userId, proof: proofOf(file),
+        });
+        const topup = await paymentSubmissionRepository.create({
+          patientVisitId, paymentMethodId: account.id, referenceNumber: second,
+          amountClaimed: toPesos(billCentavos - firstCentavos), submittedBy: user?.userId, proof: proofOf(topupFile),
+        });
+        await appointmentRepository.confirmHold(patientVisitId);
+        return { shortRow, topup };
+      });
+
+      await notificationService.notifyRoles(['Cashier', 'Admin', 'SuperAdmin'], {
+        title: 'Proof of payment to review',
+        target: { kind: 'online-payments' },
+        message: `Refs ${rows.shortRow.reference_number} + ${rows.topup.reference_number} — two transfers awaiting verification`,
+        type: 'info',
+      }).catch(() => {});
+      return rows;
+    } catch (err) {
+      discardBoth();
+      throw err;
+    }
+  }
+
+  /**
+   * The pending queue, each row with the bill, the visit's other transfers, and what has been
+   * received and is still owed. [1.146.0] "Visit owes" is the bill approval records, from the same
+   * function. [1.175.0] A top-up is reviewed with every transfer before it in one dialog.
+   */
   async listPending() {
     const rows = await paymentSubmissionRepository.findPending();
-    // "Visit owes" is the bill approval records, from the same function. [1.146.0] The query's
-    // sum of the tests left out a discount and HMO cover, so a senior's proof read as short.
-    return Promise.all(rows.map(async (row) => ({
-      ...row,
-      amount_due: (await paymentService.getBillingSummary(row.patient_visit_id)).totalAmount,
-    })));
+    return Promise.all(rows.map(async (row) => {
+      const bill = await paymentService.getBillingSummary(row.patient_visit_id);
+      const transfers = await paymentSubmissionRepository.findTransfersForVisit(row.patient_visit_id);
+      const position = paymentPosition(bill.totalAmount, transfers);
+      return {
+        ...row,
+        amount_due: bill.totalAmount,
+        amount_received: toPesos(position.receivedCentavos).toFixed(2),
+        amount_remaining: toPesos(position.remainingCentavos).toFixed(2),
+        transfers: transfers.map((t) => ({
+          id: t.id,
+          reference_number: t.reference_number,
+          amount_claimed: t.amount_claimed,
+          status: t.status,
+          confirmed: t.reviewed_by !== null,
+          has_proof: t.has_proof,
+          method_label: t.method_label,
+          method_kind: t.method_kind,
+          submitted_at: t.submitted_at,
+        })),
+      };
+    }));
+  }
+
+  /** [1.175.0] Online Payments' "Balance owed": payment-locked visits, with what is still owed. */
+  async listBalanceOwed() {
+    const rows = await paymentSubmissionRepository.findBalanceOwed();
+    return Promise.all(rows.map(async (row) => {
+      const bill = await paymentService.getBillingSummary(row.patient_visit_id);
+      const remaining = Math.max(0, toCentavos(bill.totalAmount) - toCentavos(row.received));
+      const transfers = row.transfer_rows || [];
+      const latest = transfers[transfers.length - 1];
+      return {
+        ...row,
+        amount_due: bill.totalAmount,
+        received: toPesos(toCentavos(row.received)).toFixed(2),
+        remaining: toPesos(remaining).toFixed(2),
+        // Undo short is offered on the newest transfer, while no top-up has been sent after it.
+        undoable_id: latest && latest.status === 'Short' && latest.confirmed && !row.topup_waiting ? latest.id : null,
+      };
+    }));
+  }
+
+  /** [1.175.0] Online Payments' "To return": overpaid receipts not yet handed back, each with its amount. */
+  async listToReturn() {
+    const rows = await paymentSubmissionRepository.findOverpayments({ open: true });
+    return rows
+      .map((row) => ({ ...row, to_return: toPesos(overpaidCentavos([row.received], row.recorded)).toFixed(2) }))
+      .filter((row) => Number(row.to_return) > 0);
   }
 
   async listRecentlyReviewed() {
@@ -230,49 +404,36 @@ class PaymentSubmissionService {
   }
 
   /**
-   * Approve a claim: take the payment for real.
-   *
-   * The amount comes from the BILL, not from the claim. `processPayment` recomputes it and refuses
-   * a mismatch, so this cannot be used to settle a visit for whatever the patient typed.
-   */
-  /**
    * Turns a patient's claim into money, through the SAME writer the counter uses.
    *
    * @param {number} id
    * @param {object} actor  The cashier. Needs `billing:process`.
+   * @param {object} [options]
+   * @param {boolean} [options.discountIdChecked]
+   * @param {object} [options.amounts]  { [submissionId]: amount } the cashier CONFIRMED for this
+   *   transfer and any Short one sent with it [1.175.0]. Omitted on a visit with only this one proof,
+   *   it is the bill, as Verify always meant.
+   * @param {boolean} [options.overpaymentAcknowledged]  required when the confirmed total is more
+   *   than the bill: only the bill is recorded and the difference is handed back.
    * @returns {Promise<object>} The settled payment, with its receipt number.
    *
    * Calls `paymentService.processPayment`, deliberately — it earns a real receipt number, the
    * visit release and the cash-up entry, and there is never a parallel money writer. The amount is
-   * the recomputed bill, NOT `amount_claimed`.
+   * the recomputed bill, NOT `amount_claimed`, and it runs ONCE however many transfers paid it.
    */
-  async verify(id, actor, { discountIdChecked = false } = {}) {
+  async verify(id, actor, { discountIdChecked = false, amounts = null, overpaymentAcknowledged = false } = {}) {
     const found = await paymentSubmissionRepository.findById(id);
-    if (!found) {
-      const error = new Error('Payment submission not found.');
-      error.statusCode = 404;
-      throw error;
-    }
+    if (!found) throw fail(404, 'Payment submission not found.');
     // [1.169.0] Taking the money and closing the proof are one transaction, behind the visit's lock,
     // and the proof is read again once the lock is held. They were two steps, so a cashier rejecting
     // the proof between them left it Rejected with a receipt issued on it.
     const outcome = await db.withTransaction(async () => {
       await visitRepository.lockVisit(found.patient_visit_id);
       const submission = await paymentSubmissionRepository.findById(id);
-      if (!submission) {
-        const error = new Error('Payment submission not found.');
-        error.statusCode = 404;
-        throw error;
-      }
+      if (!submission) throw fail(404, 'Payment submission not found.');
       if (submission.status !== 'Pending') {
-        const error = new Error(`This submission was already ${submission.status.toLowerCase()}.`);
-        error.statusCode = 409;
-        throw error;
+        throw fail(409, `This submission was already ${submission.status.toLowerCase()}.`);
       }
-
-      const method = submission.payment_method_id
-        ? await paymentMethodRepository.findById(submission.payment_method_id)
-        : null;
 
       // ── A submission left Pending on a visit that IS paid ──────────────────────────────────────
       //
@@ -309,53 +470,104 @@ class PaymentSubmissionService {
             // cannot tell the two apart is a cash-up that cannot be checked.
             description: `Ref ${reconciled.reference_number} matched to existing receipt ${existing.receipt_number} — no new payment taken`,
           });
-          return { submission: reconciled, payment: existing, reconciled: true };
+          return { submission: reconciled, payment: existing, reconciled: true, toReturnCentavos: 0 };
         }
       }
 
       // The authoritative figure, recomputed from the visit.
       const bill = await paymentService.getBillingSummary(submission.patient_visit_id);
 
+      // [1.175.0] Every transfer behind this payment, oldest first: confirmed Short ones keep their
+      // confirmed amount; this proof and any Short one sent with it get the amount confirmed now.
+      const transfers = await paymentSubmissionRepository.findTransfersForVisit(submission.patient_visit_id);
+      const confirmedShort = transfers.filter(isConfirmedShort);
+      const undecided = transfers.filter((t) => t.status === 'Pending' || (t.status === 'Short' && !isConfirmedShort(t)));
+      const onlyThis = transfers.length === 1;
+      const decided = confirmedAmounts(undecided, amounts, onlyThis ? () => bill.totalAmount : null);
+      const settlement = settleOutcome(bill.totalAmount, [
+        ...confirmedShort.map((t) => t.amount_claimed),
+        ...decided.map((d) => toPesos(d.centavos)),
+      ]);
+      if (settlement.outcome === 'short') {
+        throw fail(409, `The transfers come to ${peso(settlement.totalCentavos)}, less than the ${peso(settlement.billCentavos)} bill, so this cannot be verified. Mark it Short instead: the patient is told what is still owed.`, { outcome: 'short' });
+      }
+      if (settlement.outcome === 'over' && !overpaymentAcknowledged) {
+        throw fail(409, `The transfers come to ${peso(settlement.totalCentavos)}, more than the ${peso(settlement.billCentavos)} bill. Only the bill is recorded, and ${peso(settlement.overCentavos)} is handed back to the patient: tick to confirm that.`, { outcome: 'over', toReturn: toPesos(settlement.overCentavos) });
+      }
+
+      const firstTransfer = transfers[0];
+      const method = firstTransfer.payment_method_id
+        ? await paymentMethodRepository.findById(firstTransfer.payment_method_id)
+        : null;
+      const kind = method?.kind || 'GCash';
+      // [1.175.0] Every reference behind this receipt is free, not only the receipt's own: each is a
+      // transfer that must not already be on another visit's receipt.
+      for (const t of transfers) {
+        await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`payment-reference|${kind}|${String(t.reference_number).trim().toUpperCase()}`]);
+        const used = await paymentRepository.findReferenceUse({ reference: t.reference_number.trim(), method: kind, visitId: submission.patient_visit_id, paymentsOnly: true });
+        if (used) {
+          throw fail(409, used.receipt_number
+            ? `Reference ${t.reference_number} is already on receipt ${used.receipt_number}. One transfer pays for one visit.`
+            : `Reference ${t.reference_number} is already on another visit's payment. One transfer pays for one visit.`);
+        }
+      }
+      // Both references ride on the receipt, so it can be traced to each transfer. One reference, as
+      // before, when one transfer paid it.
+      const joined = transfers.map((t) => t.reference_number.trim()).join(' + ');
+      const receiptReference = joined.length <= 100 ? joined : firstTransfer.reference_number.trim();
+
       const payment = await paymentService.processPayment({
         patientVisitId: submission.patient_visit_id,
         processedBy: actor.userId,
         // The cash-up bucket, which is exactly why payment_methods.kind is constrained to the three
         // values `payments` accepts. A method that was since retired still settles correctly.
-        paymentMethod: method?.kind || 'GCash',
-        referenceNumber: submission.reference_number,
+        paymentMethod: kind,
+        referenceNumber: receiptReference,
         amount: bill.totalAmount,
         fromSubmissionId: submission.id,
         discountIdChecked,
       });
 
-      const settled = await paymentSubmissionRepository.settle(id, {
-        status: 'Verified',
-        reviewedBy: actor.userId,
-        reviewNote: null,
-        paymentId: payment.id,
-      });
-      if (!settled) {
-        // Another cashier settled it between the read and the write. The payment above already
-        // happened, so this is reported rather than silently swallowed.
-        const error = new Error('Another cashier reviewed this submission first. Check the visit before retrying.');
-        error.statusCode = 409;
-        throw error;
+      // Every transfer becomes Verified against the one payment. Guarded on the status each was read
+      // in, so a second cashier's decision on any of them in the meantime aborts the whole thing.
+      let settled = null;
+      for (const d of decided) {
+        const row = await paymentSubmissionRepository.confirmTransfer(d.row.id, {
+          from: d.row.status, to: 'Verified', amount: toPesos(d.centavos), reviewedBy: actor.userId, paymentId: payment.id,
+        });
+        if (!row) throw fail(409, 'Another cashier reviewed this submission first. Check the visit before retrying.');
+        if (row.id === submission.id) settled = row;
+      }
+      for (const t of confirmedShort) {
+        const row = await paymentSubmissionRepository.confirmTransfer(t.id, {
+          from: 'Short', to: 'Verified', amount: null, reviewedBy: actor.userId, paymentId: payment.id, keepReviewer: true,
+        });
+        if (!row) throw fail(409, 'Another cashier changed one of these transfers first. Check the visit before retrying.');
       }
 
+      const references = transfers.map((t) => t.reference_number).join(', ');
       await auditService.log({
         actorId: actor.userId,
         action: 'payment_submission.verified',
         entityType: 'payment_submission',
         entityId: settled.id,
-        description: `Ref ${settled.reference_number} verified — receipt ${payment.receipt_number}`,
+        description: transfers.length > 1
+          ? `Refs ${references} verified together (${peso(settlement.totalCentavos)} over ${transfers.length} transfers) — receipt ${payment.receipt_number}`
+          : `Ref ${settled.reference_number} verified — receipt ${payment.receipt_number}`,
       });
-      return { submission: settled, payment };
+      // [1.175.0] More than the bill: the receipt records the bill, and the rest is owed back. This
+      // line is what marks the receipt overpaid; the amount is always worked out from the columns.
+      if (settlement.outcome === 'over') {
+        await auditService.log({
+          actorId: actor.userId,
+          action: 'payment.overpaid',
+          entityType: 'payment',
+          entityId: payment.id,
+          description: `Receipt ${payment.receipt_number} overpaid: ${peso(settlement.totalCentavos)} received (ref ${references}), ${peso(settlement.billCentavos)} recorded. ${peso(settlement.overCentavos)} to hand back to the patient at the counter.`,
+        });
+      }
+      return { submission: settled, payment, toReturnCentavos: settlement.overCentavos };
     });
-    if (outcome.reconciled) {
-      this.notifyPatient(outcome.submission.id, { verified: true, payment: outcome.payment }).catch(() => {});
-      return outcome;
-    }
-    const { submission: settled, payment } = outcome;
 
     // Told, rather than left to notice. The patient portal has no notification bell, so email is
     // the only channel that reaches them — and they are waiting on something only the clinic can
@@ -364,33 +576,206 @@ class PaymentSubmissionService {
     // After the settle, never inside it, and never awaited in a way that can fail the approval:
     // the money is taken and the receipt exists by this point, so an SMTP problem must not turn a
     // completed payment into an error the cashier has to interpret.
-    await this.notifyPatient(settled.id, { verified: true, payment }).catch(() => {});
+    await this.notifyPatient(outcome.submission.id, {
+      verified: true, payment: outcome.payment, toReturn: outcome.toReturnCentavos ? toPesos(outcome.toReturnCentavos) : null,
+    }).catch(() => {});
 
-    return { submission: settled, payment };
+    return {
+      submission: outcome.submission,
+      payment: outcome.payment,
+      reconciled: Boolean(outcome.reconciled),
+      toReturn: outcome.toReturnCentavos ? toPesos(outcome.toReturnCentavos).toFixed(2) : null,
+    };
+  }
+
+  /**
+   * Short: a real transfer that does not cover the bill. [1.175.0] The cashier states the amount
+   * received (and confirms any first transfer the patient sent with it). The row becomes Short with
+   * that amount, the visit is payment-locked, and the patient is emailed what is still owed and where
+   * to send it. The hold is NOT restarted: the slot stays confirmed.
+   */
+  async short(id, actor, { amounts = null } = {}) {
+    const found = await paymentSubmissionRepository.findById(id);
+    if (!found) throw fail(404, 'Payment submission not found.');
+    const result = await db.withTransaction(async () => {
+      await visitRepository.lockVisit(found.patient_visit_id);
+      const submission = await paymentSubmissionRepository.findById(id);
+      if (submission.status !== 'Pending') {
+        throw fail(409, `This submission was already ${submission.status.toLowerCase()}.`);
+      }
+      if (await paymentRepository.hasPaidPayment(submission.patient_visit_id)) {
+        throw fail(409, 'This visit is already paid.');
+      }
+      const bill = await paymentService.getBillingSummary(submission.patient_visit_id);
+      const transfers = await paymentSubmissionRepository.findTransfersForVisit(submission.patient_visit_id);
+      const confirmedShort = transfers.filter(isConfirmedShort);
+      const undecided = transfers.filter((t) => t.status === 'Pending' || (t.status === 'Short' && !isConfirmedShort(t)));
+      const decided = confirmedAmounts(undecided, amounts);
+      const settlement = settleOutcome(bill.totalAmount, [
+        ...confirmedShort.map((t) => t.amount_claimed),
+        ...decided.map((d) => toPesos(d.centavos)),
+      ]);
+      if (settlement.outcome !== 'short') {
+        throw fail(409, `The transfers come to ${peso(settlement.totalCentavos)}, which covers the ${peso(settlement.billCentavos)} bill. Verify it instead.`);
+      }
+
+      let settled = null;
+      for (const d of decided) {
+        const row = await paymentSubmissionRepository.confirmTransfer(d.row.id, {
+          from: d.row.status, to: 'Short', amount: toPesos(d.centavos), reviewedBy: actor.userId,
+        });
+        if (!row) throw fail(409, 'Another cashier reviewed this submission first.');
+        if (row.id === submission.id) settled = row;
+      }
+      await auditService.log({
+        actorId: actor.userId,
+        action: 'payment_submission.short',
+        entityType: 'payment_submission',
+        entityId: settled.id,
+        description: `Ref ${decided.map((d) => d.row.reference_number).join(', ')} confirmed short: ${peso(settlement.totalCentavos)} received of ${peso(settlement.billCentavos)}, ${peso(settlement.shortCentavos)} still owed. The visit is payment-locked until the rest is paid.`,
+      });
+      const account = transfers[0]?.payment_method_id ? await paymentMethodRepository.findById(transfers[0].payment_method_id) : null;
+      return { submission: settled, received: settlement.totalCentavos, remaining: settlement.shortCentavos, account, capReached: transfers.length >= MAX_PATIENT_TRANSFERS };
+    });
+
+    this.notifyShort(result).catch(() => {});
+    return {
+      submission: result.submission,
+      received: toPesos(result.received).toFixed(2),
+      remaining: toPesos(result.remaining).toFixed(2),
+    };
+  }
+
+  /**
+   * Undo short: a Short decision taken back, while no top-up has been sent after it. [1.175.0] The
+   * row is Pending again, for a fresh decision; the payment lock ends unless another confirmed Short
+   * row remains. Audited.
+   */
+  async undoShort(id, actor) {
+    const found = await paymentSubmissionRepository.findById(id);
+    if (!found) throw fail(404, 'Payment submission not found.');
+    const reopened = await db.withTransaction(async () => {
+      await visitRepository.lockVisit(found.patient_visit_id);
+      const row = await paymentSubmissionRepository.findById(id);
+      if (row.status !== 'Short' || row.reviewed_by === null) {
+        throw fail(409, 'Only a short payment a cashier confirmed can be undone.');
+      }
+      if (await paymentRepository.hasPaidPayment(row.patient_visit_id)) throw fail(409, 'This visit is already paid.');
+      const transfers = await paymentSubmissionRepository.findTransfersForVisit(row.patient_visit_id);
+      const newer = transfers.filter((t) => t.id !== row.id && (new Date(t.submitted_at) > new Date(row.submitted_at)
+        || (new Date(t.submitted_at).getTime() === new Date(row.submitted_at).getTime() && t.id > row.id)));
+      if (newer.length > 0 || transfers.some((t) => t.status === 'Pending')) {
+        throw fail(409, 'A further transfer has been sent since, so this can no longer be undone. Decide that transfer instead.');
+      }
+      const back = await paymentSubmissionRepository.reopenShort(id);
+      if (!back) throw fail(409, 'This short payment changed first. Reload and try again.');
+      await auditService.log({
+        actorId: actor.userId,
+        action: 'payment_submission.short_undone',
+        entityType: 'payment_submission',
+        entityId: back.id,
+        description: `Ref ${back.reference_number}: short payment undone, back to waiting for a decision${back.reopened_siblings ? ' with the transfer sent before it' : ''}.`,
+      });
+      return back;
+    });
+    return reopened;
+  }
+
+  /**
+   * A further transfer recorded at the counter, on the patient's behalf, for a payment-locked visit.
+   * [1.175.0] To the same account as the first; reference required, screenshot optional. It waits on
+   * Online Payments like any proof, so the cashier decides it with every transfer before it.
+   */
+  async recordTransfer(patientVisitId, { referenceNumber, amount }, file, actor) {
+    const reference = typeof referenceNumber === 'string' ? referenceNumber.trim() : '';
+    if (!reference) {
+      discardPaymentFile(file);
+      throw fail(400, 'Enter the reference number of the transfer.');
+    }
+    const centavos = toCentavos(amount);
+    if (!Number.isFinite(centavos) || centavos <= 0) {
+      discardPaymentFile(file);
+      throw fail(400, 'Enter the amount of the transfer, more than ₱0.00.');
+    }
+    try {
+      const row = await db.withTransaction(async () => {
+        await visitRepository.lockVisit(patientVisitId);
+        if (await paymentRepository.hasPaidPayment(patientVisitId)) throw fail(409, 'This visit is already paid.');
+        if (!(await paymentSubmissionRepository.findPaymentLock(patientVisitId))) {
+          throw fail(409, 'Nothing is owed on this visit after a short payment. A first payment is taken at the till or sent by the patient.');
+        }
+        if (await paymentSubmissionRepository.findPendingForVisit(patientVisitId)) {
+          throw fail(409, 'A transfer for this visit is already waiting to be checked. Decide it first.');
+        }
+        const transfers = await paymentSubmissionRepository.findTransfersForVisit(patientVisitId);
+        if (transfers.some((t) => sameReference(t.reference_number, reference))) {
+          throw fail(409, 'That reference is already on this visit. Enter the reference of the new transfer.');
+        }
+        const first = transfers.find((t) => t.payment_method_id);
+        const account = first ? await paymentMethodRepository.findById(first.payment_method_id) : null;
+        await this.assertReferenceFree(reference, account?.kind, patientVisitId);
+        const created = await paymentSubmissionRepository.create({
+          patientVisitId,
+          paymentMethodId: account?.id || null,
+          referenceNumber: reference,
+          amountClaimed: toPesos(centavos),
+          submittedBy: actor.userId,
+          proof: file ? { filePath: path.basename(file.path), originalName: file.originalname, mimeType: file.mimetype, sizeBytes: file.size } : null,
+        });
+        await auditService.log({
+          actorId: actor.userId,
+          action: 'payment_submission.recorded_at_counter',
+          entityType: 'payment_submission',
+          entityId: created.id,
+          description: `Ref ${reference}, ${peso(centavos)}: a further transfer recorded at the counter${file ? ', with its screenshot' : ''}, waiting to be checked.`,
+        });
+        return created;
+      });
+      return row;
+    } catch (err) {
+      discardPaymentFile(file);
+      throw err;
+    }
+  }
+
+  /**
+   * The overpaid amount handed back to the patient, once. [1.175.0] `billing:process`, behind the
+   * visit's lock, audited. The amount is worked out from the columns, never typed.
+   */
+  async markReturned(paymentId, actor) {
+    const [found] = await paymentSubmissionRepository.findOverpayments({ paymentId: Number(paymentId) });
+    if (!found) throw fail(404, 'No overpayment is recorded on this receipt.');
+    return db.withTransaction(async () => {
+      await visitRepository.lockVisit(found.patient_visit_id);
+      const [row] = await paymentSubmissionRepository.findOverpayments({ paymentId: Number(paymentId) });
+      if (row.returned_at) throw fail(409, `This overpayment was already handed back by ${row.returned_by}.`);
+      const centavos = overpaidCentavos([row.received], row.recorded);
+      if (centavos <= 0) throw fail(409, 'Nothing is owed back on this receipt.');
+      await auditService.log({
+        actorId: actor.userId,
+        action: 'payment.overpayment_returned',
+        entityType: 'payment',
+        entityId: row.payment_id,
+        description: `${peso(centavos)} handed back in cash to ${row.first_name} ${row.last_name}: the overpayment on receipt ${row.receipt_number}.`,
+      });
+      return { paymentId: row.payment_id, receiptNumber: row.receipt_number, returned: toPesos(centavos).toFixed(2) };
+    });
   }
 
   /** Turn a claim down. A reason is required — the patient will ask. */
   async reject(id, reviewNote, actor, { removeDiscount = false } = {}) {
     if (!reviewNote?.trim()) {
-      const error = new Error('Say why it was rejected — the patient is told this, and will ask.');
-      error.statusCode = 400;
-      throw error;
+      throw fail(400, 'Say why it was rejected — the patient is told this, and will ask.');
     }
 
     const found = await paymentSubmissionRepository.findById(id);
-    if (!found) {
-      const error = new Error('Payment submission not found.');
-      error.statusCode = 404;
-      throw error;
-    }
+    if (!found) throw fail(404, 'Payment submission not found.');
     // [1.169.0] Behind the visit's lock, as verifying is, and read again once it is held.
-    const settled = await db.withTransaction(async () => {
+    const { settled, locked } = await db.withTransaction(async () => {
       await visitRepository.lockVisit(found.patient_visit_id);
       const submission = await paymentSubmissionRepository.findById(id);
       if (submission.status !== 'Pending') {
-        const error = new Error(`This submission was already ${submission.status.toLowerCase()}.`);
-        error.statusCode = 409;
-        throw error;
+        throw fail(409, `This submission was already ${submission.status.toLowerCase()}.`);
       }
 
       const row = await paymentSubmissionRepository.settle(id, {
@@ -399,12 +784,11 @@ class PaymentSubmissionService {
         reviewNote: reviewNote.trim(),
         paymentId: null,
       });
-      if (!row) {
-        const error = new Error('Another cashier reviewed this submission first.');
-        error.statusCode = 409;
-        throw error;
-      }
-      return row;
+      if (!row) throw fail(409, 'Another cashier reviewed this submission first.');
+      // [1.175.0] A first transfer the patient sent Short with this one was one claim with it, and
+      // goes with it: the patient sends both again. One a cashier already confirmed stays.
+      await paymentSubmissionRepository.rejectUnconfirmedShort(row.patient_visit_id, { reviewedBy: actor.userId, reviewNote: reviewNote.trim() });
+      return { settled: row, locked: Boolean(await paymentSubmissionRepository.findPaymentLock(row.patient_visit_id)) };
     });
 
     await auditService.log({
@@ -417,9 +801,16 @@ class PaymentSubmissionService {
 
     // [1.146.0] A Senior Citizen / PWD discount declared online whose ID was not valid comes off
     // with the rejection, so the patient's next payment is for the full amount the portal states.
-    if (removeDiscount) {
+    if (removeDiscount && !locked) {
       await discountService.clearFromVisit(settled.patient_visit_id, actor, { afterRejectingProof: true })
         .catch((err) => logger.error(`Could not remove the declared discount: ${err.message}`));
+    }
+
+    // [1.175.0] A payment-locked visit keeps its confirmed slot: nothing is held again or released.
+    if (locked) {
+      const contact = await paymentSubmissionRepository.findByIdWithContact(settled.id).catch(() => null);
+      await this.notifyPatient(settled.id, { verified: false, contact, payBy: null, released: false }).catch(() => {});
+      return { ...settled, released: false, payBy: null };
     }
 
     // The reason is the whole point of requiring one. Sending it is what stops the patient
@@ -454,7 +845,7 @@ class PaymentSubmissionService {
    * — `sendEmail` already swallows transport errors, and this adds the same guarantee around the
    * lookup.
    */
-  async notifyPatient(submissionId, { verified, payment, contact = null, payBy = null, released = false }) {
+  async notifyPatient(submissionId, { verified, payment, contact = null, payBy = null, released = false, toReturn = null }) {
     try {
       const s = contact || await paymentSubmissionRepository.findByIdWithContact(submissionId);
       if (!s || !s.patient_email) return { skipped: true };
@@ -467,6 +858,8 @@ class PaymentSubmissionService {
           reference: s.appointment_reference,
           receiptNumber: payment?.receipt_number,
           amount: formatCurrency(payment?.amount),
+          // [1.175.0] Said only once a cashier has confirmed it.
+          toReturn: toReturn ? formatCurrency(toReturn) : null,
         });
       }
       return await appointmentEmailService.sendPaymentRejected({
@@ -485,6 +878,28 @@ class PaymentSubmissionService {
     }
   }
 
+  /** [1.175.0] The patient is told what arrived, what is still owed, and the account to send it to. Never throws. */
+  async notifyShort({ submission, received, remaining, account, capReached }) {
+    try {
+      const s = await paymentSubmissionRepository.findByIdWithContact(submission.id);
+      if (!s || !s.patient_email) return { skipped: true };
+      return await appointmentEmailService.sendPaymentShort({
+        to: s.patient_email,
+        patientName: `${s.first_name} ${s.last_name}`,
+        reference: s.appointment_reference,
+        received: peso(received),
+        remaining: peso(remaining),
+        account: account && account.is_active !== false
+          ? { label: account.label, number: account.account_number, name: account.account_name }
+          : null,
+        atClinic: capReached,
+      });
+    } catch (err) {
+      logger.error('Failed to email the patient about a short payment:', err);
+      return { error: err.message };
+    }
+  }
+
   /**
    * The uploaded screenshot, for the authorised read-back route.
    *
@@ -495,21 +910,18 @@ class PaymentSubmissionService {
   async getProofFile(id, user) {
     const submission = await paymentSubmissionRepository.findById(id);
     if (!submission || !submission.proof_file_path) {
-      const error = new Error('No proof of payment on this submission.');
-      error.statusCode = 404;
-      throw error;
+      throw fail(404, 'No proof of payment on this submission.');
     }
     // Staff who may read billing see any; a client sees only their own.
     await this.assertClientOwnsVisit(user, submission.patient_visit_id);
 
     const absolute = path.join(PAYMENT_UPLOAD_ROOT, path.basename(submission.proof_file_path));
     if (!fs.existsSync(absolute)) {
-      const error = new Error('The proof file is missing from storage.');
-      error.statusCode = 404;
-      throw error;
+      throw fail(404, 'The proof file is missing from storage.');
     }
     return { absolute, mimeType: submission.proof_mime_type };
   }
 }
 
 module.exports = new PaymentSubmissionService();
+module.exports.MAX_PATIENT_TRANSFERS = MAX_PATIENT_TRANSFERS;

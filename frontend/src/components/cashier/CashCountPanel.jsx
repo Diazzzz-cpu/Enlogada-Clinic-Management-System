@@ -269,6 +269,20 @@ export default function CashCountPanel({ count }) {
             <PanelBody>
               {!day ? <SkeletonList rows={3} /> : (
                 <div className="divide-y divide-line-soft">
+                  {/* [1.175.0] Cash handed back for an overpaid online transfer left this drawer: its own
+                      line beside what was taken, and already off the figure the count is checked against. */}
+                  {day.expected.returned > 0 && (
+                    <Line label="Cash collected" hint="Before overpayments handed back" value={formatCurrency(day.expected.cash + day.expected.returned)} />
+                  )}
+                  {day.expected.returned > 0 && (
+                    <div data-testid="cash-count-returned">
+                      <Line
+                        label="Overpayments handed back"
+                        hint={`${day.expected.returns} patient${day.expected.returns === 1 ? '' : 's'} paid more than the bill online`}
+                        value={`−${formatCurrency(day.expected.returned)}`}
+                      />
+                    </div>
+                  )}
                   <Line label="Cash taken" hint={`${day.expected.receipts} receipt${day.expected.receipts === 1 ? '' : 's'} in all, every method`} value={formatCurrency(day.expected.cash)} strong />
                   <Line label="GCash" hint="Not in the drawer: check the statement" value={formatCurrency(day.expected.gcash)} />
                   <Line label="Bank" hint="Not in the drawer: check the statement" value={formatCurrency(day.expected.bank)} />

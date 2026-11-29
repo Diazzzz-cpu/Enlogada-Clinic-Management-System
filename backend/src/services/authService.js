@@ -16,6 +16,18 @@ const auditService = require('./auditService');
 const notificationService = require('./notificationService');
 const accountEmailService = require('./accountEmailService');
 const { canonicalEmail, normaliseAccountEmail } = require('../validations/email');
+const { normaliseAccountContact } = require('../validations/phone');
+
+/**
+ * [1.174.0] One account per contact number, and sign-up says so in words. The owner's decision, and
+ * deliberately unlike the email ([1.173.0] answers a taken address exactly as a new one, so nobody
+ * can find out who is a patient here): a taken number is refused openly. It sits behind the
+ * codeLimiter on /register. Do not "correct" it to match the email.
+ */
+const SIGNUP_NUMBER_TAKEN = 'This contact number is already registered. Use a different number, or sign in.';
+const NUMBER_TAKEN = 'This contact number is already registered to another account. Use a different number.';
+/** The 23505 a contact number raises, told apart from the email's. */
+const isContactNumberClash = (err) => err?.code === '23505' && err.constraint === 'uq_users_contact_number';
 const {
   AppError,
   ConflictError,
@@ -220,11 +232,12 @@ class AuthService {
     const address = normaliseAccountEmail(email);
     const first = String(firstName ?? '').trim();
     const last = String(lastName ?? '').trim();
-    const contact = String(contactNumber ?? '').trim();
     if (!first || !last) throw new ValidationError('First name and last name are required fields.');
     // The columns' own limits, checked here so an overlong value is a sentence rather than a 500.
     if (first.length > 100 || last.length > 100) throw new ValidationError('A name can be at most 100 characters.');
-    if (contact.length > 20) throw new ValidationError('That contact number is too long.');
+    // [1.174.0] Normalised, blank as null, and one account per number (checked again on completion).
+    const contact = normaliseAccountContact(contactNumber);
+    if (contact && await userRepository.findOtherByContactNumber(contact)) throw new ConflictError(SIGNUP_NUMBER_TAKEN);
 
     if ((await authCodeRepository.countIssuedSince('signup', address, 60)) >= MAX_CODES_PER_EMAIL_PER_HOUR) {
       throw new AppError('Several sign-ups were started for this email in the last hour. Please wait a while, then try again.', 429);
@@ -301,6 +314,11 @@ class AuthService {
         if (await userRepository.findByEmail(claimed.email)) {
           throw new ConflictError('An account already uses this email. Sign in instead.');
         }
+        // [1.174.0] Ten minutes may have passed since startSignup checked the number.
+        const contact = normaliseAccountContact(claimed.contact_number);
+        if (contact && await userRepository.findOtherByContactNumber(contact)) {
+          throw new ConflictError(SIGNUP_NUMBER_TAKEN);
+        }
         const account = await createClientAccount({
           firstName: claimed.first_name,
           lastName: claimed.last_name,
@@ -314,7 +332,9 @@ class AuthService {
         return account;
       });
     } catch (err) {
-      // Two sign-ups for one address finishing in the same instant: the unique index decides.
+      // Two sign-ups for one address (or one number) finishing in the same instant: the unique
+      // index decides, and which index says which it was.
+      if (isContactNumberClash(err)) throw new ConflictError(SIGNUP_NUMBER_TAKEN);
       if (err.code === '23505') throw new ConflictError('An account already uses this email. Sign in instead.');
       throw err;
     }
@@ -741,7 +761,15 @@ class AuthService {
   }
 
   async updateProfile(userId, { firstName, lastName, contactNumber }) {
-    await userRepository.updateContactInfo(userId, firstName, lastName, contactNumber);
+    // [1.174.0] One account per contact number; the account's own number is not a clash.
+    const contact = normaliseAccountContact(contactNumber);
+    if (contact && await userRepository.findOtherByContactNumber(contact, userId)) throw new ConflictError(NUMBER_TAKEN);
+    try {
+      await userRepository.updateContactInfo(userId, firstName, lastName, contact);
+    } catch (err) {
+      if (isContactNumberClash(err)) throw new ConflictError(NUMBER_TAKEN);
+      throw err;
+    }
     return this.getUserProfile(userId);
   }
 
@@ -865,7 +893,7 @@ class AuthService {
           lastName: family_name || 'User',
           email: address,
           passwordHash,
-          contactNumber: '',
+          contactNumber: '', // stored as NULL (userRepository.createUser): blank is never a duplicate
         });
       });
 

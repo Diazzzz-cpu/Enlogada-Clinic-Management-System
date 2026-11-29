@@ -16,6 +16,7 @@ import AppointmentTime from '../ui/appointment-time';
 import DataBadge from '../ui/data-badge';
 import OriginBadge from './OriginBadge';
 import { formatDate, todayStr } from '../../lib/date';
+import { formatCurrency } from '../../lib/currency';
 import { bookingDay } from '../../lib/portalSummary';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import PortalNote from './PortalNote';
@@ -180,6 +181,7 @@ export default function AppointmentsTab({ bookings, visits = null }) {
             hmoApproved={hmoApproved}
             canPayOnline={bookings.gateway.available}
             receiptNumber={appt.receipt_number}
+            toReturn={appt.to_return}
             estimatedWaitMinutes={appt.estimated_wait_minutes ?? null}
             patientsAhead={appt.patients_ahead ?? null}
             estimateIsCapped={appt.estimate_is_capped ?? false}
@@ -309,9 +311,28 @@ export default function AppointmentsTab({ bookings, visits = null }) {
               amountDue={appt.amount_due}
               tests={appt.booked_tests || []}
               onSettled={bookings.reload}
-              onRefused={bookings.reload}
+              // [1.175.0] Re-read quietly: the loading skeleton removed this card, and the panel rebuilt
+              // without the refusal it had just said, so a refused proof looked like one that was sent.
+              onRefused={() => bookings.reload({ quiet: true })}
             />
           </>
+        )}
+
+        {/* [1.175.0] Part paid, and confirmed: what is still to pay, said on the card itself. The pay
+            panel below sends it. The booking is kept until it is paid, whatever the time. */}
+        {appt.payment_locked && !appt.is_paid && (
+          <PortalNote tone="warning" data-testid="booking-still-to-pay">
+            <strong>{formatCurrency(appt.amount_remaining)} still to pay.</strong> The clinic received{' '}
+            {formatCurrency(appt.amount_received)} of {formatCurrency(appt.amount_due)}. Your booking is kept while the
+            rest is paid.
+          </PortalNote>
+        )}
+        {/* [1.175.0] Paid more than the bill: said once a cashier has confirmed it. */}
+        {appt.is_paid && appt.to_return && (
+          <PortalNote tone="info" data-testid="booking-to-return">
+            <strong>{formatCurrency(appt.to_return)} will be handed back to you</strong> at the counter on your
+            appointment day: you sent more than the bill, and the clinic recorded only the bill.
+          </PortalNote>
         )}
 
         {/* [1.148.0] Paid, and its day passed with nobody checked in. The payment stands; the
@@ -339,7 +360,8 @@ export default function AppointmentsTab({ bookings, visits = null }) {
               <CalendarClock className="h-3.5 w-3.5" />
               <span>Reschedule</span>
             </Button>
-            {!appt.is_paid && !appt.has_pending_proof && (
+            {/* [1.175.0] Not once part of it is paid and confirmed: a partial payment is not refunded. */}
+            {!appt.is_paid && !appt.has_pending_proof && !appt.payment_locked && (
               <Button
                 type="button"
                 variant="ghost"

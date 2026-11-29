@@ -300,7 +300,10 @@ const TestPicker = ({
                   aria-controls={panelId}
                   disabled={searching}
                   // [1.167.0] On the patient's phone a department's heading stays at the top while its tests scroll under it.
-                  className={`flex w-full cursor-pointer items-center gap-2 border-0 bg-surface px-2.5 py-2 text-left transition-colors hover:bg-slate-50 disabled:cursor-default ${phone('max-sm:sticky max-sm:top-0 max-sm:z-10 max-sm:border-y max-sm:border-solid max-sm:border-line-soft max-sm:bg-sunken max-sm:px-4 max-sm:py-2.5')}`}
+                  // [1.174.0] -top-5, not top-0: the scroll container is the booking dialog, whose max-sm:pt-5
+                  // (BookingDialog) a sticky element stops at, so at top-0 it rested 20px down with rows
+                  // showing through above it. The same compensation as the total bar's -bottom-4.
+                  className={`flex w-full cursor-pointer items-center gap-2 border-0 bg-surface px-2.5 py-2 text-left transition-colors hover:bg-slate-50 disabled:cursor-default ${phone('max-sm:sticky max-sm:-top-5 max-sm:z-10 max-sm:border-y max-sm:border-solid max-sm:border-line-soft max-sm:bg-sunken max-sm:px-4 max-sm:py-2.5')}`}
                 >
                   <ChevronRight
                     className={`h-3.5 w-3.5 flex-shrink-0 text-slate-400 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
@@ -353,24 +356,27 @@ const TestPicker = ({
                           disabled={disabled || !!inPackage || onThisVisit}
                           className="rounded text-brand-600 focus:ring-brand-500"
                         />
-                        <span className="flex flex-1 items-center justify-between gap-2">
-                          <span className="font-bold text-slate-800">{t.name}</span>
-                          <span className="flex items-center gap-2">
+                        {/* [1.174.0] The name wraps; the chip and the price never shrink or break. A
+                            chip that does not fit beside the name moves beneath it, whole: it read
+                            "in / Package / A" on three lines beside a long name on a phone. */}
+                        <span className="flex min-w-0 flex-1 items-center gap-2">
+                          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="min-w-0 font-bold text-slate-800 [overflow-wrap:anywhere]">{t.name}</span>
                             {/* Naming the bundle is the point. A control that is merely dead reads
                                 as broken; one that says which package covers it reads as handled,
                                 and answers "why can I not tick this" without anyone asking. */}
                             {inPackage && (
-                              <span className="rounded-md bg-brand-100 px-1.5 py-px text-micro font-bold text-brand-700">
+                              <span data-testid="picker-chip" className="flex-shrink-0 whitespace-nowrap rounded-md bg-brand-100 px-1.5 py-px text-micro font-bold text-brand-700 sm:ml-auto">
                                 in {inPackage}
                               </span>
                             )}
                             {onThisVisit && !inPackage && (
-                              <span className="rounded-md bg-brand-100 px-1.5 py-px text-micro font-bold text-brand-700">
+                              <span data-testid="picker-chip" className="flex-shrink-0 whitespace-nowrap rounded-md bg-brand-100 px-1.5 py-px text-micro font-bold text-brand-700 sm:ml-auto">
                                 on this visit
                               </span>
                             )}
-                            <span className="font-extrabold tabular-nums text-slate-900">{formatCurrency(t.price)}</span>
                           </span>
+                          <span data-testid="picker-price" className="flex-shrink-0 whitespace-nowrap font-extrabold tabular-nums text-slate-900">{formatCurrency(t.price)}</span>
                         </span>
                       </label>
                       );

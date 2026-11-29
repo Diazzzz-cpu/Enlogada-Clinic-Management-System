@@ -196,6 +196,38 @@ class ReportController {
       next(err);
     }
   }
+
+  /** [1.197.0] GET /reports/regulatory/tests?year=YYYY[&format=xlsx]. SuperAdmin. */
+  async getRegulatoryTests(req, res, next) {
+    try {
+      const year = req.query.year || String(new Date().getFullYear());
+      const report = await reportService.getTestsPerformedByMonth(year);
+      return reportExport.respond(req, res, report, {
+        name: 'tests-performed', xlsxName: `tests-performed-${report.year}`,
+        startDate: `${report.year}-01-01`, endDate: `${report.year}-12-31`,
+        toXlsx: reportXlsx.testsPerformedXlsx,
+        toCsv: reportCsv.testsPerformedCsv,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.197.0] GET /reports/regulatory/licences[?format=xlsx]. SuperAdmin. */
+  async getLicenceRoster(req, res, next) {
+    try {
+      const report = await reportService.getLicenceRoster();
+      const d = new Date();
+      const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return reportExport.respond(req, res, report, {
+        name: 'licensed-staff', xlsxName: 'licensed-staff-roster', startDate: today, endDate: today,
+        toXlsx: reportXlsx.licenceRosterXlsx,
+        toCsv: reportCsv.licenceRosterCsv,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
 }
 
 module.exports = new ReportController();

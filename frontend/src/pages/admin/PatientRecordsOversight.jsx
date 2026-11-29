@@ -680,6 +680,9 @@ function PatientResults({ id, entry, scoped, onRetry, onView, onPrint }) {
                   </Button>
                 )}
               </div>
+            ) : row.purged_at ? (
+              // [1.196.0]
+              <span data-testid="result-purged" className="text-fine text-slate-500">No longer kept online</span>
             ) : (
               <span className="text-fine text-slate-400">No report file attached</span>
             )}

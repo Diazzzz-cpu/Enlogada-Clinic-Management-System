@@ -345,4 +345,42 @@ function staffWorkloadXlsx(report, startDate, endDate) {
   ]);
 }
 
-module.exports = { operationsXlsx, summaryXlsx, hmoClaimsXlsx, staffWorkloadXlsx, dayLabel, hourLabel };
+/** [1.197.0] Tests performed by service and month: one section per department. */
+function testsPerformedXlsx(report, startDate, endDate) {
+  const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthCols = SHORT.map((m, i) => ({ key: `m${i}`, header: m, kind: 'int', value: (r) => r.months[i] }));
+  return workbook(`Tests performed, ${report.year}`, startDate, endDate, (report.departments.length ? report.departments : [{ department: 'All departments', tests: [] }]).map((d) => ({
+    title: d.department === 'Xray' ? 'X-Ray' : d.department,
+    note: report.note,
+    blocks: [{
+      type: 'table',
+      columns: [{ key: 'test', header: 'Service', kind: 'text' }, ...monthCols, { key: 'total', header: 'Total', kind: 'int' }],
+      rows: d.tests,
+      total: { label: 'Total', sum: [...monthCols.map((c) => c.key), 'total'] },
+      empty: 'No test performed in this year.',
+    }],
+  })));
+}
+
+/** [1.197.0] The licensed staff roster with expiry dates. */
+function licenceRosterXlsx(report, startDate, endDate) {
+  return workbook('Licensed staff roster', startDate, endDate, [{
+    title: 'PRC licences',
+    note: report.note,
+    blocks: [{
+      type: 'table',
+      columns: [
+        { key: 'holder', header: 'Name', kind: 'text' },
+        { key: 'profession', header: 'Profession', kind: 'text' },
+        { key: 'licenseNumber', header: 'Licence number', kind: 'text' },
+        { key: 'expiresOn', header: 'Expires', kind: 'text' },
+        { key: 'signsFor', header: 'Signs for', kind: 'text', value: (r) => (r.signsFor || []).join(', ') },
+        { key: 'state', header: 'State', kind: 'text', value: (r) => (r.state === 'expired' ? 'Expired' : 'Valid') },
+      ],
+      rows: report.licences,
+      empty: 'No licence is recorded on Staff Accounts.',
+    }],
+  }]);
+}
+
+module.exports = { operationsXlsx, summaryXlsx, hmoClaimsXlsx, staffWorkloadXlsx, testsPerformedXlsx, licenceRosterXlsx, dayLabel, hourLabel };

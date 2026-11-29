@@ -802,6 +802,9 @@ CREATE TABLE test_results (
     -- stored without the dash it is printed with. The UNIQUE is also the index the public lookup
     -- uses.
     verification_code VARCHAR(10),
+    -- [1.196.0] When a released report's file and text were removed after the clinic's retention period
+    -- (none is set, so nothing is purged). The row stays as the log.
+    purged_at TIMESTAMP,
 
     CONSTRAINT uq_test_results_verification_code UNIQUE (verification_code),
     CONSTRAINT chk_results_verification_code CHECK (
@@ -1379,6 +1382,9 @@ CREATE INDEX IF NOT EXISTS idx_test_results_released_at ON test_results (release
 -- when a result is saved. Partial, because a draft has no authorised_at to look up.
 CREATE INDEX IF NOT EXISTS idx_test_results_authorised_at ON test_results (authorised_at)
     WHERE authorised_at IS NOT NULL;
+-- [1.196.0] The retention pass reads released, unpurged versions by release date.
+CREATE INDEX IF NOT EXISTS idx_test_results_purgeable
+    ON test_results (authorised_at) WHERE purged_at IS NULL AND authorised_at IS NOT NULL;
 
 -- Foreign keys that grew with later features and had no index of their own.
 CREATE INDEX IF NOT EXISTS idx_test_results_recorded_by ON test_results (recorded_by);

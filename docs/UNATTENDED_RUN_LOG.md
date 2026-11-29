@@ -177,3 +177,39 @@ fixture surname as a leak (flagged once in a full run, not repeated; likely a po
   attempt crashed with "Target crashed" when the session restarted; rerun clean.) Backend unit 297,
   frontend unit and lint as at the Phase 4 commit; verifyRbacWiring all good.
 - FINISHED, merged into main.
+
+## Phase 5: records and reports [1.196.0] [1.197.0]
+- 5.1 Result retention, BUILT SWITCHED OFF. `migrateResultRetention.js` run (test_results.purged_at +
+  idx_test_results_purgeable). No period is set (`clinic_settings.result_retention_days` absent), so the
+  daily pass purges nothing and the 10-year rule stands (CLAUDE.md says so). `pruneResults.js` is a dry
+  run; `--confirm` was never run. Its dry run at a trial period of 30 days listed 384 released versions;
+  0 purged. A purge, when a period is set, clears a RELEASED version's file, file_path,
+  file_original_name, findings and remarks; the row, dates, releaser and verification code stay,
+  stamped purged_at, one `result.purged` line each. Never a draft, never a withdrawn report (they keep
+  their only copy because neither went out), never a file another version still names (guard added
+  this phase). Purged is its own state: the file route answers 410 `details.purged`, and the portal,
+  History and Patient Records say "no longer kept online, ask the clinic". Verify a Report keeps
+  answering "genuine". What remains after a purge: the nightly backups (30 days, `enlogada-backups`),
+  the Activity Log's archived typed values ([1.109.0]), and the clinic's printed original.
+- The suite sees the purged state through `e2ePurgeResult.js` (fixture patients only, NODE_ENV not
+  production): it applies the same per-version purge to one report a spec just made. That is not
+  `pruneResults.js --confirm` and touches no real report.
+- 5.2 Super Admin → Regulatory Reports (new tab): tests performed by service and month for a year, a
+  section and a printed A4 page per department; the licensed staff roster with expiry dates. Print,
+  Excel and CSV. Super Admin by role. Each says it is not an official DOH form. Found while testing: the
+  two new endpoints answered `?format=csv` with a 500 (no CSV renderer); given renderers
+  (`testsPerformedCsv`, `licenceRosterCsv`, unit-tested).
+- 5.3 Patient data inventory, report only: `docs/PATIENT_DATA_INVENTORY.md`. Nothing changed.
+- Backup: the backups folder holds dumps at 22:39 and 23:24; the record does not show whether the 22:39
+  one preceded the Phase 5 migration (a column added; its rollback works until something is purged).
+  23:24 was taken before Phase 6's.
+- Schema 42 tables, 418 columns, 167 indexes, 398 constraints, zero differences. Backend unit 299;
+  frontend unit 372; lint clean; prose scan 0; verifyRbacWiring all good.
+- Full E2E on a purged database (suite10): 887 passed, 3 failed. cash-count.spec.js:269, data-dependent
+  as in Phase 4. front-desk.spec.js:55 and :79 (DATA-DEPENDENT, new): the spec searches the box by
+  SURNAME, and with E2E_SKIP_PURGE the run's own fixtures pile up under the pool's surnames, so the box's
+  six-row list cut off the spec's record ("And 4 more on file"). After the purge both pass (5/5). Not
+  changed: narrowing the search to the full name would change what the spec checks.
+- New specs: regulatory-reports.spec.js (6), phone-layout gains Regulatory Reports at 320 px / 130%.
+- check:widths at 320, 360, 768, 1024, 1280: 0 findings; at 130% (320, 360): 0 findings.
+- FINISHED, merged into main.

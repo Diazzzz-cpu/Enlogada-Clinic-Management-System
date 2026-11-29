@@ -251,7 +251,7 @@ class ResultRepository {
              -- Without them the report opened from History printed a blank patient type and none
              -- of the values a laboratory or ultrasound form carries.
              pt.name as patient_type_name, tr.id as result_id,
-             tr.findings, tr.remarks as result_remarks, tr.file_path, tr.file_original_name,
+             tr.findings, tr.remarks as result_remarks, tr.file_path, tr.file_original_name, tr.purged_at,
              tr.released_at,
              tr.version,
              -- Whether this report actually reached the patient. [1.59.0] Without it the history
@@ -377,7 +377,7 @@ class ResultRepository {
              -- Which document each version carried. [1.94.0] The timeline rendered findings and
              -- nothing else, so once the report is a file every row in an amendment chain would
              -- have shown an empty expander — a history that cannot say what changed.
-             tr.file_original_name, tr.file_path IS NOT NULL AS has_file,
+             tr.file_original_name, tr.file_path IS NOT NULL AS has_file, tr.purged_at,
              tr.amendment_reason,
              tr.released_at, tr.authorised_at,
              tr.withdrawn_at, tr.withdrawn_reason,
@@ -422,7 +422,7 @@ class ResultRepository {
               pv.id AS visit_id, pv.created_at AS visit_date,
               fin.id AS result_id, fin.version, fin.authorised_at,
               COALESCE(fin.file_path IS NOT NULL, false) AS has_file,
-              fin.file_original_name, fin.file_mime_type,
+              fin.file_original_name, fin.file_mime_type, fin.purged_at,
               u.first_name AS released_by_first_name, u.last_name AS released_by_last_name,
               vt.performed_at,
               perf.first_name AS performed_by_first_name, perf.last_name AS performed_by_last_name
@@ -433,7 +433,7 @@ class ResultRepository {
          LEFT JOIN users perf    ON perf.id = vt.performed_by
          LEFT JOIN LATERAL (
               SELECT tr.id, tr.version, tr.authorised_at, tr.released_by,
-                     tr.file_path, tr.file_original_name, tr.file_mime_type
+                     tr.file_path, tr.file_original_name, tr.file_mime_type, tr.purged_at
                 FROM test_results tr
                WHERE tr.visit_test_id = vt.id AND tr.authorised_at IS NOT NULL
                ORDER BY tr.version DESC
@@ -532,7 +532,7 @@ class ResultRepository {
    */
   async findLatestAuthorisedByVisitTestId(visitTestId) {
     const { rows } = await db.query(
-      `SELECT id, file_path, file_original_name, file_mime_type, version, authorised_at, verification_code
+      `SELECT id, file_path, file_original_name, file_mime_type, version, authorised_at, verification_code, purged_at
          FROM test_results
         WHERE visit_test_id = $1 AND authorised_at IS NOT NULL
         ORDER BY version DESC
@@ -648,7 +648,7 @@ class ResultRepository {
              -- addressed to them as much as to the patient. [1.23.0]
              pv.referring_physician, pv.referring_physician_prc,
              tr.id as result_id, tr.findings, tr.remarks as result_remarks,
-             tr.file_path, tr.file_original_name, tr.released_at,
+             tr.file_path, tr.file_original_name, tr.released_at, tr.purged_at,
              u.first_name as released_by_first_name, u.last_name as released_by_last_name,
              -- The printed header block. [1.53.0] The patient's copy and the clinic's copy are the
              -- same document by requirement, and this query fed the patient's — so without these
@@ -740,6 +740,47 @@ class ResultRepository {
       [visitTestId, address]
     );
     return result.rows[0];
+  }
+
+  /**
+   * [1.196.0] Released report versions released more than `days` ago with a file or text still on
+   * record, not yet purged. Never a draft (no authorised_at) and never a withdrawn report (its
+   * authorised_at was cleared, [1.156.0]).
+   */
+  async findPurgeable(days) {
+    const { rows } = await db.query(
+      `SELECT tr.id, tr.version, tr.visit_test_id, tr.file_path, tr.authorised_at, t.name AS test_name
+         FROM test_results tr
+         JOIN visit_tests vt ON vt.id = tr.visit_test_id
+         JOIN tests t ON t.id = vt.test_id
+        WHERE tr.purged_at IS NULL
+          AND tr.authorised_at IS NOT NULL
+          AND tr.authorised_at < CURRENT_TIMESTAMP - ($1::int * INTERVAL '1 day')
+          AND (tr.file_path IS NOT NULL OR tr.findings IS NOT NULL OR tr.remarks IS NOT NULL)
+        ORDER BY tr.authorised_at`,
+      [days]
+    );
+    return rows;
+  }
+
+  /** [1.196.0] Whether another version still points at this stored file, so purging one never deletes another's. */
+  async isFileStillReferenced(filePath, exceptId) {
+    const { rows } = await db.query(
+      'SELECT 1 FROM test_results WHERE file_path = $1 AND id <> $2 LIMIT 1',
+      [filePath, exceptId]
+    );
+    return rows.length > 0;
+  }
+
+  /** [1.196.0] Clears one version's file and text and stamps it purged. The row stays as the log. */
+  async purgeVersion(id) {
+    const { rowCount } = await db.query(
+      `UPDATE test_results
+          SET file_path = NULL, file_original_name = NULL, findings = NULL, remarks = NULL, purged_at = CURRENT_TIMESTAMP
+        WHERE id = $1 AND purged_at IS NULL AND authorised_at IS NOT NULL`,
+      [id]
+    );
+    return rowCount === 1;
   }
 }
 

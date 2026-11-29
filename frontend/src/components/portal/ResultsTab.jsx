@@ -157,6 +157,13 @@ export default function ResultsTab({ profiles, results, onPreviewDocument }) {
                           <CheckCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
                           <span>{item.test_status === 'Completed' ? 'Ready. ' : ''}This result is given at the clinic, in person. It is never shown online or sent by email.</span>
                         </p>
+                      ) : item.purged_at ? (
+                        // [1.196.0] Past the clinic's retention period. The record and its verification
+                        // code stay at the clinic; the file is no longer online.
+                        <p data-testid="result-purged" className="m-0 flex max-w-xs items-start gap-1.5 text-fine text-slate-600">
+                          <FileText className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+                          <span>This report is no longer kept online. Please ask the clinic for a copy.</span>
+                        </p>
                       ) : (!issuesReports(item.category_name) || (item.test_status === 'Completed' && !item.result_id)) && !item.file_path ? (
                         // An exam marked done with no report here: X-ray from [1.129.0] until
                         // [1.143.0] gave its results through its own system, so there is nothing

@@ -1114,6 +1114,8 @@ body.printing-report {
   .report-doc__meta td { padding: 1.5pt 4pt; text-align: left; vertical-align: top; }
   .report-doc__meta th { width: 14%; font-weight: 700; white-space: nowrap; }
   .report-doc__section { margin-top: 9pt; }
+  /* [1.197.0] One department to an A4 page on the regulatory report. */
+  .report-doc__page-break { break-before: page; }
   .report-doc__columns {
     display: grid;
     grid-template-columns: 1fr 1fr;

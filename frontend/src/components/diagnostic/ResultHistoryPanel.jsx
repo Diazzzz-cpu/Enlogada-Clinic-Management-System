@@ -163,6 +163,11 @@ export default function ResultHistoryPanel({ worklist, entry, operations, onView
                         // An X-ray marked done while its department gave results through its own
                         // system [1.129.0]: there is no report here to send.
                         <span className="text-slate-500">No report here; the result was given by the {categoryLabel} department</span>
+                      ) : test.purged_at ? (
+                        // [1.196.0] Past the clinic's retention period: the record stays, the file does not.
+                        <span data-testid="result-purged" className="text-slate-600">
+                          No longer kept online · removed <DateTime value={test.purged_at} />
+                        </span>
                       ) : test.emailed_at ? (
                         <span className="inline-flex items-center gap-1.5 font-semibold text-brand-700">
                           <MailCheck className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
@@ -202,13 +207,13 @@ export default function ResultHistoryPanel({ worklist, entry, operations, onView
 
                     <TableCell className="py-3.5 text-right">
                       <div className="flex flex-wrap items-center justify-end gap-2">
-                        {test.result_id && (
+                        {test.result_id && !test.purged_at && (
                           <Button onClick={() => onViewResult(test)} variant="outline" size="xs">
                             <Eye className="h-3 w-3" />
                             <span>View Report</span>
                           </Button>
                         )}
-                        {canSend && reportsHere && test.result_id && !test.release_in_person_only && (
+                        {canSend && reportsHere && test.result_id && !test.purged_at && !test.release_in_person_only && (
                           <Button
                             onClick={() => delivery.requestSend(test)}
                             variant="outline"

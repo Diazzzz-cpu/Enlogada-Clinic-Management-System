@@ -1,6 +1,6 @@
 const express = require('express');
 const reportController = require('../controllers/reportController');
-const { verifyToken, authorizeStaff, authorizePermissions } = require('../middlewares/auth');
+const { verifyToken, authorizeStaff, authorizePermissions, authorizeRoles } = require('../middlewares/auth');
 
 const router = express.Router();
 
@@ -45,5 +45,8 @@ router.post('/operations/printed', verifyToken, authorizeStaff, reportController
 // screen Admin-only and defeat the point — a modality is meant to be able to see its own
 // turnaround against the clinic's target without being able to see the takings.
 router.get('/analytics', verifyToken, authorizeStaff, reportController.getAnalytics);
+// [1.197.0] Regulatory reports, Super Admin only (by role, as Super Admin's screen is).
+router.get('/regulatory/tests', verifyToken, authorizeRoles('SuperAdmin'), reportController.getRegulatoryTests);
+router.get('/regulatory/licences', verifyToken, authorizeRoles('SuperAdmin'), reportController.getLicenceRoster);
 
 module.exports = router;

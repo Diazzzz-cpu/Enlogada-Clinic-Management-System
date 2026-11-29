@@ -577,3 +577,16 @@ test('the Desk queue with a priority patient, and the walk-in sheet, fit a 320 p
     removeUnpaid(visitId, { visit: true });
   }
 });
+
+test('Regulatory Reports fits a 320 px phone at 130% text: the month table goes to cards, nothing scrolls sideways', async ({ page }) => {
+  // [1.197.0]
+  await page.setViewportSize({ width: 320, height: 720 });
+  await bigText(page);
+  await signInOnPhone(page, 'admin@enlogada.com');
+  await openOnPhone(page, 'superadmin');
+  await page.getByRole('tab', { name: 'Regulatory Reports' }).click();
+  const panel = page.getByTestId('regulatory-reports');
+  await expect(panel.getByText('Licensed staff roster', { exact: true }).first()).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(await sideways(page), 'Regulatory Reports at 320 px').toEqual([]);
+});

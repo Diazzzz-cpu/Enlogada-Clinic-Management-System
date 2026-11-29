@@ -41,9 +41,9 @@ delete data is **built but left off**.
 | What we assumed | Built as | How it is off | Status |
 |---|---|---|---|
 | A package may carry a sex limit of its own, besides the one its tests give it | `test_packages.sex_limit` (`migratePackageSexLimit.js`), "Who it is for" on the package form | Unset on every package. Package E is already Female-only through TVS, so its own limit would change nothing. | In place [1.185.0] |
-| One adult per account (it blocks patients: an adult on someone else's account cannot be booked, paid for or read from it) | Guards on every door that acts for a patient, the daily 18th-birthday job, `accountTransition.js` | Off until `node src/scripts/accountTransition.js --confirm` sets `clinic_settings.one_adult_rule_since`. Before then only "This is me" is checked. | Built [1.187.0], not begun |
+| One adult per account (it blocks patients: an adult on someone else's account cannot be booked, paid for or read from it) | Guards on every door that acts for a patient, the daily 18th-birthday job, `accountTransition.js` | Off until `node src/scripts/accountTransition.js --confirm` sets `clinic_settings.one_adult_rule_since`. Before then only "This is me" is checked. | Built [1.187.0]; begun 2026-11-29 by the owner's decision (`accountTransition.js --confirm`) |
 | Check-in from the window's opening onward (it turns a patient away at the desk until their window opens, and would undo [1.124.0]'s check-in on another day) | `appointmentService.updateStatus`, a refusal naming when the window opens | `clinic_settings.check_in_from_window_start` = 'off'; set 'on' to apply | Built [1.192.0], off |
-| Result retention | Daily purge of released report files after a period, a dry-run script, and a "no longer online" state on screen | No period set, so nothing is ever purged. The 10-year rule in CLAUDE.md stands until a period is set. | Phase 5.1 |
+| Result retention | Daily purge of released report files after a period, a dry-run script, and a "no longer online" state on screen | No period set, so nothing is ever purged. The 10-year rule in CLAUDE.md stands until a period is set: `clinic_settings.result_retention_days`, in days. | Built [1.196.0], off |
 
 ## Still to ask the clinic
 

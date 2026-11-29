@@ -1,4 +1,5 @@
 const db = require('../config/database');
+const { QUEUE_ORDER } = require('../constants/queueOrder');
 const { inTodaysQueue } = require('../constants/queueMembership');
 const { hmoEffectiveStatus } = require('../constants/hmoEffectiveStatus');
 const { CAME_IN_AS } = require('../constants/visits');
@@ -356,9 +357,9 @@ class VisitRepository {
     let listQuery = `
       WITH queue AS (
         SELECT pv.id,
-               ROW_NUMBER() OVER (ORDER BY pv.created_at, pv.id)::int AS queue_position,
+               ROW_NUMBER() OVER (ORDER BY ${QUEUE_ORDER('pv')})::int AS queue_position,
                COALESCE(SUM(CASE WHEN pv.status = 'Pending' THEN 1 ELSE 0 END)
-                        OVER (ORDER BY pv.created_at, pv.id
+                        OVER (ORDER BY ${QUEUE_ORDER('pv')}
                               ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)::int AS patients_ahead
           FROM patient_visits pv
          WHERE ${inTodaysQueue('pv')}
@@ -388,7 +389,8 @@ class VisitRepository {
       LEFT JOIN users u ON pv.created_by = u.id
       JOIN queue q ON q.id = pv.id
       WHERE ${whereClause}
-      ORDER BY pv.created_at ASC
+      -- [1.194.0] The one queue order (constants/queueOrder.js): priority first, then arrival.
+      ORDER BY ${QUEUE_ORDER('pv')}
     `;
     const listParams = [...params];
     if (limit != null) {
@@ -875,6 +877,32 @@ class VisitRepository {
       [patientId, day, testIds, exceptVisitId]
     );
     return rows;
+  }
+
+  /** [1.194.0] The priority reason, stamped when a visit joins the queue (or when the desk records it). */
+  async setPriority(visitId, reason, setBy) {
+    const { rows } = await db.query(
+      `UPDATE patient_visits
+          SET priority_reason = $2, priority_set_by = $3, priority_set_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+        RETURNING *`,
+      [visitId, reason, setBy]
+    );
+    return rows[0] || null;
+  }
+
+  /** [1.194.0] The desk records the visit's patient as pregnant (or takes it back). */
+  async setPregnant(visitId, pregnant, by) {
+    const { rows } = await db.query(
+      `UPDATE patient_visits
+          SET pregnant_recorded_by = CASE WHEN $2 THEN $3::int ELSE NULL END,
+              pregnant_recorded_at = CASE WHEN $2 THEN CURRENT_TIMESTAMP ELSE NULL END,
+              updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+        RETURNING *`,
+      [visitId, Boolean(pregnant), by]
+    );
+    return rows[0] || null;
   }
 
   async joinTodaysQueue(visitId) {

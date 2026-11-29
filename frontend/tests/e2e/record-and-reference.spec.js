@@ -3,7 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { signIn } from './helpers/auth.js';
 import { openPortalTab } from './helpers/portal.js';
 import { appointmentForm, bookableTestId } from './helpers/booking.js';
-import { nthWorkingDay } from './helpers/dates.js';
+import { nthWorkingDay, dateStr } from './helpers/dates.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { registerClient } from './helpers/accounts.js';
 import { patientTypeId } from './helpers/patients.js';
@@ -64,11 +64,15 @@ test.describe('Records and references [1.152.0]', () => {
       const date = nthWorkingDay(90 + (Date.now() % 25) + dayOffset);
       const free = (await (await ctx.get(`${API}/appointments/availability`, { headers: auth(owner.token), params: { date } })).json())
         .data.slots.filter((s) => s.available);
-      if (!free.length) continue;
+      // [1.192.0] Not a window this patient already holds that day: a second booking there merges into the first.
+      const mine = (await (await ctx.get(`${API}/appointments/my-bookings`, { headers: auth(owner.token) })).json()).data.bookings || [];
+      const held = new Set(mine.filter((b) => dateStr(new Date(b.scheduled_date)) === date).map((b) => String(b.scheduled_time).slice(0, 5)));
+      const open = free.filter((s) => !held.has(s.time));
+      if (!open.length) continue;
       const res = await ctx.post(`${API}/appointments`, {
         headers: auth(owner.token),
         // Another test each time: two of these can land on one day, and one test twice is refused.
-        multipart: appointmentForm({ patientId: owner.profile.id, scheduledDate: date, scheduledTime: free[0].time, testIds: [await bookableTestId(ctx)] }, { doctorRequest: false }),
+        multipart: appointmentForm({ patientId: owner.profile.id, scheduledDate: date, scheduledTime: open[0].time, testIds: [await bookableTestId(ctx)] }, { doctorRequest: false }),
       });
       expect(res.status(), await res.text()).toBe(201);
       return (await res.json()).data.appointment;

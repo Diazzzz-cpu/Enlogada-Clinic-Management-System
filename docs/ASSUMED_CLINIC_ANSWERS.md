@@ -32,9 +32,9 @@ delete data is **built but left off**.
 | Which results are given at the clinic only | HIV Screening (RA 11166) | `tests.release_in_person_only`, seeded by `migrateClinicOnlyResults.js`; "Given at the clinic only" on Services Catalog | In place [1.188.0] |
 | Clinic-only test for a patient under 18 | Booked at the desk only. Every package holds HIV Screening, so no package can be booked online for a child. | `services/clinicOnlyGuard.js` | In place [1.188.0] |
 | Consequence to confirm with the clinic: no package can be booked online for a child | Every package holds HIV Screening, so a parent books a child's package at the front desk; online, the refusal says why and that it can be booked at the clinic, and the child's other tests can still be booked one at a time | Follows from the two rows above; changes if HIV Screening leaves the packages or the under-18 rule changes | Kept blocked online (owner, 2026-11-29) |
-| Admin/SuperAdmin force-release to Processing | Removed | Code (removed) | Phase 4 |
-| PWD ID | Recorded once on the patient record at the desk, with its number; logged with who set it | Patient record | Phase 4 |
-| Pregnant (a priority reason) | Recorded by the desk on the visit, female patients only, no document | Visit record | Phase 4 |
+| Admin/SuperAdmin force-release to Processing | Removed | Code (removed) | In place [1.194.0] |
+| PWD ID | Recorded once on the patient record at the desk, with its number; logged with who set it | `patients.pwd_id_number`, the correction dialog | In place [1.194.0] |
+| Pregnant (a priority reason) | Recorded by the desk on the visit, female patients only, no document | `patient_visits.pregnant_recorded_*`: walk-in registration and the queue row | In place [1.194.0] |
 
 ## Built but left off
 

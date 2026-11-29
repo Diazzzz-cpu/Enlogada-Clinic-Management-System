@@ -43,6 +43,8 @@ const fromPatient = (patient) => ({
   emergencyContactName: patient?.emergency_contact_name || '',
   emergencyContactNumber: patient?.emergency_contact_number || '',
   email: patient?.email || '',
+  // [1.194.0] Saved through PUT /patients/:id/pwd-id, which logs who set it.
+  pwdIdNumber: patient?.pwd_id_number || '',
 });
 
 const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onSaved }) => {
@@ -63,11 +65,12 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
   const set = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const changed = FIELDS.filter((k) => form[k] !== original[k]);
+  const pwdChanged = form.pwdIdNumber.trim() !== original.pwdIdNumber;
   const clinicalChanged = changed.filter((k) => k === 'birthdate' || k === 'sex');
 
   const submit = async (e) => {
     e.preventDefault();
-    if (saving || changed.length === 0) return;
+    if (saving || (changed.length === 0 && !pwdChanged)) return;
 
     const invalid = validatePatientProfile(form);
     if (invalid) {
@@ -78,6 +81,8 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
     setSaving(true);
     setError('');
     try {
+      let saved = patient;
+      if (changed.length) {
       const res = await api.put(`/patients/${patient.id}`, {
         patientTypeId: parseInt(form.patientTypeId, 10),
         firstName: form.firstName.trim(),
@@ -90,7 +95,12 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
         emergencyContactNumber: form.emergencyContactNumber.trim(),
         email: form.email.trim(),
       });
-      const saved = res.data.data.patient;
+      saved = res.data.data.patient;
+      }
+      if (pwdChanged) {
+        const pwd = await api.put(`/patients/${patient.id}/pwd-id`, { idNumber: form.pwdIdNumber.trim() || null });
+        saved = { ...saved, ...pwd.data.data.patient };
+      }
       onSaved?.(saved);
       onOpenChange(false);
       // Names the patient, because this dialog is opened from a list and the person who just
@@ -222,6 +232,22 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
             </p>
           </div>
 
+          {/* [1.194.0] A PWD ID on the record: a visit joining the queue is then a priority (RA 10754). */}
+          <div className="space-y-1">
+            <label htmlFor="patienteditdialog-pwd-id" className="field-label">PWD ID number</label>
+            <Input
+              id="patienteditdialog-pwd-id"
+              maxLength={50}
+              value={form.pwdIdNumber}
+              disabled={saving}
+              onChange={(e) => set('pwdIdNumber')(e.target.value)}
+              placeholder="As printed on the PWD ID"
+            />
+            <p className="m-0 text-micro text-slate-500">
+              Check the ID. The patient is then seen ahead of regular patients; the change is logged with your name.
+            </p>
+          </div>
+
           {/* [1.174.0] A name and a mobile number, where there was one free-text box. */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
@@ -251,9 +277,9 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
 
           <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
             <span className="text-micro text-slate-500">
-              {changed.length === 0
+              {changed.length === 0 && !pwdChanged
                 ? 'No changes yet'
-                : `${changed.length} field${changed.length === 1 ? '' : 's'} changed`}
+                : `${changed.length + (pwdChanged ? 1 : 0)} field${changed.length + (pwdChanged ? 1 : 0) === 1 ? '' : 's'} changed`}
             </span>
             <span className="flex gap-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
@@ -262,7 +288,7 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
               {/* Inert until something differs: a save that writes the same values still produces
                   a write, and on a record this sensitive an audit trail of no-op edits is noise
                   in the one log somebody will read during an investigation. */}
-              <Button type="submit" loading={saving} disabled={changed.length === 0}>
+              <Button type="submit" loading={saving} disabled={changed.length === 0 && !pwdChanged}>
                 Save corrections
               </Button>
             </span>

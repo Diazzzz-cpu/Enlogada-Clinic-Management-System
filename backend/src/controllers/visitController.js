@@ -34,6 +34,8 @@ class VisitController {
         packageIds,
         confirmRepeatTests: confirmRepeatTests === true,
         sexLimitReason,
+        // [1.194.0] The desk records a female patient as pregnant (a priority) when registering.
+        pregnant: req.body.pregnant === true || req.body.pregnant === 'true',
         requestingUser: req.user,
       });
 
@@ -147,6 +149,17 @@ class VisitController {
       res.setHeader('Content-Type', mimeType);
       res.setHeader('Content-Disposition', `inline; filename="${originalName.replace(/"/g, '')}"`);
       return res.sendFile(absolutePath);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.194.0] PUT /visits/:id/pregnant { pregnant }: the desk records it (female patients only). */
+  async recordPregnant(req, res, next) {
+    try {
+      const pregnant = req.body?.pregnant === true || req.body?.pregnant === 'true';
+      const visit = await visitService.recordPregnant(parseInt(req.params.id, 10), pregnant, req.user);
+      return res.status(200).json({ status: 'success', message: pregnant ? 'Recorded as pregnant: a priority in the queue.' : 'No longer recorded as pregnant.', data: { visit } });
     } catch (err) {
       next(err);
     }

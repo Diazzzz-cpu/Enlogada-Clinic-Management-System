@@ -41,6 +41,8 @@ router.get('/:id/discount-id', verifyToken, authorizeRoles('SuperAdmin', 'Admin'
 
 // Update visit status (Receptionist, Admin, Cashier)
 router.put('/:id/status', verifyToken, authorizeStaff, authorizePermissions('visits:update'), visitController.updateStatus);
+// [1.194.0] The desk records a female patient as pregnant on the visit: a priority in the queue.
+router.put('/:id/pregnant', verifyToken, authorizeStaff, authorizePermissions('visits:create'), visitController.recordPregnant);
 router.patch('/:id/status', verifyToken, authorizeStaff, authorizePermissions('visits:update'), visitController.updateStatus);
 
 // Visit history per patient (staff or client viewing own patient)

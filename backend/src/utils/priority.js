@@ -1,0 +1,36 @@
+/**
+ * Whether a visit is a priority, and why. [1.194.0] Pure and unit-tested.
+ *
+ * Senior citizen: 60 or over on the day the visit joins the queue (RA 9994). PWD: a PWD ID on the
+ * patient's record, set at the desk with its number (RA 10754). Pregnant: recorded by the desk on the
+ * visit, for a female patient only, with no document. One reason is stamped, in that order, when the
+ * visit joins the queue (registration for a walk-in, check-in for a booking).
+ */
+
+const SENIOR_AGE = 60;
+
+/** Whole years from a YYYY-MM-DD birthdate to a YYYY-MM-DD day; null when either is missing. */
+function ageOn(birthdate, day) {
+  const b = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(birthdate || ''));
+  const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day || ''));
+  if (!b || !d) return null;
+  let age = Number(d[1]) - Number(b[1]);
+  if (Number(d[2]) < Number(b[2]) || (Number(d[2]) === Number(b[2]) && Number(d[3]) < Number(b[3]))) age -= 1;
+  return age;
+}
+
+/**
+ * @param {{ birthdate: string, day: string, pwdIdNumber?: string|null, pregnant?: boolean, sex?: string }} who
+ * @returns {'senior'|'pwd'|'pregnant'|null}
+ */
+function priorityReason({ birthdate, day, pwdIdNumber = null, pregnant = false, sex = null }) {
+  const age = ageOn(birthdate, day);
+  if (age !== null && age >= SENIOR_AGE) return 'senior';
+  if (pwdIdNumber && String(pwdIdNumber).trim()) return 'pwd';
+  if (pregnant && sex === 'Female') return 'pregnant';
+  return null;
+}
+
+const REASON_LABEL = { senior: 'Senior citizen', pwd: 'PWD', pregnant: 'Pregnant' };
+
+module.exports = { SENIOR_AGE, ageOn, priorityReason, REASON_LABEL };

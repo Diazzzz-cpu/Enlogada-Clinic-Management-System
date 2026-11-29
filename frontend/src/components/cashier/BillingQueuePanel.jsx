@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import WaitBadge from '../ui/wait-badge';
 import { SkeletonList } from '../ui/skeleton';
 import DataBadge from '../ui/data-badge';
+import PriorityBadge from '../ui/priority-badge';
 
 /**
  * Below `lg` the bill is under the queue, not beside it, so picking a patient changed something
@@ -132,6 +133,7 @@ export default function BillingQueuePanel({ queue, checkout }) {
                           {visit.queue_number
                             ? <DataBadge variant="patient" label="Queue ticket" className="block">{visit.queue_number}</DataBadge>
                             : <span className="block whitespace-nowrap text-fine text-slate-500">Not checked in</span>}
+                          <PriorityBadge reason={visit.priority_reason} className="mt-1" />
                         </span>
                         <span className="flex flex-wrap items-center gap-1 sm:flex-shrink-0 sm:flex-col sm:items-end">
                           <span className="flex items-center gap-1">

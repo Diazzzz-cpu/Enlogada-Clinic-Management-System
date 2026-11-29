@@ -559,6 +559,21 @@ class PatientRepository {
     const result = await db.query(queryText);
     return result.rows;
   }
+
+  /** [1.194.0] A PWD ID on the record (null clears it), with who set it and when. */
+  async setPwdId(patientId, idNumber, setBy) {
+    const { rows } = await db.query(
+      `UPDATE patients
+          SET pwd_id_number = $2::text,
+              pwd_id_set_by = CASE WHEN $2::text IS NULL THEN NULL ELSE $3::int END,
+              pwd_id_set_at = CASE WHEN $2::text IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END,
+              updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+        RETURNING *`,
+      [patientId, idNumber, setBy]
+    );
+    return rows[0] || null;
+  }
 }
 
 module.exports = new PatientRepository();

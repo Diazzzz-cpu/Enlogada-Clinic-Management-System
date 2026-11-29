@@ -1,5 +1,43 @@
 # Database Migration & Schema History
 
+## [1.194.0] - 2026-11-29 (Priority in the queue)
+
+Schema with its own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migratePriorityQueue.js   # patients.pwd_id_*; patient_visits.pregnant_recorded_*, priority_* (--rollback reverses it)
+```
+
+RA 9994 (senior citizens) and RA 10754 (PWDs), and pregnant patients (CHANGE 3).
+
+- **The rule**: a priority patient is next as soon as the department is free, ahead of every regular patient
+  waiting; among priority patients, arrival order; a test already under way is never interrupted. No ratio.
+- **One order, written once** (`constants/queueOrder.js`: `QUEUE_ORDER`, `QUEUE_KEY`, `compareQueue`, unit-
+  tested): the Desk's queue and its positions (`visitRepository.findActiveVisits`, twice), the patient's own
+  "people ahead" (`appointmentRepository`), the department worklists (`resultRepository`) and the till read
+  it. The browser no longer re-sorts by arrival (`useBillingQueue` keeps the server's order, "newest first"
+  reverses it; `lib/today.js` keeps it).
+- **The reason is stamped when a visit joins the queue** (`visitService.stampPriority`: registration for a
+  walk-in, check-in for a booking), logged as `visit.priority_set` with who set it (`utils/priority.js`,
+  unit-tested): senior (60 or over that day), PWD (`patients.pwd_id_number`, set at the desk on the correction
+  dialog through `PUT /patients/:id/pwd-id`, `patients:update`, logged `patient.pwd_id_set`), pregnant
+  (recorded by the desk on the visit: "Pregnant" when registering a walk-in, or on the queue row,
+  `PUT /visits/:id/pregnant`, `visits:create`, female patients only, no document, logged
+  `visit.pregnant_recorded`). One reason, in that order.
+- **Nobody sets a position.** Arrival stays server-set; there is no manual move. **The Admin and SuperAdmin
+  force-release of an unpaid, unchecked-in visit to Processing is removed** (provisional answer): it put a
+  visit ahead of the queue with no Activity Log line. Everyone takes the release rule.
+- **Screens**: a Priority badge (`components/ui/priority-badge.jsx`, `priority-badge` with `data-reason`) on the
+  Desk's queue, the till and the worklists; the Desk says ticket numbers follow arrival and priority patients
+  are seen first (`queue-order-note`); the patient's pass says the number ahead can go up
+  (`pass-priority-note`).
+- **What a regular patient's "people ahead" shows when priority patients arrive after them**: it goes UP. The
+  count is everyone waiting who is ahead in the one order, and a senior who arrives later is ahead.
+- **CHANGE 4**: each worklist row says where else the visit is due and whether that is waiting or done
+  (`other_departments`, `other-departments`), so two rooms do not call one patient at once. Nothing decides
+  which department goes first.
+- `priority-queue.spec.js`; phone-layout gains the Desk with a priority patient and the walk-in sheet.
+
 ## [1.193.0] - 2026-11-29 (Every screen, email and pass says the arrival window)
 
 No schema. [1.192.0] made a booking an arrival window; this says so everywhere a patient or the staff read it.

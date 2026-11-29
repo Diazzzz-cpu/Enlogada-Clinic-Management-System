@@ -19,6 +19,7 @@ import { overTarget } from '../../lib/turnaroundTarget';
 import { SkeletonRows } from '../ui/skeleton';
 import { useAuth } from '../../contexts/AuthContext';
 import { ConfirmDialog } from '../ui/confirm-dialog';
+import PriorityBadge, { OtherDepartments } from '../ui/priority-badge';
 
 const PAGE_SIZE = 10;
 
@@ -255,8 +256,10 @@ export default function WorklistPanel({ worklist, entry, examDone }) {
                             <span>{name}</span>
                             {/* The oldest ticket is usually the one to pick up next. */}
                             <WaitBadge since={first.visit_created_at} overTarget={pastTarget(tests)} />
+                            <PriorityBadge reason={first.priority_reason} />
                           </div>
                           <PatientDetails test={first} />
+                          <OtherDepartments list={first.other_departments} />
                         </TableCell>
                         <TestCells test={first} entry={entry} examDone={examDone} canRecord={canRecord} canRelease={canRelease} />
                       </TableRow>

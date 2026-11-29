@@ -4,6 +4,7 @@ const { hmoEffectiveStatus } = require('../constants/hmoEffectiveStatus');
 const { inTodaysQueue } = require('../constants/queueMembership');
 const { CAME_IN_AS } = require('../constants/visits');
 const db = require('../config/database');
+const { QUEUE_KEY } = require('../constants/queueOrder');
 
 class AppointmentRepository {
   /**
@@ -423,7 +424,8 @@ class AppointmentRepository {
                     AND ${inTodaysQueue('ahead')}
                     -- Strictly earlier, with id breaking a tie the same way the staff queue's
                     -- window function does, so the two screens agree on who is in front of whom.
-                    AND (ahead.created_at, ahead.id) < (pv.created_at, pv.id)
+                    -- [1.194.0] The one queue order: a priority patient who came later is ahead.
+                    AND ${QUEUE_KEY('ahead')} < ${QUEUE_KEY('pv')}
                )
                ELSE NULL
              END AS patients_ahead,

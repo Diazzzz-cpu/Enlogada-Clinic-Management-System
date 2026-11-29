@@ -58,6 +58,8 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
     patientTypeId: ''
   });
   const [visitNotes, setVisitNotes] = useState('');
+  // [1.194.0] Recorded by the desk, for a female patient only, with no document: a priority.
+  const [pregnant, setPregnant] = useState(false);
   const [registrationSuccess, setRegistrationSuccess] = useState('');
   // [1.136.0] Who was just registered, so the desk can invite them to the portal while they are
   // still standing there. Only for whoever may send an invitation.
@@ -99,6 +101,7 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
       patientTypeId: ''
     });
     setVisitNotes('');
+    setPregnant(false);
     // Cleared with the rest of the form. A referring physician left in state would follow the
     // next patient registered, attaching a doctor to somebody they never saw.
     setReferringPhysician('');
@@ -137,6 +140,7 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
           : { patient: newPatient, confirmNewPatient: confirmNew }),
         ...(confirmRepeat ? { confirmRepeatTests: true } : {}),
         ...(sexLimitReason ? { sexLimitReason } : {}),
+        ...(pregnant ? { pregnant: true } : {}),
       });
       const visit = vRes.data.data.visit;
       const parts = [
@@ -511,6 +515,20 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
                       disabled={isRegistering}
                     />
                   </div>
+                  <label className="flex cursor-pointer items-start gap-2 text-note text-slate-700" htmlFor="wi-pregnant">
+                    <input
+                      id="wi-pregnant"
+                      type="checkbox"
+                      className="mt-1"
+                      checked={pregnant}
+                      disabled={isRegistering}
+                      onChange={(e) => setPregnant(e.target.checked)}
+                    />
+                    <span>
+                      <span className="font-semibold">Pregnant</span>
+                      <span className="block text-fine text-slate-500">For a female patient: she is seen ahead of regular patients. No document needed.</span>
+                    </span>
+                  </label>
 
                   </div>
                   </div>

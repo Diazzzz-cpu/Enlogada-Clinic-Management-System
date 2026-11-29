@@ -77,10 +77,13 @@ const waitedFor = (since, now) => {
   return minutes === null ? null : formatDuration(minutes);
 };
 
-/** Who the till still has to charge, oldest first: the till's own rule (see paidVisitIds). */
+/**
+ * Who the till still has to charge, in the queue's order: the till's own rule (see paidVisitIds).
+ * [1.194.0] The server's order is the one ranking (priority first, then arrival); not re-sorted here.
+ */
 export function waitingToPay(visits = [], transactions = []) {
   const paid = paidVisitIds(transactions);
-  return visits.filter((v) => !paid.has(v.id)).sort(oldestFirst('created_at'));
+  return visits.filter((v) => !paid.has(v.id));
 }
 
 /** How long after its slot a booking nobody has checked in reads as late rather than due. */
@@ -122,8 +125,8 @@ export const NO_TESTS_SHOWN = 3;
  */
 export function deskNeeds(visits = [], now = new Date()) {
   const bare = visits
-    .filter((v) => (v.visit_status || v.status) === 'Pending' && (v.tests || []).length === 0)
-    .sort(oldestFirst('created_at'));
+    // [1.194.0] In the queue's order, as the server sends it.
+    .filter((v) => (v.visit_status || v.status) === 'Pending' && (v.tests || []).length === 0);
 
   const rows = bare.slice(0, NO_TESTS_SHOWN).map((v) => {
     const name = personName(v);

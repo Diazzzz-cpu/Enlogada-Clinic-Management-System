@@ -170,6 +170,12 @@ const BookingPass = ({
             asked about; the head count is what makes it believable, and what lets someone watch
             it go down. */}
         <QueueWait minutes={estimatedWaitMinutes} ahead={patientsAhead} capped={estimateIsCapped} />
+        {/* [1.194.0] The ticket number is arrival, not the place in line: priority goes first. */}
+        {(
+          <p data-testid="pass-priority-note" className="m-0 max-w-[16rem] text-center text-micro text-ink-soft sm:text-left">
+            Senior citizens, PWDs and pregnant patients are seen first, so the number ahead of you can go up.
+          </p>
+        )}
 
         {/* Payment is stated on the pass rather than deciding whether the pass exists at all.
             A patient walking in with an unpaid booking still needs a code to be scanned; what they
@@ -193,7 +199,7 @@ const BookingPass = ({
             </span>
             {!queueNumber && (
               <span className="max-w-[16rem] text-center text-fine font-semibold text-ink sm:text-left">
-                Please come at your appointment time.
+                Please come in your arrival window.
               </span>
             )}
           </span>

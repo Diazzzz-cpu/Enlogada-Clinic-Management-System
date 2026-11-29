@@ -126,3 +126,25 @@ fixture surname as a leak (flagged once in a full run, not repeated; likely a po
   run was not repeated; 3b's covers them. check:widths deferred to the end of 3b, which changes the same
   screens.
 - FINISHED, merged into main as 70d410b.
+
+## Phase 3b: arrival windows on every screen, email and pass [1.193.0]
+- Booking rows carry window_end / window_label (my-bookings, GET /appointments, verify, a new booking,
+  Online Payments' pending list). AppointmentTime, the Desk's arrivals and booking card, Today, the
+  Appointments list, Online Payments, the stranded-bookings dialog, Home and Move Booking say the window;
+  emails say it and the one arrival sentence. No exact time and no "arrive N minutes before".
+- Paper labels kept: "Confirm new time", "Submit Schedule Request". No label renamed.
+- Demo seed: the booking pool measures windows by its tests. `npm run demo` (E2E_API_URL to the 5001
+  server, after a backup) ran to the end: today's work and six paid bookings, each at a window's start
+  (Jocelyn's fasting test in a morning window). Its three real-patient scans are not in this checkout
+  (backend/seed-reports is git-ignored), so it skipped them with a warning, as built.
+- Specs changed in 3a and 3b because the rule changed: 21 files (booking-atomicity, at-the-same-moment,
+  process-rules, appointment-reschedule, booking-notice, clinic-schedule, patient-what-ifs, four-passes,
+  a-day-of-money, bypass-attempts, connection-drops, hostile-input, one-adult-per-account,
+  said-where-you-are, survives-reload, phone-dialogs, helpers/booking.js, phone-layout, and three for
+  wording). Booking specs that claimed their own slot now key a claimed window by date and time, or take
+  a fresh day per test.
+- Full E2E on a purged database: 873 passed, 0 failed, 3 skipped (the older ones). Backend unit 293;
+  frontend unit 372; lint clean; prose scan 0.
+- check:widths at 320, 360, 768, 1024, 1280: 0 findings. At 130% (320, 360): 4 findings, one cause (the
+  Appointments list's window label did not wrap); fixed, 0 findings at 320/130%.
+- FINISHED, merged into main.

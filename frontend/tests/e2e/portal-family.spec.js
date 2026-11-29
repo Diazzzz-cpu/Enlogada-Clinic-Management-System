@@ -6,6 +6,7 @@ import { registerClient } from './helpers/accounts.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { patientTypeId } from './helpers/patients.js';
 import { walkInWithVisit, invite, myInvitations, accept, birthdateYearsAgo } from './helpers/invitations.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A family on one account: the person who manages it accepts an elderly parent's and a baby's
@@ -32,7 +33,7 @@ test.describe('A family manager accepts their relatives\' records', () => {
 
   test.beforeAll(async () => {
     ctx = await request.newContext();
-    const res = await ctx.post(`${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: PASSWORD } });
     reception = (await res.json()).data.token;
 
     const person = fixturePerson();

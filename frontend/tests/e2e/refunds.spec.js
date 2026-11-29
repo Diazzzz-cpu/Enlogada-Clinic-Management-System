@@ -9,6 +9,7 @@ import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.j
 import { registerClient } from './helpers/accounts.js';
 import { pdfReport } from './helpers/reportFile.js';
 import { PNG } from './helpers/payments.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A paid receipt is final, with two recorded exceptions. [1.155.0]
@@ -39,7 +40,7 @@ test.describe('Refunds [1.155.0]', () => {
   let labA, labB, ultrasound;
 
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

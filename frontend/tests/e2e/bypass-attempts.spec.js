@@ -19,6 +19,7 @@ import { appointmentForm, removeUnpaid } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { PNG, ensureMethod } from './helpers/payments.js';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 const API = `${process.env.E2E_API_URL || 'http://localhost:5000'}/api`;
 const PASSWORD = 'Password123!';
@@ -28,7 +29,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 test('what the screens refuse, the server refuses to anyone who skips them', async () => {
   test.setTimeout(240000);
   const ctx = await request.newContext();
-  const login = async (e) => (await (await ctx.post(`${API}/auth/login`, { data: { email: e, password: PASSWORD } })).json()).data.token;
+  const login = async (e) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: e, password: PASSWORD } })).json()).data.token;
   const [desk, till, lab, xray, admin, superAdmin] = await Promise.all(
     ['receptionist@enlogada.com', 'multirole@enlogada.com', 'lab@enlogada.com', 'xray@enlogada.com', 'clinicadmin@enlogada.com', 'admin@enlogada.com'].map(login));
   const method = await ensureMethod(ctx, superAdmin);
@@ -166,7 +167,7 @@ test('what the screens refuse, the server refuses to anyone who skips them', asy
   if (trav.status() < 300 || (await trav.text()).includes('"dependencies"')) findings.push(`path traversal on report file: ${trav.status()}`);
   const ver = await ctx.get(`${API}/verify/${encodeURIComponent("' OR 1=1 --")}`);
   if (ver.status() >= 500) findings.push(`verify injection: ${ver.status()}`);
-  const huge = await ctx.post(`${API}/auth/login`, { data: { email: 'a'.repeat(100000) + '@x.com', password: 'x' } });
+  const huge = await signInApi(ctx, `${API}/auth/login`, { data: { email: 'a'.repeat(100000) + '@x.com', password: 'x' } });
   if (huge.status() >= 500) findings.push(`oversized login: ${huge.status()}`);
   const proto = await ctx.put(`${API}/auth/me`, { headers: a, data: JSON.parse('{"__proto__":{"isAdmin":true},"constructor":{"prototype":{"isAdmin":true}}}') });
   if (proto.status() >= 500) findings.push(`prototype keys: ${proto.status()}`);

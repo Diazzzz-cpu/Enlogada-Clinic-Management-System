@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 
 // Registering a walk-in in one interaction. [1.26.0]
 //
@@ -77,7 +78,7 @@ test('reception registers a walk-in and attaches tests in one pass', async ({ pa
 
   // And the visit really carries them — the bill is what the cashier will see.
   const ctx = await request.newContext();
-  const login = await ctx.post(`${API}/auth/login`, {
+  const login = await signInApi(ctx, `${API}/auth/login`, {
     data: { email: 'receptionist@enlogada.com', password: PASSWORD },
   });
   const token = (await login.json()).data.token;

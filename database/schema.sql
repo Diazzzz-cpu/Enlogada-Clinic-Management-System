@@ -37,7 +37,10 @@ DROP TABLE IF EXISTS roles CASCADE;
 -- 1. Roles and RBAC
 CREATE TABLE roles (
     id SERIAL PRIMARY KEY,
-    name VARCHAR(50) NOT NULL UNIQUE
+    name VARCHAR(50) NOT NULL UNIQUE,
+    -- Whether this role's accounts sign in with a code from an authenticator app as well as the
+    -- password. [1.198.0] Super Admin switches it per role; every change is in the Activity Log.
+    requires_two_step BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE TABLE users (
@@ -70,7 +73,22 @@ CREATE TABLE users (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     -- When a patient finished or dismissed the portal's guided tour. [1.189.0]
-    tour_seen_at TIMESTAMP
+    tour_seen_at TIMESTAMP,
+    -- Two-step sign-in. [1.198.0] The authenticator secret, AES-256-GCM sealed (utils/secretBox.js),
+    -- never in plain text; one being set up until its first code is confirmed; when it was set up.
+    two_step_secret TEXT,
+    two_step_pending_secret TEXT,
+    two_step_enabled_at TIMESTAMP
+);
+
+-- One-time recovery codes for two-step sign-in, as keyed hashes: shown once, each works once. [1.198.0]
+CREATE TABLE user_recovery_codes (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash CHAR(64) NOT NULL,
+    used_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_recovery_codes_user_hash UNIQUE (user_id, code_hash)
 );
 
 CREATE TABLE user_roles (
@@ -1172,15 +1190,17 @@ CREATE TABLE audit_log (
 -- duplicate was costing a write on every audit row, and audit_log records PHI reads. [1.29.0]
 
 -- Seed Initial Data
-INSERT INTO roles (name) VALUES
-('SuperAdmin'),
-('Admin'),
-('Receptionist'),
-('Cashier'),
-('Laboratory Staff'),
-('Xray Staff'),
-('Ultrasound Staff'),
-('Client');
+-- [1.198.0] Two-step sign-in ON for the Super Admin, Admins and the three departments; OFF for the
+-- desk and the till, and never for patients.
+INSERT INTO roles (name, requires_two_step) VALUES
+('SuperAdmin', TRUE),
+('Admin', TRUE),
+('Receptionist', FALSE),
+('Cashier', FALSE),
+('Laboratory Staff', TRUE),
+('Xray Staff', TRUE),
+('Ultrasound Staff', TRUE),
+('Client', FALSE);
 
 INSERT INTO patient_types (name) VALUES
 ('HMO'),

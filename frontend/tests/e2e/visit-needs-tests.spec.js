@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { signInTo } from './helpers/auth.js';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A visit is for something. [1.129.0]
@@ -36,7 +37,7 @@ test.describe('A visit carries its tests from the start', () => {
 
   test.beforeAll(async () => {
     ctx = await request.newContext();
-    reception = (await (await ctx.post(`${API}/auth/login`, {
+    reception = (await (await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'receptionist@enlogada.com', password: PASSWORD },
     })).json()).data.token;
     selfPay = await patientTypeId(ctx, API, reception, 'Self Pay');

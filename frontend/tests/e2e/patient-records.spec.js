@@ -5,6 +5,7 @@ import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The patient roster: browse it, filter it, archive from it. [1.56.0]
@@ -27,7 +28,7 @@ const API = `${BACKEND_URL}/api`;
 const PASSWORD = 'Password123!';
 
 async function login(ctx, email) {
-  const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+  const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
   expect(res.ok(), `login ${email}`).toBeTruthy();
   return (await res.json()).data.token;
 }

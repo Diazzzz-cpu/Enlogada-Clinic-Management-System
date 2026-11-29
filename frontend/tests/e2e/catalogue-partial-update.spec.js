@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Updating a service must not delete the fields the caller did not mention.
@@ -37,7 +38,7 @@ test.describe('a partial service update keeps what it did not mention', () => {
 
   test.beforeAll(async () => {
     apiContext = await request.newContext();
-    const login = await apiContext.post(`${API}/auth/login`, { data: ADMIN });
+    const login = await signInApi(apiContext, `${API}/auth/login`, { data: ADMIN });
     headers = { Authorization: `Bearer ${(await login.json()).data.token}` };
 
     // Its own service, so a failing run cannot leave the clinic's catalogue altered.

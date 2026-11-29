@@ -4,6 +4,7 @@ import { signIn } from './helpers/auth.js';
 import { openBooking } from './helpers/portal.js';
 import { selfPayProfile } from './helpers/patients.js';
 import { appointmentForm, bookableTestId, removeUnpaid } from './helpers/booking.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // What the patient is told about their own booking. [1.24.0]
 //
@@ -32,7 +33,7 @@ test.describe('Booking communication and preparation', () => {
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `login ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

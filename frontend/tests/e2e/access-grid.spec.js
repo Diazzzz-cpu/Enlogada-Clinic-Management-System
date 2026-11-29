@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { signInTo } from './helpers/auth.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * "Who sees what" — SuperAdmin assigns access on the grid Steven chose. [1.78.0]
@@ -30,7 +31,7 @@ test.describe('Who sees what', () => {
 
   test.beforeAll(async () => {
     ctx = await request.newContext();
-    token = (await (await ctx.post(`${API}/auth/login`, {
+    token = (await (await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'admin@enlogada.com', password: PASSWORD },
     })).json()).data.token;
     const m = await matrix();

@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 
 // The three-step workflow the clinic actually runs: reception raises the claim, an Admin or
 // SuperAdmin decides it, the cashier bills what is left. [1.28.0]
@@ -28,7 +29,7 @@ test.describe('HMO claim handoff', () => {
   let providerId, hmoTypeId, labTestId;
 
   const login = async (email) => {
-    const res = await apiContext.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(apiContext, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok()).toBeTruthy();
     return (await res.json()).data.token;
   };

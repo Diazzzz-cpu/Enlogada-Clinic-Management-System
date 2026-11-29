@@ -15,6 +15,10 @@ router.post('/login', authController.login);
 router.post('/forgot-password', authController.forgotPassword);
 router.post('/reset-password', authController.resetPassword);
 router.post('/google', authController.googleLogin);
+// [1.198.0] The second step, with the ticket /login or /google returned. Limited in app.js (failures).
+router.post('/two-step/verify', authController.verifyTwoStep);
+router.post('/two-step/enrol', authController.startTwoStepEnrolment);
+router.post('/two-step/enrol/confirm', authController.confirmTwoStepEnrolment);
 router.get('/me', verifyToken, authController.getProfile);
 router.put('/me', verifyToken, authController.updateProfile);
 // [1.189.0] The portal's guided tour, seen. Anyone's own account; it only stamps a time.

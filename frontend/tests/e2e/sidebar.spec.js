@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { signIn, signInTo } from './helpers/auth.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The sidebar earns its space. [1.76.0]
@@ -42,7 +43,7 @@ test.describe('The sidebar', () => {
   test("Today carries no counts; the Desk's count is the number the Desk shows, and its button keeps its name", async ({ page }) => {
     // Something to count: a walk-in of our own in today's queue.
     const ctx = await request.newContext();
-    const token = (await (await ctx.post(`${API}/auth/login`, {
+    const token = (await (await signInApi(ctx, `${API}/auth/login`, {
       data: { email: 'receptionist@enlogada.com', password: PASSWORD },
     })).json()).data.token;
     const H = { Authorization: `Bearer ${token}` };

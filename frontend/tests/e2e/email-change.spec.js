@@ -5,6 +5,7 @@ import { openPortalTab } from './helpers/portal.js';
 import { registerClient, setAuthCode, TEST_CODE } from './helpers/accounts.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { patientTypeId } from './helpers/patients.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A patient changes their sign-in email. [1.147.0]
@@ -35,7 +36,7 @@ async function patient(ctx) {
   return { person, email, token, profile };
 }
 
-const login = (ctx, email, password = PASSWORD) => ctx.post(`${API}/auth/login`, { data: { email, password } });
+const login = (ctx, email, password = PASSWORD) => signInApi(ctx, `${API}/auth/login`, { data: { email, password } });
 
 test.describe('Changing the sign-in email', () => {
   let ctx;

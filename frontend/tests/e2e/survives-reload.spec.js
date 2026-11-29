@@ -8,6 +8,7 @@ import { registerClient } from './helpers/accounts.js';
 import { appointmentForm, removeUnpaid } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { PNG, ensureMethod } from './helpers/payments.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A form survives the page reloading under it. [1.173.0]
@@ -28,7 +29,7 @@ test.describe('Survives a reload [1.173.0]', () => {
   let ctx, superAdmin, usTest;
   test.beforeAll(async () => {
     ctx = await request.newContext();
-    superAdmin = (await (await ctx.post(`${API}/auth/login`, { data: { email: 'admin@enlogada.com', password: PASSWORD } })).json()).data.token;
+    superAdmin = (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: 'admin@enlogada.com', password: PASSWORD } })).json()).data.token;
     await ensureMethod(ctx, superAdmin);
     usTest = (await (await ctx.get(`${API}/tests`)).json()).data.tests.find((t) => t.category_name === 'Ultrasound' && t.is_active && !t.sex_limit);
   });

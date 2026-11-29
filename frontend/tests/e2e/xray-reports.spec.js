@@ -9,6 +9,7 @@ import { reportPart } from './helpers/reportFile.js';
 import { runScript } from './helpers/backendScript.js';
 import { todayStr } from './helpers/dates.js';
 import { openPortalTab } from './helpers/portal.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * X-ray reports here again. [1.143.0]
@@ -33,7 +34,7 @@ test.describe('X-ray: reported here, like every department', () => {
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

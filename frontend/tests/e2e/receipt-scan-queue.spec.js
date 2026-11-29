@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { nthWorkingDay } from './helpers/dates.js';
 import { appointmentForm, bookableTestId, removeUnpaid } from './helpers/booking.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // Two features that both offer a number to a person, and must never be mistaken for deciding one.
 // [1.62.0]
@@ -44,7 +45,7 @@ test.describe('Receipt scanning', () => {
   let ctx;
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `login failed for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };
@@ -144,7 +145,7 @@ test.describe('Queue wait estimates', () => {
   let ctx;
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `login failed for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

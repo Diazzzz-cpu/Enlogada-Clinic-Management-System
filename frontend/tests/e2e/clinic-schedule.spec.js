@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { signIn } from './helpers/auth.js';
 import { nthWorkingDay } from './helpers/dates.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The clinic's diary: its hours, its capacity, and closing one specific date. [1.57.0]
@@ -28,7 +29,7 @@ const API = `${BACKEND_URL}/api`;
 const PASSWORD = 'Password123!';
 
 async function login(ctx, email) {
-  const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+  const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
   expect(res.ok(), `login ${email}`).toBeTruthy();
   return (await res.json()).data.token;
 }

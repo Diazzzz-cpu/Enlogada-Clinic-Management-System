@@ -4,6 +4,7 @@ import { signIn } from './helpers/auth.js';
 import { openBooking } from './helpers/portal.js';
 import { appointmentForm, bookableTestId } from './helpers/booking.js';
 import { todayStr } from './helpers/dates.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A booking needs an hour's notice. [1.144.0]
@@ -32,7 +33,7 @@ test.describe('Booking notice', () => {
   const today = todayStr();
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

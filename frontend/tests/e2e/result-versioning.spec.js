@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // Result versioning.
 //
@@ -22,7 +23,7 @@ test.describe('Result versioning', () => {
   let visitTestId;
 
   const login = async (email) => {
-    const res = await apiContext.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(apiContext, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok()).toBeTruthy();
     return (await res.json()).data.token;
   };
@@ -191,7 +192,7 @@ test.describe('Amending an already-released result', () => {
   let visitId, visitTestId;
 
   const login = async (email) => {
-    const res = await apiContext.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(apiContext, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok()).toBeTruthy();
     return (await res.json()).data.token;
   };

@@ -1,3 +1,4 @@
+import { signInApi } from './twoStep.js';
 // Shared fixture helper for the ticket-release gating rule.
 //
 // Before gating, attaching a test to a visit was enough to make it appear on a modality
@@ -12,7 +13,7 @@
 const CASHIER = { email: 'cashier@enlogada.com', password: 'Password123!' };
 
 export async function loginAs(apiContext, API, creds) {
-  const res = await apiContext.post(`${API}/auth/login`, { data: creds });
+  const res = await signInApi(apiContext, `${API}/auth/login`, { data: creds });
   return (await res.json()).data.token;
 }
 

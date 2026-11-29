@@ -4,6 +4,7 @@ import { signInTo } from './helpers/auth.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A department's worklist, one row per patient. [1.115.0]
@@ -28,7 +29,7 @@ test.describe('Worklist: one row per patient', () => {
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

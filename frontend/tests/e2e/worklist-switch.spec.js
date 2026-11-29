@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { signInTo } from './helpers/auth.js';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A department's worklist shows its own patients, however it was reached. [1.173.0]
@@ -21,7 +22,7 @@ const auth = (t) => ({ Authorization: `Bearer ${t}` });
 test('Laboratory History, then the Ultrasound Worklist: only ultrasound patients, even when the laboratory answers last', async ({ page }) => {
   test.setTimeout(90000);
   const ctx = await request.newContext();
-  const login = async (e) => (await (await ctx.post(`${API}/auth/login`, { data: { email: e, password: PASSWORD } })).json()).data.token;
+  const login = async (e) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: e, password: PASSWORD } })).json()).data.token;
   const [desk, till] = await Promise.all(['receptionist@enlogada.com', 'multirole@enlogada.com'].map(login));
   const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
   const pick = (cat) => tests.find((t) => t.category_name === cat && t.is_active);

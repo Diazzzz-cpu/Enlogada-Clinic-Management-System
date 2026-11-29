@@ -3,6 +3,7 @@ import { dayWithNoBooking } from './helpers/booking.js';
 import { test, expect, request } from 'playwright/test';
 import { signIn } from './helpers/auth.js';
 import { openBooking, attachDoctorRequest } from './helpers/portal.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The pass is a receipt, not a booking confirmation.
@@ -30,7 +31,7 @@ test('a self-pay booking is confirmed without issuing the pass', async ({ page }
   const ctx = await request.newContext();
 
   // Availability is behind auth — it exposes how full the clinic's day is.
-  const token = (await (await ctx.post(`${API}/auth/login`, {
+  const token = (await (await signInApi(ctx, `${API}/auth/login`, {
     data: { email: 'client@enlogada.com', password: PASSWORD },
   })).json()).data.token;
 
@@ -96,7 +97,7 @@ test('a self-pay booking is confirmed without issuing the pass', async ({ page }
 test('the patient can pay on the confirmation itself, without going to Appointments', async ({ page }) => {
   const ctx = await request.newContext();
 
-  const token = (await (await ctx.post(`${API}/auth/login`, {
+  const token = (await (await signInApi(ctx, `${API}/auth/login`, {
     data: { email: 'client@enlogada.com', password: PASSWORD },
   })).json()).data.token;
 

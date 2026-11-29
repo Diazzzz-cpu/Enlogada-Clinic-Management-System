@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { docxReport, xlsxReport, csvReport, executableBytes, MIME } from './helpers/officeFiles.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Word, Excel and CSV reports. [1.96.0]
@@ -31,7 +32,7 @@ test.describe('Report file types', () => {
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

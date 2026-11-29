@@ -14,6 +14,23 @@
 const fs = require('fs');
 const path = require('path');
 const B = path.join(__dirname, '..');
+const { execFileSync } = require('child_process');
+const { totp } = require('../utils/totp');
+
+/**
+ * [1.198.0] A seeded account whose role asks for two-step sign-in answers the password with a ticket.
+ * The probe takes the second step as a person would, with the code from the account's secret, which
+ * e2eTwoStep.js gives for a fixture address only. No bypass.
+ */
+async function signInFully(email) {
+  const res = await fetch(`${API}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'Password123!' }) });
+  const data = (await res.json()).data || {};
+  if (!data.twoStep) return data.token;
+  const out = execFileSync(process.execPath, [path.join(__dirname, 'e2eTwoStep.js'), `--email=${email}`], { cwd: B + '/..', encoding: 'utf8' });
+  const secret = JSON.parse(out.trim().split('\n').pop())[email];
+  const verify = await fetch(`${API}/api/auth/two-step/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: data.twoStep.ticket, code: totp(secret) }) });
+  return (await verify.json()).data?.token;
+}
 const API = process.env.PROBE_API || 'http://localhost:5000';
 
 const app = fs.readFileSync(`${B}/app.js`, 'utf8');
@@ -66,8 +83,7 @@ function allowed(r, u) {
 (async () => {
   const users = [{ name: 'nobody', token: null, claims: null }];
   for (const email of accounts) {
-    const res = await fetch(`${API}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'Password123!' }) });
-    const token = (await res.json()).data?.token;
+    const token = await signInFully(email);
     if (!token) { console.log('could not sign in', email); continue; }
     const c = decode(token);
     users.push({ name: email.split('@')[0], token, claims: { roles: c.roles || [], permissions: c.permissions || [] } });

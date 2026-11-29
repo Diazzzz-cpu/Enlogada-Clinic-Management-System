@@ -1,5 +1,44 @@
 # Database Migration & Schema History
 
+## [1.198.0] - 2026-11-30 (Two-step sign-in for staff)
+
+Schema with its own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migrateTwoStep.js     # roles.requires_two_step (seeded ON for SuperAdmin, Admin and the three departments), users.two_step_*, user_recovery_codes (--rollback reverses it; everyone enrols again)
+node src/scripts/resetTwoStep.js --email=…   # a lost phone, from the server, for a clinic with one Super Admin (dry run; --confirm)
+```
+
+Panel feedback, Phase 6.
+
+- **A ticket, not a session.** A correct password for an account whose role asks for it (`roles.requires_two_step`)
+  answers `data.twoStep: { ticket, mode }` and no token. The ticket is a 10-minute JWT signed with a key DERIVED
+  from JWT_SECRET, so `verifyToken` can never take it for a session. `login`, `googleLogin` and the end of a
+  sign-up all end in `authService.signIn`; a password reset hands back no session, so it cannot skip the step.
+- **A code at every sign-in** (`POST /auth/two-step/verify`): six digits, TOTP (RFC 6238, `utils/totp.js`, Node's
+  crypto only, unit-tested against the RFC's vectors), its step and one either side, or a recovery code (spent).
+  No "remember this device"; the session's length is unchanged. A wrong code is **400, never 401**, and counts
+  toward the same lockout as a wrong password (`services/signInFailures.js`, moved out of authService unchanged);
+  a correct password no longer clears the count while a second step is owed. Nothing in these answers says
+  whether an address has an account: only a correct password reaches them.
+- **Setting it up** at the first sign-in after a role is switched on (`mode: 'enrol'`), with nothing else possible
+  until done: `POST /auth/two-step/enrol` (a QR from the `qrcode` library already in the project, and the key
+  to type), `/enrol/confirm` with one code, then ten one-time recovery codes shown ONCE and stored as keyed hashes
+  (`user_recovery_codes`). The screen starts the session only after "I have kept these codes".
+- **The secret is encrypted** (AES-256-GCM, `utils/secretBox.js`), the key an HMAC under
+  `TWO_STEP_ENCRYPTION_KEY` when set, else JWT_SECRET, as `utils/authCodes.js` keys its code hash. A changed key
+  makes every secret unreadable, and everyone sets it up again at their next sign-in.
+- **A lost phone**: an Admin resets a front-line account on Staff Accounts (`DELETE /admin/staff/:id/two-step`); an
+  Admin's or a Super Admin's needs a Super Admin, and never your own (`DELETE /superadmin/accounts/:id/two-step`);
+  `resetTwoStep.js` for a clinic with one Super Admin. Each is `auth.two_step_reset` and ends every session.
+- **The per-role switch** is Super Admin only, by role (`/superadmin/two-step/roles`), under "Who sees what",
+  each change `rbac.two_step_changed`. ON: SuperAdmin, Admin, Laboratory Staff, Xray Staff, Ultrasound Staff.
+  OFF: Receptionist, Cashier.
+- **No bypass.** Nothing keyed on NODE_ENV or anything else skips it. The suite signs in with real codes:
+  `e2eTwoStep.js` (fixture addresses only) gives an account not set up the suite's known secret and reports an
+  enrolled one's own; `helpers/twoStep.js` computes the code. `npm run demo` never enrols or un-enrols anyone.
+- `two-step.spec.js`; phone-layout gains the setup screen and the recovery codes at 320 px / 130%.
+
 ## [1.197.0] - 2026-11-29 (Regulatory reports, from data the clinic holds)
 
 No schema. Super Admin → **Regulatory Reports** (`components/admin/RegulatoryReportsPanel.jsx`):

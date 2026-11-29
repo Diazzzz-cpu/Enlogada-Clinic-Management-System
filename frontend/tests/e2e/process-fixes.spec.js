@@ -10,6 +10,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { submitProof, ensureMethod } from './helpers/payments.js';
 import { expireHold } from './helpers/slotHold.js';
 import { docxReport, MIME } from './helpers/officeFiles.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Processes that did not make sense once a paid receipt became final. [1.123.0]
@@ -38,7 +39,7 @@ test.describe('Processes that make sense', () => {
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

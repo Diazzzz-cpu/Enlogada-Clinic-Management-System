@@ -6,6 +6,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { PasswordInput } from '../ui/password-input';
 import AuthField from './AuthField';
+import TwoStepForm from './TwoStepForm';
 import { AlertCircle, ArrowRight, Lock, Mail } from 'lucide-react';
 
 // The front of the sign-in card: the form only. AuthPage.jsx owns the card, the turn between its
@@ -18,6 +19,8 @@ const LoginForm = ({ onForgotPassword, onCreateAccount, initialEmail = '' }) => 
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // [1.198.0] A correct password for a role that asks for a second step: its ticket and mode.
+  const [challenge, setChallenge] = useState(null);
 
   /**
    * The Google button is always shown when a client ID is configured. It is never hidden by us.
@@ -57,7 +60,8 @@ const LoginForm = ({ onForgotPassword, onCreateAccount, initialEmail = '' }) => 
 
     setSubmitting(true);
     try {
-      await login(email, password);
+      const result = await login(email, password);
+      if (result?.twoStep) setChallenge(result.twoStep);
     } catch (err) {
       setError(err);
     } finally {
@@ -98,7 +102,8 @@ const LoginForm = ({ onForgotPassword, onCreateAccount, initialEmail = '' }) => 
       if (!credentialResponse.credential) {
         throw 'Google did not return a sign-in credential. Please try again.';
       }
-      await googleLogin(credentialResponse.credential);
+      const result = await googleLogin(credentialResponse.credential);
+      if (result?.twoStep) setChallenge(result.twoStep);
     } catch (err) {
       setRejections((n) => n + 1);
       setError(typeof err === 'string' ? err : err?.message || 'Google login failed.');
@@ -106,6 +111,10 @@ const LoginForm = ({ onForgotPassword, onCreateAccount, initialEmail = '' }) => 
       setSubmitting(false);
     }
   };
+
+  if (challenge) {
+    return <TwoStepForm challenge={challenge} onCancel={() => { setChallenge(null); setPassword(''); }} />;
+  }
 
   return (
     <div>

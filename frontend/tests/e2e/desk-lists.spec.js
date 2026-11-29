@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { signInTo } from './helpers/auth.js';
 import { todayStr } from './helpers/dates.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The Desk's lists, each a table like today's queue. [1.130.0]
@@ -144,7 +145,7 @@ test.describe('The Desk lists what it is waiting on, as tables', () => {
 
   test('the endpoint lists only earlier days, only work still with a department', async () => {
     const ctx = await request.newContext();
-    const token = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+    const token = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
     const res = await ctx.get(`${API}/visits/carried-over`, { headers: { Authorization: `Bearer ${await token('receptionist@enlogada.com')}` } });
     expect(res.status()).toBe(200);
     const today = new Date();

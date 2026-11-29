@@ -4,6 +4,7 @@
 // and it is what keeps a demo dataset seeded beforehand from being swept up.
 import fs from 'node:fs';
 import path from 'node:path';
+import { twoStepSecret } from './helpers/twoStep.js';
 
 export const RUN_STAMP_FILE = path.join(process.cwd(), 'test-results', '.e2e-run-started');
 
@@ -23,5 +24,12 @@ export default async function globalSetup() {
     if (token) await fetch(`${api}/auth/me/tour-seen`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
   } catch {
     // nothing to do
+  }
+
+  // [1.198.0] The seeded accounts whose roles ask for a second step are set up before the run (the
+  // suite's known secret, or the one already there), so a spec signing in as one is asked for a code
+  // rather than walked through setting it up. Best effort, like the tour above.
+  for (const email of ['admin@enlogada.com', 'clinicadmin@enlogada.com', 'lab@enlogada.com', 'xray@enlogada.com', 'ultrasound@enlogada.com']) {
+    try { twoStepSecret(email); } catch (err) { console.warn(`[e2e] two-step setup for ${email}: ${err.message}`); }
   }
 }

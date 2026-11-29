@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The clinic's package deals. [1.45.0]
@@ -30,7 +31,7 @@ const RECEPTIONIST = { email: 'receptionist@enlogada.com', password: 'Password12
 const CASHIER = { email: 'cashier@enlogada.com', password: 'Password123!' };
 
 async function loginAs(apiContext, creds) {
-  const res = await apiContext.post(`${API}/auth/login`, { data: creds });
+  const res = await signInApi(apiContext, `${API}/auth/login`, { data: creds });
   return (await res.json()).data.token;
 }
 

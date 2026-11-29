@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { registerClient, setAuthCode, TEST_CODE } from './helpers/accounts.js';
 import { fixturePerson } from './helpers/people.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Accounts are confirmed with an emailed 6-digit code, and so are password resets. [1.73.0]
@@ -54,7 +55,7 @@ test.describe('Sign-up needs the emailed code', () => {
     expect(data.ticket).toMatch(/^[0-9a-f]{64}$/);
     expect(data.token, 'no session before the code').toBeUndefined();
 
-    const login = await api.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const login = await signInApi(api, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(login.status(), 'the account does not exist until the code is entered').toBe(401);
   });
 
@@ -116,9 +117,9 @@ test.describe('Sign-up needs the emailed code', () => {
     // Even the right code, which only this test can know, makes no second account and no new password.
     setAuthCode(email, 'signup');
     expect((await verify(body.data.ticket, TEST_CODE)).status()).toBeGreaterThanOrEqual(400);
-    const signIn = await api.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const signIn = await signInApi(api, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(signIn.status(), 'the original password still works').toBe(200);
-    const other = await api.post(`${API}/auth/login`, { data: { email, password: 'Different123!x' } });
+    const other = await signInApi(api, `${API}/auth/login`, { data: { email, password: 'Different123!x' } });
     expect(other.status()).toBe(401);
   });
 
@@ -181,7 +182,7 @@ test.describe('Forgot password is a code, and says nothing about who has an acco
   const forgot = async (email) => (await api.post(`${API}/auth/forgot-password`, { data: { email } }));
   const reset = (ticket, code, newPassword) =>
     api.post(`${API}/auth/reset-password`, { data: { ticket, code, newPassword } });
-  const login = (email, password) => api.post(`${API}/auth/login`, { data: { email, password } });
+  const login = (email, password) => signInApi(api, `${API}/auth/login`, { data: { email, password } });
 
   test('an unknown address gets exactly the answer a real one does', async () => {
     const real = address('real');

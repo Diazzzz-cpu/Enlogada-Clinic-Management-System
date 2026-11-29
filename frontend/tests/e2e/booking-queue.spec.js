@@ -4,6 +4,7 @@ import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.j
 import { nthWorkingDay } from './helpers/dates.js';
 import { appointmentForm, bookableTestId } from './helpers/booking.js';
 import { registerClient } from './helpers/accounts.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A booking joins today's queue when the patient checks in, not when it is made. [1.92.0]
@@ -30,7 +31,7 @@ test.describe('a booking joins the queue at check-in', () => {
   test.afterAll(async () => { await ctx.dispose(); });
 
   const login = async (email) =>
-    (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+    (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
   const auth = (token) => ({ Authorization: `Bearer ${token}` });
 
   test('a booking has no ticket and no place in line until the desk checks the patient in', async () => {

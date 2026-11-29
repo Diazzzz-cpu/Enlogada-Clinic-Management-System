@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 
 // The HMO pre-authorisation decision: what was decided, by whom, and why. [1.27.0]
 //
@@ -30,7 +31,7 @@ test.describe('HMO decision trail', () => {
   let visitId, requestId, labRow, ultrasoundRow;
 
   const login = async (email) => {
-    const res = await apiContext.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(apiContext, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok()).toBeTruthy();
     return (await res.json()).data.token;
   };

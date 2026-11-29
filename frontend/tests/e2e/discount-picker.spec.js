@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { signInTo } from './helpers/auth.js';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * The till's discount picker has a way back. [1.137.0]
@@ -18,7 +19,7 @@ const auth = (t) => ({ Authorization: `Bearer ${t}` });
 
 test('the cashier can go back to "No discount" before applying one', async ({ page }) => {
   const ctx = await request.newContext();
-  const reception = (await (await ctx.post(`${API}/auth/login`, {
+  const reception = (await (await signInApi(ctx, `${API}/auth/login`, {
     data: { email: 'receptionist@enlogada.com', password: PASSWORD },
   })).json()).data.token;
   const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;

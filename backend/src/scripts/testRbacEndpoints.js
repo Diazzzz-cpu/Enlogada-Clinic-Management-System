@@ -50,7 +50,20 @@ const runTests = async () => {
   console.log('SuperAdmin Roles:', adminLogin.data?.data?.user?.roles);
   console.log('SuperAdmin Permissions Count:', adminLogin.data?.data?.user?.permissions?.length);
 
-  const adminToken = adminLogin.data?.data?.token;
+  // [1.198.0] SuperAdmin signs in with a second step: the code from the seeded account's secret,
+  // which e2eTwoStep.js gives for a fixture address only.
+  let adminToken = adminLogin.data?.data?.token;
+  const ticket = adminLogin.data?.data?.twoStep?.ticket;
+  if (!adminToken && ticket) {
+    const { execFileSync } = require('child_process');
+    const path = require('path');
+    const { totp } = require('../utils/totp');
+    const out = execFileSync(process.execPath, [path.join(__dirname, 'e2eTwoStep.js'), '--email=admin@enlogada.com'], { encoding: 'utf8' });
+    const secret = JSON.parse(out.trim().split('\n').pop())['admin@enlogada.com'];
+    const verified = await makeRequest('/api/auth/two-step/verify', 'POST', { ticket, code: totp(secret) });
+    console.log('SuperAdmin Two-Step Status:', verified.status);
+    adminToken = verified.data?.data?.token;
+  }
 
   // Test Login as Client
   const clientLogin = await makeRequest('/api/auth/login', 'POST', {

@@ -6,6 +6,7 @@ import { registerClient } from './helpers/accounts.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { patientTypeId } from './helpers/patients.js';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 import {
   walkInWithVisit, invite, myInvitations, accept, confirmEmail, moveInvitation,
 } from './helpers/invitations.js';
@@ -29,7 +30,7 @@ test.describe('Portal invitations', () => {
   let reception, cashier, lab, admin;
 
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

@@ -5,6 +5,7 @@ import { openPortalTab } from './helpers/portal.js';
 import { selfPayProfile } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { appointmentForm } from './helpers/booking.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // Information each role needs *on the screen where they act*, rather than one screen away.
 //
@@ -31,7 +32,7 @@ const API = `${process.env.E2E_API_URL || 'http://localhost:5000'}/api`;
  */
 async function paidLabTicket(apiContext, { referringPhysician, sex = 'Female', birthdate = '1978-09-12' } = {}) {
   const login = async (email) =>
-    (await (await apiContext.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+    (await (await signInApi(apiContext, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
   const rec = await login('receptionist@enlogada.com');
   const cashier = await login('cashier@enlogada.com');
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
@@ -132,7 +133,7 @@ test('an upcoming booking tells the patient what to do beforehand', async ({ pag
   // turned this red with nothing in the app having changed. Which made it a test of the seed data
   // rather than of the screen.
   const ctx = await request.newContext();
-  const token = (await (await ctx.post(`${API}/auth/login`, {
+  const token = (await (await signInApi(ctx, `${API}/auth/login`, {
     data: { email: 'client@enlogada.com', password: PASSWORD },
   })).json()).data.token;
   const auth = { Authorization: `Bearer ${token}` };

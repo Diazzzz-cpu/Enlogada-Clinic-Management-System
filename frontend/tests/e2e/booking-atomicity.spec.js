@@ -6,6 +6,7 @@ import { daysAgoStr } from '../../src/lib/date.js';
 import { holdSlot, expireHold, releaseLeftoverBookings } from './helpers/slotHold.js';
 import { dateStr, nthWorkingDay } from './helpers/dates.js';
 import { appointmentForm, removeUnpaid } from './helpers/booking.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // Booking atomicity and duplicate handling.
 //
@@ -426,7 +427,7 @@ test.describe('Booking atomicity (API)', () => {
     const target = await claimSlot();
     // [1.192.0] One booking fills a window only when the window holds just that: each department
     // this booking needs keeps exactly its minutes for the test, and is put back afterwards.
-    const superToken = (await (await apiContext.post(`${API}/auth/login`, { data: { email: 'admin@enlogada.com', password: 'Password123!' } })).json()).data.token;
+    const superToken = (await (await signInApi(apiContext, `${API}/auth/login`, { data: { email: 'admin@enlogada.com', password: 'Password123!' } })).json()).data.token;
     const needed = (await (await apiContext.get(`${API}/appointments/availability?date=${BOOKING_DATE}&testIds=${testIds.join(',')}`, { headers: { Authorization: `Bearer ${clientToken}` } })).json()).data.minutesNeeded;
     const setRoom = (dept, minutes) => apiContext.put(`${API}/schedule/booking-minutes/${dept}`, { headers: { Authorization: `Bearer ${superToken}` }, data: { minutesPerWindow: minutes } });
     for (const [dept, m] of Object.entries(needed)) expect((await setRoom(dept, m)).status()).toBe(200);

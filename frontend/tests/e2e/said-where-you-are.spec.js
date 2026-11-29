@@ -8,6 +8,7 @@ import { registerClient } from './helpers/accounts.js';
 import { appointmentForm, removeUnpaid } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { PNG, ensureMethod } from './helpers/payments.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A refusal is said where the patient is looking. [1.173.0]
@@ -29,7 +30,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 test('on a phone, Send for verification that cannot send says why, beside the button', async ({ page }) => {
   test.setTimeout(90000);
   const ctx = await request.newContext();
-  const superAdmin = (await (await ctx.post(`${API}/auth/login`, { data: { email: 'admin@enlogada.com', password: PASSWORD } })).json()).data.token;
+  const superAdmin = (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: 'admin@enlogada.com', password: PASSWORD } })).json()).data.token;
   await ensureMethod(ctx, superAdmin);
   const usTest = (await (await ctx.get(`${API}/tests`)).json()).data.tests.find((t) => t.category_name === 'Ultrasound' && t.is_active && !t.sex_limit);
 

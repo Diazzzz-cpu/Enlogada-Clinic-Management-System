@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { registerClient } from './helpers/accounts.js';
 import { runScript } from './helpers/backendScript.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // Account lockout, and PHI read auditing.
 //
@@ -28,7 +29,7 @@ test.describe('Account lockout after repeated failures', () => {
   let email;
 
   const attempt = async (password) => {
-    const res = await apiContext.post(`${API}/auth/login`, { data: { email, password } });
+    const res = await signInApi(apiContext, `${API}/auth/login`, { data: { email, password } });
     return { status: res.status(), body: await res.json().catch(() => ({})) };
   };
 
@@ -92,7 +93,7 @@ test.describe('PHI read auditing', () => {
 
   const auth = (token) => ({ Authorization: `Bearer ${token}` });
   const login = async (userEmail) => {
-    const res = await apiContext.post(`${API}/auth/login`, {
+    const res = await signInApi(apiContext, `${API}/auth/login`, {
       data: { email: userEmail, password: 'Password123!' },
     });
     expect(res.ok()).toBeTruthy();

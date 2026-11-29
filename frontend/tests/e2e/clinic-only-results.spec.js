@@ -8,6 +8,7 @@ import { appointmentForm, dayWithNoBooking, removeUnpaid } from './helpers/booki
 import { patientTypeId } from './helpers/patients.js';
 import { signIn } from './helpers/auth.js';
 import { openPortalTab } from './helpers/portal.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A result given at the clinic only. [1.188.0]
@@ -33,7 +34,7 @@ let adult;   // the account's own profile
 let released; // { visitTestId }
 const toRemove = [];
 
-const login = async (email) => (await (await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
+const login = async (email) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token;
 
 test.beforeAll(async () => {
   ctx = await request.newContext();

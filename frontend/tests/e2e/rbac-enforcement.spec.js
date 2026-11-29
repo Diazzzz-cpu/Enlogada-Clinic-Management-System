@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 
 // The role-permission matrix actually governs access.
 //
@@ -22,7 +23,7 @@ test.describe('Role-permission matrix is enforced', () => {
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await apiContext.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(apiContext, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok()).toBeTruthy();
     return (await res.json()).data.token;
   };

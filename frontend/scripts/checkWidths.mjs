@@ -11,6 +11,8 @@
  * text size, as a phone's own font-size setting makes it.
  */
 import pw from 'playwright';
+// [1.198.0] Staff roles that ask for two-step sign-in get the code, as in the E2E suite (fixture accounts only).
+import { completeTwoStepInBrowser } from '../tests/e2e/helpers/twoStep.js';
 const { chromium } = pw;
 const BASE = process.env.CHECK_URL || 'http://localhost:5173';
 const WIDTHS = (process.env.WIDTHS || '320,360,390,414,768,1024').split(',').map(Number);
@@ -66,6 +68,7 @@ async function signIn(page, email) {
   await page.fill('input[type="email"]', email);
   await page.fill('input[type="password"]', 'Password123!');
   await page.locator('button[type="submit"]').last().click();
+  await completeTwoStepInBrowser(page, email);
   await page.waitForFunction(() => localStorage.getItem('token'), null, { timeout: 30000 }).catch(async (e) => { await page.screenshot({ path: `test-results/widths-signin-fail-${email}.png` }); throw e; });
   await page.waitForTimeout(2500);
 }

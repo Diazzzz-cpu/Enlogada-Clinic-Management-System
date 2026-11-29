@@ -23,6 +23,7 @@ staff need internet to work. There is no offline mode: if the internet is down, 
 | `DATABASE_SSL` | optional. `true` or `false`; unset, production connects with SSL. A server beside a local PostgreSQL usually needs `false` |
 | `DATABASE_URL` | the clinic's database |
 | `JWT_SECRET` | `openssl rand -hex 32`, never reused |
+| `TWO_STEP_ENCRYPTION_KEY` | optional. Encrypts each staff member's two-step sign-in secret; unset, it comes from `JWT_SECRET`. **Changing it (or `JWT_SECRET` while it is unset) means every staff member sets up their authenticator app again** at their next sign-in |
 | `FRONTEND_URL` | the public website address, with `https://`. Every report's QR code points here |
 | `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | the clinic's Gmail and its App Password |
 | `TRUST_PROXY` | how many proxies sit in front of the server. Default in production is `1`, right for most hosts |
@@ -34,6 +35,8 @@ staff need internet to work. There is no offline mode: if the internet is down, 
 
 The website needs `VITE_API_BASE_URL` and `VITE_GOOGLE_CLIENT_ID` set **before** `npm run build`: they are built in, and
 setting them later does nothing. Add the public address to the Google sign-in client's allowed origins.
+
+**Two-step sign-in for staff** is on for the Super Admin, Admins and the three departments. Each sets up an authenticator app (Google Authenticator, Microsoft Authenticator or similar) at their first sign-in on the live site and keeps their ten recovery codes. A clinic with ONE Super Admin who loses their phone runs `node src/scripts/resetTwoStep.js --email=… --confirm` on the server; anyone else is reset by an Admin or another Super Admin in the app.
 
 The server says at start-up what it thinks is missing. Read that log once after the first deploy.
 

@@ -6,6 +6,7 @@ import { registerClient } from './helpers/accounts.js';
 import { appointmentForm } from './helpers/booking.js';
 import { nthWorkingDay, todayStr } from './helpers/dates.js';
 import { submitProof, ensureMethod } from './helpers/payments.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A whole day's money, and every screen that reports it agreeing. [1.172.0]
@@ -31,7 +32,7 @@ test.describe('A day of money [1.172.0]', () => {
   let ctx, desk, till, superAdmin, admin;
   let labTests, pkg, method;
   const day = todayStr();
-  const login = async (e) => (await (await ctx.post(`${API}/auth/login`, { data: { email: e, password: PASSWORD } })).json()).data.token;
+  const login = async (e) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: e, password: PASSWORD } })).json()).data.token;
 
   test.beforeAll(async () => {
     ctx = await request.newContext();

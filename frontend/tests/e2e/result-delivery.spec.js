@@ -4,6 +4,7 @@ import { signIn } from './helpers/auth.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { registerClient } from './helpers/accounts.js';
 import { reportPart } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Getting the report to the patient, and being able to say that you did. [1.59.0]
@@ -35,7 +36,7 @@ const API = `${BACKEND_URL}/api`;
 const PASSWORD = 'Password123!';
 
 async function login(ctx, email) {
-  const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+  const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
   expect(res.ok(), `login ${email}`).toBeTruthy();
   return (await res.json()).data.token;
 }

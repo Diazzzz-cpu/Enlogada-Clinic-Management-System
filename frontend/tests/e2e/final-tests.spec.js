@@ -8,6 +8,7 @@ import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.j
 import { registerClient } from './helpers/accounts.js';
 import { appointmentForm } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * A paid receipt is final, so the tests are confirmed before it, and nothing undoes it after. [1.122.0]
@@ -33,7 +34,7 @@ test.describe('Final tests, then a final receipt', () => {
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `sign-in for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

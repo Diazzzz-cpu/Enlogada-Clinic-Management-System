@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { registerClient } from './helpers/accounts.js';
+import { signInApi } from './helpers/twoStep.js';
 
 // Changing a password must end sessions that predate it.
 //
@@ -24,7 +25,7 @@ test.describe('Password change ends older sessions', () => {
   const secondPassword = 'TestPass456!';
 
   const login = async (password) => {
-    const res = await apiContext.post(`${API}/auth/login`, { data: { email, password } });
+    const res = await signInApi(apiContext, `${API}/auth/login`, { data: { email, password } });
     return { status: res.status(), token: (await res.json()).data?.token };
   };
   const whoAmI = async (token) =>

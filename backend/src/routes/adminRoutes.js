@@ -2,6 +2,7 @@ const express = require('express');
 const adminController = require('../controllers/adminController');
 const cashCountController = require('../controllers/cashCountController');
 const staffLicenseController = require('../controllers/staffLicenseController');
+const twoStepController = require('../controllers/twoStepController');
 const { verifyToken, authorizeStaff, authorizePermissions, authorizeRoles } = require('../middlewares/auth');
 
 const router = express.Router();
@@ -25,6 +26,9 @@ router.patch('/staff/:id', verifyToken, authorizeStaff, authorizePermissions('st
 // Feature Gap Plan Phase A: Admin sets a temporary password for a locked-out staff member —
 // previously the only recourse was deactivating and recreating the account.
 router.patch('/staff/:id/password', verifyToken, authorizeStaff, authorizePermissions('staff:manage'), adminController.resetStaffPassword);
+// [1.198.0] A lost phone: the account sets up two-step sign-in again at its next sign-in, and its sessions end.
+// An Admin's or a Super Admin's needs a Super Admin, and never their own (twoStepService.resetFor).
+router.delete('/staff/:id/two-step', verifyToken, authorizeStaff, authorizePermissions('staff:manage'), twoStepController.reset);
 
 // [1.184.0] PRC licences, on Staff Accounts. Each change audited.
 router.get('/licenses', verifyToken, authorizeStaff, authorizePermissions('staff:manage'), staffLicenseController.list);

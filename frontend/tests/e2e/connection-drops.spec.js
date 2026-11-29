@@ -9,6 +9,7 @@ import { appointmentForm } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { PNG, ensureMethod } from './helpers/payments.js';
 import { pdfReport } from './helpers/reportFile.js';
+import { signInApi } from './helpers/twoStep.js';
 
 /**
  * Each role, on the screen, when the connection drops or the person does something odd. [1.171.0]
@@ -40,7 +41,7 @@ async function cut(page, url, mode) {
 
 test.describe('When the connection drops [1.171.0]', () => {
   let ctx, superAdmin, desk, till, lab, method, usTest, labTest;
-  const login = async (e) => (await (await ctx.post(`${API}/auth/login`, { data: { email: e, password: PASSWORD } })).json()).data.token;
+  const login = async (e) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: e, password: PASSWORD } })).json()).data.token;
 
   test.beforeAll(async () => {
     ctx = await request.newContext();

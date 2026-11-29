@@ -6,6 +6,7 @@ import { SkeletonRows } from '../ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import TwoStepReset, { TwoStepState } from './TwoStepReset';
 import { Input } from '../ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
@@ -103,11 +104,12 @@ export default function ElevatedAccountsPanel({ elevated }) {
               <TableHead>Email</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead>Two-step</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {elevated.loading ? (
-              <SkeletonRows rows={4} columns={4} />
+              <SkeletonRows rows={4} columns={5} />
             ) : elevated.paged.length > 0 ? (
               elevated.paged.map(a => {
                 const isSelf = elevated.currentUser?.id === a.id;
@@ -147,12 +149,18 @@ export default function ElevatedAccountsPanel({ elevated }) {
                         {a.status ? 'Active' : 'Deactivated'}
                       </button>
                     </TableCell>
+                    <TableCell label="Two-step">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <TwoStepState account={a} />
+                        <TwoStepReset account={a} path={`/superadmin/accounts/${a.id}/two-step`} onDone={elevated.reload} disabled={isSelf} />
+                      </div>
+                    </TableCell>
                   </TableRow>
                 );
               })
             ) : (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={4} className="py-10 text-center text-fine text-slate-500">No elevated accounts yet.</TableCell>
+                <TableCell colSpan={5} className="py-10 text-center text-fine text-slate-500">No elevated accounts yet.</TableCell>
               </TableRow>
             )}
           </TableBody>

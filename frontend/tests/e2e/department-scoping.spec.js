@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
+import { signInApi } from './helpers/twoStep.js';
 
 // A diagnostic account sees the patients of its own department, and nobody else's.
 //
@@ -23,7 +24,7 @@ test.describe('Patient records are confined to your department', () => {
 
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const login = async (email) => {
-    const res = await ctx.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
+    const res = await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });
     expect(res.ok(), `login failed for ${email}`).toBeTruthy();
     return (await res.json()).data.token;
   };

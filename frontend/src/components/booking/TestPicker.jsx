@@ -426,7 +426,7 @@ const TestPicker = ({
                               </span>
                             )}
                             {sexBlock && !inPackage && (
-                              <span data-testid="picker-sex-limit" className="flex-shrink-0 whitespace-nowrap rounded-md bg-amber-100 px-1.5 py-px text-micro font-bold text-amber-900 sm:ml-auto">
+                              <span data-testid="picker-sex-limit" className="flex-shrink-0 whitespace-nowrap max-sm:max-w-full max-sm:whitespace-normal rounded-md bg-amber-100 px-1.5 py-px text-micro font-bold text-amber-900 sm:ml-auto">
                                 {sexLimitLabel(t.sex_limit)}{audience === 'patient' ? '' : ': needs a reason'}
                               </span>
                             )}

@@ -533,8 +533,10 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
                   </div>
                   </div>
 
+                  {/* Below sm the button takes the row and its label wraps: at 320 px with 130% text the
+                      one-line label ran past the sheet. The label stays word for word; specs find it by it. */}
                   <div className="flex justify-end pt-3">
-                    <Button type="submit" className="font-bold text-xs px-6 py-2 rounded-xl" disabled={isRegistering}>
+                    <Button type="submit" className="font-bold text-xs px-6 py-2 rounded-xl max-sm:h-auto max-sm:w-full max-sm:whitespace-normal max-sm:text-center" disabled={isRegistering}>
                       {isRegistering ? 'Registering…' : 'Register Walk-In & Issue Queue Ticket'}
                     </Button>
                   </div>

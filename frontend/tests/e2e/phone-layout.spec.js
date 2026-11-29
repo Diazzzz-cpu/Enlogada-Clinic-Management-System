@@ -551,9 +551,18 @@ test('a booking card with its arrival window fits a 320 px phone at 130% text', 
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
   const own = (await (await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1984-09-09', sex: 'Male' } })).json()).data.patient;
+  // A day whose 10:00 window is free for this test, asked of availability as the booking specs
+  // claim theirs: a fixed day could already be full from another run or the demo.
+  const testId = await bookableTestId(ctx);
+  let day = null;
+  for (let n = 41; n < 41 + 30 && !day; n += 1) {
+    const slots = (await (await ctx.get(`${API}/appointments/availability?date=${nthWorkingDay(n)}&testIds=${testId}`, { headers: auth(token) })).json()).data.slots;
+    if (slots.some((s) => s.time === '10:00' && s.available)) day = nthWorkingDay(n);
+  }
+  expect(day, 'a working day with the 10:00 window free').toBeTruthy();
   const booked = await ctx.post(`${API}/appointments`, {
     headers: auth(token),
-    multipart: appointmentForm({ patientId: own.id, scheduledDate: nthWorkingDay(41), scheduledTime: '10:00', testIds: [await bookableTestId(ctx)] }, { doctorRequest: false }),
+    multipart: appointmentForm({ patientId: own.id, scheduledDate: day, scheduledTime: '10:00', testIds: [testId] }, { doctorRequest: false }),
   });
   expect(booked.status(), await booked.text()).toBe(201);
   const appointmentId = (await booked.json()).data.appointment.id;

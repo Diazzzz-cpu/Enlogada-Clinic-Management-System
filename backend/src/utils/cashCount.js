@@ -69,4 +69,18 @@ const outcomeOf = (difference) => {
   return centavos < 0 ? 'short' : 'over';
 };
 
-module.exports = { DENOMINATIONS, readCount, readChangeFund, expectedInDrawer, differenceOf, outcomeOf };
+/**
+ * The cash a drawer should hold from one day's takings: the cash receipts, less cash handed back over
+ * the counter (a refund [1.155.0], or the change on an overpaid transfer [1.175.0]). [1.191.0] ONE rule,
+ * read by the Cash Count screen and by the days list and its report, which had left the overpayment
+ * change out and so stated more cash "taken after this count" than was taken.
+ */
+const drawerCash = ({ taken = 0, handedBack = 0, returned = 0 }) =>
+  fromCentavos(toCentavos(taken) - toCentavos(handedBack) - toCentavos(returned));
+
+/** What the till holds now beyond what a count was measured against: cash taken after the count. */
+const takenAfterCount = ({ cashNow, expectedAtCount }) => fromCentavos(toCentavos(cashNow) - toCentavos(expectedAtCount));
+
+module.exports = {
+  DENOMINATIONS, readCount, readChangeFund, expectedInDrawer, differenceOf, outcomeOf, drawerCash, takenAfterCount,
+};

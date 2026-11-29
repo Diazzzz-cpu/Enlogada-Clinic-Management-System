@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  DENOMINATIONS, readCount, readChangeFund, expectedInDrawer, differenceOf, outcomeOf,
+  DENOMINATIONS, readCount, readChangeFund, expectedInDrawer, differenceOf, outcomeOf, drawerCash, takenAfterCount,
 } = require('../../src/utils/cashCount');
 
 // The end-of-day cash count. [1.150.0]
@@ -67,4 +67,21 @@ test('short is negative, over is positive, and to the centavo is balanced', () =
 test('the form lists the notes and coins a Philippine till holds, largest first', () => {
   assert.deepEqual([...DENOMINATIONS], [...DENOMINATIONS].sort((a, b) => b - a));
   assert.equal(DENOMINATIONS.includes(1000) && DENOMINATIONS.includes(0.25), true);
+});
+
+// [1.191.0] One rule for the drawer's cash, read by the Cash Count screen and by the days list.
+test('the drawer holds the cash taken, less refunds and the change on an overpaid transfer', () => {
+  assert.equal(drawerCash({ taken: 3400, handedBack: 190, returned: 800 }), 2410);
+  assert.equal(drawerCash({ taken: '1450.10', returned: '0.10' }), 1450);
+  assert.equal(drawerCash({ taken: null, returned: undefined }), 0);
+  assert.equal(drawerCash({ taken: 0.1 + 0.2, returned: 0.3 }), 0, 'in centavos, not floats');
+});
+
+test('taken after a count: the change handed back is not money taken', () => {
+  // The day the bug was found: counted with ₱2,210 expected; then a ₱190 cash payment, after ₱800 of
+  // change had been handed back on an overpaid transfer. The days list said ₱990 taken after the count.
+  const counted = 2210;
+  const cashNow = drawerCash({ taken: 2210 + 800 + 190, returned: 800 });
+  assert.equal(takenAfterCount({ cashNow, expectedAtCount: counted }), 190);
+  assert.equal(takenAfterCount({ cashNow: '500.00', expectedAtCount: '500' }), 0);
 });

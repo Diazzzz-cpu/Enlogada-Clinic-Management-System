@@ -7,7 +7,7 @@ const notificationService = require('./notificationService');
 const { CASH_METHOD } = require('../constants/paymentMethods');
 const { localDateStr } = require('../utils/csvExport');
 const {
-  readCount, readChangeFund, expectedInDrawer, differenceOf, outcomeOf,
+  readCount, readChangeFund, expectedInDrawer, differenceOf, outcomeOf, drawerCash, takenAfterCount,
 } = require('../utils/cashCount');
 const { formatCurrency } = require('../utils/money');
 const { summarisePeriod } = require('../utils/cashCountReport');
@@ -51,20 +51,25 @@ const shapeCount = (row) => row && ({
 });
 
 /** One day (and drawer) as the Closed days list and the Departments report read it. */
-const shapeDay = (r, today) => ({
-  date: r.day,
-  drawerName: r.drawer ? (r.drawer_name || 'Former staff') : null,
-  drawerKey: r.drawer || 'shared',
-  isToday: r.day === today,
-  receipts: r.receipts_now,
-  cash: money(r.cash_now),
-  gcash: money(r.gcash_now),
-  bank: money(r.bank_now),
-  takenAfter: r.id ? money(r.taken_after) : 0,
-  beforeCounting: !r.id && r.before_counting,
-  recounts: r.id ? r.recounts : 0,
-  count: r.id ? shapeCount(r) : null,
-});
+const shapeDay = (r, today) => {
+  // [1.191.0] The same rule as the Cash Count screen (expectedFor): the change on an overpaid transfer
+  // came out of the drawer too.
+  const cash = drawerCash({ taken: r.cash_now, returned: r.returned_now });
+  return {
+    date: r.day,
+    drawerName: r.drawer ? (r.drawer_name || 'Former staff') : null,
+    drawerKey: r.drawer || 'shared',
+    isToday: r.day === today,
+    receipts: r.receipts_now,
+    cash,
+    gcash: money(r.gcash_now),
+    bank: money(r.bank_now),
+    takenAfter: r.id ? takenAfterCount({ cashNow: cash, expectedAtCount: r.expected_cash }) : 0,
+    beforeCounting: !r.id && r.before_counting,
+    recounts: r.id ? r.recounts : 0,
+    count: r.id ? shapeCount(r) : null,
+  };
+};
 
 /**
  * The end-of-day cash count. [1.150.0]
@@ -131,7 +136,8 @@ class CashCountService {
     if (drawerOf) {
       const mine = await cashCountRepository.findCashierDay(date, drawerOf);
       return {
-        cash: Math.round((money(mine.cash) - returned) * 100) / 100,
+        // [1.191.0] Their takings, less the change they handed back.
+        cash: drawerCash({ taken: mine.cash, returned }),
         returned, returns,
         gcash: money(mine.gcash), bank: money(mine.bank), receipts: mine.receipts,
       };
@@ -141,7 +147,7 @@ class CashCountService {
       paymentRepository.findTransactionSummary({ startDate: date, endDate: date, method: CASH_METHOD }),
     ]);
     return {
-      cash: Math.round((money(all.cash) - money(cash.reversed) - returned) * 100) / 100,
+      cash: drawerCash({ taken: all.cash, handedBack: cash.reversed, returned }),
       returned,
       returns,
       gcash: money(all.ewallet),
@@ -169,7 +175,7 @@ class CashCountService {
       expected,
       current,
       replaced: counts.filter((c) => !c.isCurrent),
-      takenAfter: current ? Math.round((expected.cash - current.expectedCash) * 100) / 100 : 0,
+      takenAfter: current ? takenAfterCount({ cashNow: expected.cash, expectedAtCount: current.expectedCash }) : 0,
       suggestedChangeFund: lastFund === null ? null : money(lastFund),
     };
   }

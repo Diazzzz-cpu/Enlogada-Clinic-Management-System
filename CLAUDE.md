@@ -1143,6 +1143,8 @@ who counted (`utils/cashCountReport.js`, unit-tested). Printing or exporting it 
 `report.exported` to the Activity Log with what its cash count said. Built only with `?cash=1` or in an export;
 Today reads the same report without it. `report-cash-count.spec.js`.
 
+**One rule for the drawer's cash.** `[1.191.0]` `utils/cashCount.js` `drawerCash` (cash taken, less refunds handed back, less the change on an overpaid transfer) and `takenAfterCount`, read by the Cash Count screen and by the days list and its report alike. The days list left the overpayment change out and overstated "taken after this count". A new reader of the drawer goes through them.
+
 **The drawer is counted at the end of the day, and the count is never overwritten.** `[1.150.0]`
 Cash Count (`billing:process`; an Admin reads the days on Cashier Monitoring on `billing:read`) takes
 the change fund and how many of each note and coin. The server adds them up in centavos

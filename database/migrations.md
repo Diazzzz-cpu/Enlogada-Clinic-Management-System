@@ -1,5 +1,20 @@
 # Database Migration & Schema History
 
+## [1.191.0] - 2026-11-29 (The days list counts the change handed back on an overpaid transfer)
+
+No schema. The Cash Count screen took the cash handed back over the counter on an overpaid online transfer
+[1.175.0] off what should be in the drawer; the days list (Cashier Monitoring) and the Departments report's
+cash count section did not, so on such a day each said that much more cash was "taken after this count"
+than was (₱990 for a ₱190 payment, on 2026-11-29, after ₱800 of change).
+
+- `cashCountRepository.takingsByDay` reports that change as its own column, `returned` (the amount
+  `findReturnedCash` gives the screen; per cashier, whoever handed it back), and `findDays` no longer works
+  out "taken after" in SQL.
+- ONE rule for the drawer's cash, `utils/cashCount.js` `drawerCash` and `takenAfterCount` (centavos,
+  unit-tested), read by the screen (`expectedFor`) and the list (`shapeDay`) alike.
+- `findCashierDay` reads the same rows; it keeps refunds in `cash` and the change in `returned`, so the
+  per-cashier screen subtracts it once, as before.
+
 ## [1.190.0] - 2026-11-29 (A birthdate is a calendar date, never a moment)
 
 No schema. The correction dialog (`PatientEditDialog`) and the portal's profile form (`usePatientProfiles`)

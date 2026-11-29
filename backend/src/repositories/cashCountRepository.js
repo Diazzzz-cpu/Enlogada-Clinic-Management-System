@@ -12,9 +12,16 @@ const sqlList = (values) => values.map((v) => `'${v}'`).join(', ');
  * One row per day from a window of payments: the same receipts, on the same rule, as the cash book.
  * [1.162.0] With `perCashier`, one row per day and cashier: each cashier answers for the receipts they took,
  * and for cash handed back on those receipts.
+ *
+ * [1.191.0] `cash` is the cash receipts less cash refunds handed back; `returned` is the change given over
+ * the counter on an overpaid transfer that day, kept apart because the service subtracts it
+ * (utils/cashCount.js drawerCash), as the Cash Count screen always did. The days list left it out, and so
+ * said that much more cash was "taken after this count" than was. Per cashier it is whoever handed it back
+ * (the audit line's actor), as on the Cash Count screen.
  */
 const takingsByDay = (perCashier) => {
   const drawer = perCashier ? 'pay.processed_by' : 'NULL::int';
+  const returner = perCashier ? 'r.actor_id' : 'NULL::int';
   return `
   WITH paid AS (
     SELECT pay.paid_at::date AS day, ${drawer} AS drawer,
@@ -36,15 +43,30 @@ const takingsByDay = (perCashier) => {
      WHERE r.returned_via = '${CASH_METHOD}'
        AND r.refunded_at >= $1::date AND r.refunded_at < ($2::date + 1)
      GROUP BY 1, 2
+  ),
+  -- [1.175.0] The change on an overpaid transfer: the amount findReturnedCash gives the Cash Count screen.
+  returned AS (
+    SELECT r.created_at::date AS day, ${returner} AS drawer,
+           SUM(GREATEST((SELECT COALESCE(SUM(ps.amount_claimed), 0) FROM payment_submissions ps
+                          WHERE ps.payment_id = pay.id AND ps.status = 'Verified') - pay.amount, 0)) AS cash
+      FROM audit_log r
+      JOIN payments pay ON pay.id = r.entity_id
+     WHERE r.entity_type = 'payment' AND r.action = 'payment.overpayment_returned'
+       AND r.created_at >= $1::date AND r.created_at < ($2::date + 1)
+     GROUP BY 1, 2
   )
-  SELECT COALESCE(p.day, b.day) AS day,
-         COALESCE(p.drawer, b.drawer) AS drawer,
-         COALESCE(p.receipts, 0)::int AS receipts,
-         (COALESCE(p.cash, 0) - COALESCE(b.cash, 0))::numeric(12,2) AS cash,
-         COALESCE(p.gcash, 0)::numeric(12,2) AS gcash,
-         COALESCE(p.bank, 0)::numeric(12,2) AS bank
-    FROM paid p
-    FULL JOIN handed_back b ON b.day = p.day AND COALESCE(b.drawer, 0) = COALESCE(p.drawer, 0)`;
+  SELECT day, drawer,
+         SUM(receipts)::int AS receipts,
+         (SUM(cash) - SUM(back))::numeric(12,2) AS cash,
+         SUM(returned)::numeric(12,2) AS returned,
+         SUM(gcash)::numeric(12,2) AS gcash,
+         SUM(bank)::numeric(12,2) AS bank
+    FROM (
+      SELECT day, drawer, receipts, cash, 0 AS back, 0 AS returned, gcash, bank FROM paid
+      UNION ALL SELECT day, drawer, 0, 0, cash, 0, 0, 0 FROM handed_back
+      UNION ALL SELECT day, drawer, 0, 0, 0, cash, 0, 0 FROM returned
+    ) x
+   GROUP BY day, drawer`;
 };
 
 class CashCountRepository {
@@ -87,7 +109,9 @@ class CashCountRepository {
 
   /**
    * Each day in the range that took money or was counted, newest first, with its current count.
-   * `taken_after` is what the till has now beyond what the count was measured against: a payment
+   * `returned_now` is the overpayment change handed back that day; the service works out the drawer's cash
+   * and what was taken after the count from it (utils/cashCount.js), as the Cash Count screen does. [1.191.0]
+   * Taken after the count is what the till has now beyond what the count was measured against: a payment
    * taken after the drawer was counted. `before_counting`: the day is earlier than the first count
    * this clinic ever made (or none has been made), so nobody failed to count it. Paged, because a
    * list that grows with the clinic pages at the server; the money totals are `findDaysSummary`,
@@ -108,7 +132,7 @@ class CashCountRepository {
               COALESCE(t.cash, 0)::numeric(12,2) AS cash_now,
               COALESCE(t.gcash, 0)::numeric(12,2) AS gcash_now,
               COALESCE(t.bank, 0)::numeric(12,2) AS bank_now,
-              (COALESCE(t.cash, 0) - c.expected_cash)::numeric(12,2) AS taken_after,
+              COALESCE(t.returned, 0)::numeric(12,2) AS returned_now,
               COALESCE(d.day < (SELECT MIN(f.business_date) FROM cash_counts f), TRUE) AS before_counting,
               ${COUNT_COLUMNS},
               (SELECT COUNT(*)::int - 1 FROM cash_counts v WHERE v.business_date = d.day AND v.drawer_of IS NOT DISTINCT FROM d.drawer) AS recounts
@@ -239,10 +263,10 @@ class CashCountRepository {
 
   async findCashierDay(date, cashierId) {
     const { rows } = await db.query(
-      `${takingsByDay(true)} WHERE COALESCE(p.drawer, b.drawer) = $3::int AND COALESCE(p.day, b.day) = $1::date`,
+      `SELECT * FROM (${takingsByDay(true)}) t WHERE t.drawer = $3::int AND t.day = $1::date`,
       [date, date, cashierId]
     );
-    return rows[0] || { receipts: 0, cash: 0, gcash: 0, bank: 0 };
+    return rows[0] || { receipts: 0, cash: 0, returned: 0, gcash: 0, bank: 0 };
   }
 }
 

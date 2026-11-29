@@ -264,6 +264,8 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
         patientName: selectedProfile ? `${selectedProfile.first_name} ${selectedProfile.last_name}` : '',
         scheduledDate: formatAppointmentDate(bookingData.scheduledDate),
         scheduledTime: bookingData.scheduledTime,
+        // [1.193.0] The window's end, so the confirmation says the whole window.
+        windowEnd: appt.window_end || null,
         amountDue,
         // What the pay panel asks the patient to confirm before paying. [1.122.0] The rows the
         // server wrote, named from the catalogue the picker showed.

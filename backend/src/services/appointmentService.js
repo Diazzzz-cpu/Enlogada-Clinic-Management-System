@@ -755,7 +755,9 @@ class AppointmentService {
     // [1.146.0] The amount to pay, as the bill states it: a declared discount makes it less than
     // the sum of the tests, which is what the confirmation screen used to add up for itself.
     const bill = await paymentService.getBillingSummary(outcome.appointment.patient_visit_id).catch(() => null);
-    return { ...outcome, amountDue: bill ? bill.totalAmount : null };
+    // [1.193.0] The window, so the confirmation says it whole.
+    const [withWindow] = await arrivalWindowService.withWindows([outcome.appointment]);
+    return { ...outcome, appointment: withWindow, amountDue: bill ? bill.totalAmount : null };
   }
 
   /**
@@ -774,7 +776,9 @@ class AppointmentService {
       error.statusCode = 404;
       throw error;
     }
-    return appointment;
+    // [1.193.0] With its arrival window, for the Desk's booking card.
+    const [withWindow] = await arrivalWindowService.withWindows([appointment]);
+    return withWindow;
   }
 
   /**
@@ -861,11 +865,12 @@ class AppointmentService {
     // One rate for the whole list. Rows with a null `patients_ahead` are not in today's queue and
     // are returned untouched, without an estimate.
     const rate = await queueEstimateService.getServiceRate();
-    return bookings.map((booking) => (
+    // [1.193.0] Each with its arrival window, so the portal says the window and never a time.
+    return arrivalWindowService.withWindows(bookings.map((booking) => (
       booking.patients_ahead === null || booking.patients_ahead === undefined
         ? booking
         : { ...booking, ...queueEstimateService.estimateFor(booking.patients_ahead, rate) }
-    ));
+    )));
   }
 
   async getAllAppointments({ status, dateFrom, dateTo, page, limit } = {}) {
@@ -880,9 +885,11 @@ class AppointmentService {
       offset: limitNum ? (pageNum - 1) * limitNum : 0,
     });
 
-    if (!limitNum) return rows;
+    // [1.193.0] Each with its arrival window, for the Desk, Today and Appointments.
+    const withWindows = await arrivalWindowService.withWindows(Array.from(rows));
+    if (!limitNum) return withWindows;
     return {
-      appointments: Array.from(rows),
+      appointments: withWindows,
       total: rows.total,
       page: pageNum,
       limit: limitNum,

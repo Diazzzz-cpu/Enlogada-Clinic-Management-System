@@ -3,7 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { signInOnPhone } from './helpers/auth.js';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
-import { removeUnpaid } from './helpers/booking.js';
+import { removeUnpaid, appointmentForm, bookableTestId } from './helpers/booking.js';
 import { registerClient } from './helpers/accounts.js';
 import { fixtureEmail } from './helpers/people.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
@@ -516,4 +516,32 @@ test('the catalogue form and the booking minutes fit a 320 px phone at 130% text
   await openOnPhone(page, 'clinic-schedule');
   await expect(page.getByTestId('booking-minutes-row').first()).toBeVisible({ timeout: 15000 });
   expect(await sideways(page), 'Clinic Schedule with the booking minutes').toEqual([]);
+});
+
+// [1.193.0] A booking card says its arrival window and that patients are served in order of arrival.
+test('a booking card with its arrival window fits a 320 px phone at 130% text', async ({ page }) => {
+  const ctx = await request.newContext();
+  const person = fixturePerson();
+  const email = fixtureEmail(person);
+  const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
+  const own = (await (await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1984-09-09', sex: 'Male' } })).json()).data.patient;
+  const booked = await ctx.post(`${API}/appointments`, {
+    headers: auth(token),
+    multipart: appointmentForm({ patientId: own.id, scheduledDate: nthWorkingDay(41), scheduledTime: '10:00', testIds: [await bookableTestId(ctx)] }, { doctorRequest: false }),
+  });
+  expect(booked.status(), await booked.text()).toBe(201);
+  const appointmentId = (await booked.json()).data.appointment.id;
+  await ctx.dispose();
+  try {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await bigText(page);
+    await signInOnPhone(page, email, PASSWORD);
+    await openPortalTab(page, 'appointments');
+    const card = page.getByTestId('appointment-card').first();
+    await expect(card.getByTestId('appointment-scheduled-time')).toHaveText('10:00 AM to 12:00 PM', { timeout: 15000 });
+    await expect(card.getByTestId('appointment-arrival-note')).toContainText('order of arrival');
+    expect(await sideways(page), 'the booking card').toEqual([]);
+  } finally {
+    removeUnpaid(appointmentId);
+  }
 });

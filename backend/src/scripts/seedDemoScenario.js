@@ -1300,8 +1300,9 @@ async function main() {
   const profiles = [...(await call('/patients/my-profiles', { token: client })).data.patients]
     .sort((a, b) => Number(b.first_name === DEMO_FAMILY[0].firstName && b.last_name === DEMO_FAMILY[0].lastName)
       - Number(a.first_name === DEMO_FAMILY[0].firstName && a.last_name === DEMO_FAMILY[0].lastName));
-  const openSlots = async (date, token, after = null) => {
-    const slots = (await call(`/appointments/availability?date=${dateStr(date)}`, { token })).data.slots || [];
+  // [1.192.0] Arrival windows, measured by the booking's tests when given (a fasting test is morning only).
+  const openSlots = async (date, token, after = null, testIds = []) => {
+    const slots = (await call(`/appointments/availability?date=${dateStr(date)}${testIds.length ? `&testIds=${testIds.join(',')}` : ''}`, { token })).data.slots || [];
     return slots
       .filter((s) => s && s.available !== false)
       .map((s) => (typeof s === 'string' ? s : s.time))
@@ -1331,7 +1332,7 @@ async function main() {
         let slots = [];
         for (let tries = 0; !slots.length && tries < 7; tries++, offset++) {
           slotDate = nextDay(new Date(), offset);
-          slots = await openSlots(slotDate, client);
+          slots = await openSlots(slotDate, client, null, [labTest.id]);
         }
         if (!slots.length) break;
         // [1.106.0] A patient's booking carries the doctor's signed request, which names the test.
@@ -1378,22 +1379,23 @@ async function main() {
   for (const [i, b] of BOOKING_POOL.entries()) {
     try {
       const { patient } = await patientFor(b.person);
+      const booked = b.tests.map((t) => findTest(t instanceof RegExp ? 'Xray' : (/Abdomen|Pelvic|KUB|Trans/.test(t) ? 'Ultrasound' : 'Laboratory'), t));
+      const ids = booked.map((t) => t.id);
       let date = null;
       let time = null;
       if (i < 2) {
-        const todays = await openSlots(nowTime, tok.receptionist, laterToday);
+        const todays = await openSlots(nowTime, tok.receptionist, laterToday, ids);
         if (todays.length) { date = nowTime; time = todays[0]; }
       }
       for (let tries = 0; !date && tries < 7; tries++, dayOffset++) {
         const candidate = nextDay(nowTime, dayOffset);
-        const slots = await openSlots(candidate, tok.receptionist);
-        if (!slots.length) continue;                       // closed that day
+        const slots = await openSlots(candidate, tok.receptionist, null, ids);
+        if (!slots.length) continue;                       // closed that day, or no window has room
         date = candidate;
         time = slots.find((t) => t.slice(0, 5) >= b.time) || slots[0];
         if (i % 2 === 1) dayOffset++;                     // about two bookings a day
       }
       if (!date) continue;
-      const booked = b.tests.map((t) => findTest(t instanceof RegExp ? 'Xray' : (/Abdomen|Pelvic|KUB|Trans/.test(t) ? 'Ultrasound' : 'Laboratory'), t));
       const amount = booked.reduce((sum, t) => sum + parseFloat(t.price), 0);
       await call('/appointments', {
         method: 'POST', token: tok.desk,

@@ -345,7 +345,8 @@ class PaymentSubmissionService {
    * function. [1.175.0] A top-up is reviewed with every transfer before it in one dialog.
    */
   async listPending() {
-    const rows = await paymentSubmissionRepository.findPending();
+    // [1.193.0] Each with its booking's arrival window (Online Payments says the window, not a time).
+    const rows = await require('./arrivalWindowService').withWindows(await paymentSubmissionRepository.findPending());
     return Promise.all(rows.map(async (row) => {
       const bill = await paymentService.getBillingSummary(row.patient_visit_id);
       const transfers = await paymentSubmissionRepository.findTransfersForVisit(row.patient_visit_id);

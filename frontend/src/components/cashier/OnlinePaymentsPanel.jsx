@@ -18,6 +18,7 @@ import {
   amountFlags, groupByPatient,
 } from '../../lib/paymentReview';
 import { formatAppointmentDate, formatTime12 } from '../../lib/date';
+import { bookingWindowLabel } from '../../lib/arrivalWindows';
 
 /**
  * Online payments waiting for a cashier to look at the screenshot. [1.48.0]
@@ -35,7 +36,7 @@ import { formatAppointmentDate, formatTime12 } from '../../lib/date';
 
 /** When the booking behind a payment starts, as the cashier reads it. [1.146.0] */
 const appointmentLabel = (s) => (s.scheduled_date
-  ? `${formatAppointmentDate(s.scheduled_date)} at ${formatTime12(String(s.scheduled_time).slice(0, 5))}`
+  ? `${formatAppointmentDate(s.scheduled_date)}, ${bookingWindowLabel(s)}`
   : '');
 
 /** "25 min" / "1 h 10 min": how long until the appointment. */
@@ -592,7 +593,7 @@ export default function OnlinePaymentsPanel({ review }) {
             return `The appointment (${appointmentLabel(r)}) has passed, so turning this down releases ${name}'s booking. If the money did reach the clinic, take it at the till when they come, as a walk-in, with reference ${r.reference_number}.`;
           }
           if (urgency.state !== 'none') {
-            return `${name} is emailed your reason and has until ${formatTime12(String(r.scheduled_time).slice(0, 5))}${urgency.state === 'later' ? ` on ${formatAppointmentDate(r.scheduled_date)}` : ''}, the appointment time, to send a new proof or pay at the counter. If it isn't paid by then, the booking is released.`;
+            return `${name} is emailed your reason and has until ${formatTime12(String(r.scheduled_time).slice(0, 5))}${urgency.state === 'later' ? ` on ${formatAppointmentDate(r.scheduled_date)}` : ''}, when their arrival window opens, to send a new proof or pay at the counter. If it isn't paid by then, the booking is released.`;
           }
           return `${name} is shown your reason and can submit again. Their visit stays unpaid.`;
         })()}

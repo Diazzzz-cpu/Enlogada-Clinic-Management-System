@@ -35,7 +35,7 @@ const BookingConfirmation = ({
   patientName,
   scheduledDate,
   scheduledTime,
-  slotMinutes = null,
+  windowEnd = null,
   amountDue = 0,
   tests = [],
   heldUntil = null,
@@ -200,7 +200,7 @@ const BookingConfirmation = ({
                 {/* Two named times, not one. [1.63.0] This said "at 9:00 AM" and a patient read
                     that as when to turn up — so they arrived at 9:00, queued to check in, and
                     their 9:00 slot started late through nobody's fault. */}
-                <AppointmentTime scheduledTime={scheduledTime} slotMinutes={slotMinutes} />
+                <AppointmentTime scheduledTime={scheduledTime} windowEnd={windowEnd} />
               </div>
             )}
           </div>

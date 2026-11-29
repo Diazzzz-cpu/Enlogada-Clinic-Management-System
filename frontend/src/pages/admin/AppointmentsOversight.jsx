@@ -12,7 +12,7 @@ import { SkeletonRows } from '../../components/ui/skeleton';
 import Pagination from '../../components/ui/pagination';
 import api from '../../config/api';
 import { CalendarClock } from 'lucide-react';
-import { formatTime12 } from '../../lib/date';
+import { bookingWindowLabel } from '../../lib/arrivalWindows';
 
 // [1.131.0] No 'Cancelled' or 'No Show': an unpaid booking is released when its time is up, a paid one moved.
 const STATUS_FILTERS = ['All', 'Pending', 'Confirmed', 'Completed'];
@@ -133,7 +133,7 @@ const AppointmentsOversight = () => {
                     <TableCell label="Scheduled">
                       <span>
                         {new Date(a.scheduled_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}{' '}
-                        <span className="whitespace-nowrap">&bull; {formatTime12(a.scheduled_time)}</span>
+                        <span className="whitespace-nowrap">&bull; {bookingWindowLabel(a)}</span>
                       </span>
                       {/* Why it moved. [1.105.0] A move made before the reason was asked has a
                           date and no reason, and says so rather than leaving a blank. */}

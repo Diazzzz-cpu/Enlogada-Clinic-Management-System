@@ -1,5 +1,6 @@
-import { toDateInput, formatAppointmentDate, formatTime12 } from './date';
+import { toDateInput, formatAppointmentDate } from './date';
 import { formatCurrency } from './currency';
+import { bookingWindowLabel } from './arrivalWindows';
 
 /**
  * What the patient portal's Home says, worked out from what its tabs already hold. [1.81.0]
@@ -106,7 +107,7 @@ export function isNewResult(result, now, days = RECENT_RESULT_DAYS) {
 }
 
 /** "Sep 15, 2026, 9:00 AM" */
-export const visitWhen = (appt) => `${formatAppointmentDate(appt.scheduled_date)}, ${formatTime12(appt.scheduled_time)}`;
+export const visitWhen = (appt) => `${formatAppointmentDate(appt.scheduled_date)}, ${bookingWindowLabel(appt)}`;
 
 /**
  * What Home lists under "Needs your attention", as descriptors the screen draws. Each thing to DO

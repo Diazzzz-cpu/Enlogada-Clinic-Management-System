@@ -5,8 +5,9 @@ import { Input } from '../ui/input';
 import SlotPicker from './SlotPicker';
 import api from '../../config/api';
 import { AlertCircle, ArrowRight, CalendarClock } from 'lucide-react';
-import { formatTime12, formatAppointmentDate } from '../../lib/date';
+import { formatAppointmentDate } from '../../lib/date';
 import { toastSuccess } from '../../lib/toast';
+import { bookingWindowLabel } from '../../lib/arrivalWindows';
 
 /**
  * Move an existing booking to a different slot.
@@ -56,6 +57,8 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
 
   const [date, setDate] = useState(currentDate);
   const [time, setTime] = useState(currentTime);
+  // [1.193.0] The chosen window as the picker labels it ("1:00 PM to 3:00 PM").
+  const [newWindow, setNewWindow] = useState('');
   const [choice, setChoice] = useState('');
   const [otherReason, setOtherReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -95,7 +98,7 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
       // A dialog closing on success looks exactly like a dialog being cancelled, and this one
       // moved a real appointment. Naming the new slot back is also the only confirmation the
       // patient gets that it took the time they picked and not the one they first opened on.
-      toastSuccess(`Appointment moved to ${formatAppointmentDate(date)} at ${formatTime12(time)}.`);
+      toastSuccess(`Appointment moved to ${formatAppointmentDate(date)}, ${newWindow || bookingWindowLabel({ scheduled_time: time })}.`);
     } catch (err) {
       // 409 is the interesting one and always means something the patient can act on — the slot
       // went while they were deciding, or the booking has since been checked in.
@@ -134,7 +137,7 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
             <CalendarClock className="h-4 w-4 flex-shrink-0 text-brand-600" />
             <div className="min-w-0 text-fine">
               <span className="block font-semibold text-slate-900">
-                {formatDate(appointment.scheduled_date)} at {formatTime12(currentTime)}
+                {formatDate(appointment.scheduled_date)}, {bookingWindowLabel(appointment)}
               </span>
               <span className="block text-slate-500">Current appointment</span>
             </div>
@@ -143,7 +146,7 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
                 <ArrowRight className="h-4 w-4 flex-shrink-0 text-slate-400" />
                 <div className="min-w-0 text-fine">
                   <span className="block font-semibold text-brand-700">
-                    {formatDate(date)} at {formatTime12(time)}
+                    {formatDate(date)}, {newWindow || bookingWindowLabel({ scheduled_time: time })}
                   </span>
                   <span className="block text-slate-500">New time</span>
                 </div>
@@ -163,6 +166,7 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
             refreshKey={slotsRefreshKey}
             // [1.192.0] Each window is measured against this booking's own tests.
             appointmentId={appointment.id}
+            onWindowLabel={setNewWindow}
           />
 
           <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0" disabled={submitting}>

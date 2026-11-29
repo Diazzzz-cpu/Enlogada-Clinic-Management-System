@@ -238,6 +238,11 @@ CREATE TABLE patients (
     account_consent_basis VARCHAR(30),
     adult_unlink_due_on DATE,
     adult_notice_sent_at TIMESTAMP,
+    -- [1.194.0] A PWD ID, recorded once on the record at the desk with its number, and who set it:
+    -- a visit joining the queue is then a priority (RA 10754).
+    pwd_id_number VARCHAR(50),
+    pwd_id_set_by INT,
+    pwd_id_set_at TIMESTAMP,
     CONSTRAINT fk_patients_user FOREIGN KEY (user_id) REFERENCES users(id),
     CONSTRAINT fk_patients_type FOREIGN KEY (patient_type_id) REFERENCES patient_types(id),
     CONSTRAINT fk_patients_archived_by FOREIGN KEY (archived_by) REFERENCES users(id),
@@ -246,7 +251,8 @@ CREATE TABLE patients (
       ('self', 'parent_guardian', 'child', 'grandchild', 'spouse', 'sibling', 'other_family', 'caregiver')),
     CONSTRAINT fk_patients_account_unlinked_by FOREIGN KEY (account_unlinked_by) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT chk_patients_account_consent_basis CHECK (account_consent_basis IN
-      ('own_address', 'patient_in_person', 'patient_by_phone', 'guardian_of_minor', 'responsible_for_patient'))
+      ('own_address', 'patient_in_person', 'patient_by_phone', 'guardian_of_minor', 'responsible_for_patient')),
+    CONSTRAINT fk_patients_pwd_id_set_by FOREIGN KEY (pwd_id_set_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX idx_patients_adult_unlink_due ON patients (adult_unlink_due_on) WHERE adult_unlink_due_on IS NOT NULL;
 
@@ -375,6 +381,16 @@ CREATE TABLE patient_visits (
     -- by stamping it before sending, and gives the stamp back if the send fails.
     results_ready_emailed_at TIMESTAMP,    -- "Your results are ready": no report, no test name
     feedback_invited_at TIMESTAMP,         -- "How was your visit?", the day after it finished
+    -- [1.194.0] Priority in the queue. The desk records a female patient as pregnant on the visit; the
+    -- reason (senior, pwd, pregnant) is stamped when the visit joins the queue, with who set it.
+    pregnant_recorded_by INT,
+    pregnant_recorded_at TIMESTAMP,
+    priority_reason VARCHAR(10),
+    priority_set_by INT,
+    priority_set_at TIMESTAMP,
+    CONSTRAINT chk_visits_priority_reason CHECK (priority_reason IS NULL OR priority_reason IN ('senior', 'pwd', 'pregnant')),
+    CONSTRAINT fk_visits_priority_set_by FOREIGN KEY (priority_set_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_visits_pregnant_recorded_by FOREIGN KEY (pregnant_recorded_by) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT chk_visits_booked_online CHECK (NOT booked_online OR visit_type = 'Appointment'),
     CONSTRAINT fk_visits_patient FOREIGN KEY (patient_id) REFERENCES patients(id),
     CONSTRAINT fk_visits_created_by FOREIGN KEY (created_by) REFERENCES users(id),

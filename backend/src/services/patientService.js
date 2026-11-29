@@ -427,6 +427,36 @@ class PatientService {
   async getPatientTypes() {
     return await patientRepository.findPatientTypes();
   }
+
+  /**
+   * [1.194.0] Records a PWD ID on the patient record, at the desk: its number, who set it and when,
+   * on the Activity Log. Empty clears it. A visit joining the queue afterwards is a priority (RA 10754).
+   */
+  async setPwdId(patientId, idNumber, requestingUser) {
+    const patient = await patientRepository.findPatientById(patientId);
+    if (!patient) {
+      const error = new Error('Patient not found');
+      error.statusCode = 404;
+      throw error;
+    }
+    const value = idNumber === null || idNumber === undefined ? '' : String(idNumber).trim();
+    if (value.length > 50) {
+      const error = new Error('A PWD ID number is at most 50 characters.');
+      error.statusCode = 400;
+      throw error;
+    }
+    const updated = await patientRepository.setPwdId(patientId, value || null, requestingUser?.userId || null);
+    await require('./auditService').log({
+      actorId: requestingUser?.userId,
+      action: value ? 'patient.pwd_id_set' : 'patient.pwd_id_cleared',
+      entityType: 'patient',
+      entityId: Number(patientId),
+      description: value
+        ? `${patient.first_name} ${patient.last_name} (PT-${patient.id}): PWD ID ${value} recorded, a priority in the queue`
+        : `${patient.first_name} ${patient.last_name} (PT-${patient.id}): PWD ID removed from the record`,
+    });
+    return updated;
+  }
 }
 
 module.exports = new PatientService();

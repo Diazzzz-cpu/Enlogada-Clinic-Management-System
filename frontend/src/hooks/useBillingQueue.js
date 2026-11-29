@@ -99,20 +99,22 @@ export function useBillingQueue({ enabled = true, paused = false } = {}) {
    */
   const paidVisitIds = useMemo(() => paidVisitIdsFrom(transactions), [transactions]);
 
-  /** What the screen actually renders: unpaid, matching the search and the type, in arrival order. */
-  const visits = useMemo(() => activeVisits
-    .filter((v) => {
+  /**
+   * What the screen actually renders: unpaid, matching the search and the type, in the queue's order.
+   * [1.194.0] The server's order is the one ranking (priority first, then arrival); the browser no longer
+   * re-sorts by arrival. "Newest first" is that order reversed.
+   */
+  const visits = useMemo(() => {
+    const shown = activeVisits.filter((v) => {
       if (paidVisitIds.has(v.id)) return false;
       const matchesSearch = !searchQuery ||
         `${v.first_name} ${v.last_name}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (v.queue_number && v.queue_number.toLowerCase().includes(searchQuery.toLowerCase()));
       const matchesType = typeFilter === 'All' || v.patient_type_name === typeFilter;
       return matchesSearch && matchesType;
-    })
-    .sort((a, b) => {
-      const diff = new Date(a.created_at) - new Date(b.created_at);
-      return sortOrder === 'oldest' ? diff : -diff;
-    }), [activeVisits, paidVisitIds, searchQuery, typeFilter, sortOrder]);
+    });
+    return sortOrder === 'oldest' ? shown : [...shown].reverse();
+  }, [activeVisits, paidVisitIds, searchQuery, typeFilter, sortOrder]);
 
   return {
     visits, transactions, summary, patientTypes, paidVisitIds,

@@ -65,7 +65,9 @@ test.describe('Appointment arrival policy', () => {
    * same `AppointmentTime`, so a fresh booking buys nothing and costs a far-future date that lands
    * pages deep — which is what made the first version of this test time out walking the pager.
    */
-  test('the booking card asks for the arrival time in words a patient cannot miss', async ({ page }) => {
+  // [1.193.0] A booking is for an arrival window, and patients are served in order of arrival: the card
+  // says the window and that sentence. There is no time to arrive by any more, so nothing asks for one.
+  test('the booking card says the arrival window, and that patients are served in order of arrival', async ({ page }) => {
     await signIn(page, 'client@enlogada.com');
     await openPortalTab(page, 'appointments');
 
@@ -73,32 +75,18 @@ test.describe('Appointment arrival policy', () => {
     const anyCard = await card.isVisible({ timeout: 15000 }).catch(() => false);
     test.skip(!anyCard, 'Need at least one booking on the client account.');
 
-    // 1. The WORDS. "arrive by 8:15" is a label; "Please arrive by 8:15 AM" is a request, and for a
-    //    reader who is not hunting for it that difference is the entire point.
-    const arrival = card.getByText(/Please arrive by/i).first();
-    await expect(arrival, 'the card must ASK, not label').toBeVisible();
-
-    // 2. The WEIGHT, asserted separately — the old markup already contained the arrival time. It
-    //    was unreadable, not absent, so a text-only assertion would pass against the defect.
-    const style = await arrival.evaluate((el) => {
-      const cs = getComputedStyle(el);
-      return { weight: Number(cs.fontWeight), px: parseFloat(cs.fontSize) };
-    });
-    expect(style.weight, 'the arrival instruction must be bold').toBeGreaterThanOrEqual(700);
-
-    // 3. And still SECOND. Leading with the instruction makes patients treat the arrival time as
-    //    the real appointment and creep earlier every visit, which is why this change is emphasis
-    //    rather than promotion — bold and amber, but never larger than the appointment itself.
-    //
-    //    count() BEFORE evaluate(). A locator that matches nothing makes evaluate() auto-wait for
-    //    the whole test timeout, and a trailing .catch() only runs once that has already expired —
-    //    so the test hangs for 30s and reports "timeout" rather than the assertion that failed.
-    //    That cost a debugging round here; the guard is the fix.
-    const scheduled = card.locator('[data-testid="appointment-scheduled-time"]');
-    if (await scheduled.count()) {
-      const scheduledPx = await scheduled.first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-      expect(style.px, 'arrival must not outgrow the appointment time').toBeLessThanOrEqual(scheduledPx);
-    }
+    // 1. The window, in words: two clock times, never one service time.
+    const scheduled = card.getByTestId('appointment-scheduled-time').first();
+    await expect(scheduled).toHaveText(/^(\d{1,2}:\d{2} [AP]M to \d{1,2}:\d{2} [AP]M|From \d{1,2}:\d{2} [AP]M)$/);
+    // 2. The sentence, and no request to arrive at a time.
+    await expect(card.getByTestId('appointment-arrival-note').first()).toContainText('order of arrival');
+    await expect(card.getByText(/Please arrive by|minutes before/i)).toHaveCount(0);
+    // 3. The window leads: the sentence is never larger than the window it explains.
+    const [windowPx, notePx] = await Promise.all([
+      scheduled.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+      card.getByTestId('appointment-arrival-note').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+    ]);
+    expect(notePx, 'the note must not outgrow the window').toBeLessThanOrEqual(windowPx);
   });
 });
 

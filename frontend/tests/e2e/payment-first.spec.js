@@ -206,7 +206,7 @@ test.describe('Payment first, for every booking', () => {
     expect(entry?.description).toMatch(/HMO had not approved it/);
   });
 
-  test('a paid booking says so plainly, and tells the patient to come at their time', async ({ page }) => {
+  test('a paid booking says so plainly, and tells the patient to come in their arrival window', async ({ page }) => {
     // [1.138.0] Booked and paid at the desk for the patient's own profile.
     const { date, time } = await nextSlot();
     const paid = await ctx.post(`${API}/appointments`, {
@@ -229,7 +229,7 @@ test.describe('Payment first, for every booking', () => {
     }
     const state = card.getByTestId('pass-paid');
     await expect(state.getByText('Paid', { exact: true })).toBeVisible();
-    await expect(state).toContainText('Please come at your appointment time.');
+    await expect(state).toContainText('Please come in your arrival window.');
   });
 
   test('the portal says a booking is waiting for the HMO, not that it must be paid', async ({ page }) => {

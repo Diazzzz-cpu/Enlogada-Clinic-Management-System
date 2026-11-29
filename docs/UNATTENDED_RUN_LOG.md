@@ -148,3 +148,32 @@ fixture surname as a leak (flagged once in a full run, not repeated; likely a po
 - check:widths at 320, 360, 768, 1024, 1280: 0 findings. At 130% (320, 360): 4 findings, one cause (the
   Appointments list's window label did not wrap); fixed, 0 findings at 320/130%.
 - FINISHED, merged into main.
+
+## Phase 4: priority in the queue [1.194.0]
+- A senior (60 or over that day), a PWD (an ID on the record, `PUT /patients/:id/pwd-id`) or a pregnant
+  patient (recorded on the visit at the desk, `PUT /visits/:id/pregnant`) is stamped `priority_reason`
+  when the visit joins the queue, and is next as soon as the department is free; among them, arrival
+  order. ONE order, `constants/queueOrder.js`: the Desk, the till, every worklist and the patient's own
+  people ahead read it; the browser never re-sorts by arrival (the till's oldest/newest toggle now
+  reverses the server's order instead of sorting by time: the choice that changes least).
+- The Admin/SuperAdmin force-release of an unpaid visit to a department was removed, as CHANGE 4 asks
+  ("nobody forces an unpaid visit to a department"). A worklist row names the patient's other
+  departments.
+- Worth telling the owner: a regular patient's "people ahead" can go UP while they wait, when a priority
+  patient arrives after them. That is the rule working, and the pass says so ("Please come in your
+  arrival window"; `pass-priority-note` for a priority patient).
+- migratePriorityQueue.js run (rollback reverses it). Schema 42 tables, 416 columns, 167 indexes,
+  398 constraints at the end of Phase 4, zero differences.
+- Specs changed because the rule changed: the queue-order assertions in priority-queue.spec.js (new, 6);
+  appointment-communication rewritten for windows (its old "arrive by" assertions were a rule 3a/3b
+  changed); appointment-reminders and record-and-reference skip windows the demo data holds;
+  payment-first wording.
+- Full E2E on a purged database (suite9): 878 passed, 5 failed. Four fixed and verified on their own
+  (23 passed; 17/17; 7/7). The fifth, cash-count.spec.js:269, is DATA-DEPENDENT and left: it needs a
+  day in the last 7 with no count, and the demo seed counted every one of them (today is a Sunday, so
+  the clinic is closed and there is no today to count). Making it pass means deleting demo cash counts,
+  which this run does not do.
+- check:widths at 320, 360, 768, 1024, 1280: 0 findings; at 130% (320, 360): 0 findings. (The first
+  attempt crashed with "Target crashed" when the session restarted; rerun clean.) Backend unit 297,
+  frontend unit and lint as at the Phase 4 commit; verifyRbacWiring all good.
+- FINISHED, merged into main.

@@ -545,3 +545,35 @@ test('a booking card with its arrival window fits a 320 px phone at 130% text', 
     removeUnpaid(appointmentId);
   }
 });
+
+// [1.194.0] Priority in the queue: the badge and the order note on the Desk, the walk-in sheet's
+// "Pregnant", at 320 px and a phone's larger text.
+test('the Desk queue with a priority patient, and the walk-in sheet, fit a 320 px phone at 130% text', async ({ page }) => {
+  test.setTimeout(90000);
+  const ctx = await request.newContext();
+  const reception = (await (await ctx.post(`${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: PASSWORD } })).json()).data.token;
+  const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
+  const labTest = tests.find((t) => t.category_name === 'Laboratory' && t.is_active && !t.window_limit && !t.release_in_person_only);
+  const person = fixturePerson();
+  const created = await ctx.post(`${API}/visits`, {
+    headers: auth(reception),
+    data: { visitType: 'Walk in', testIds: [labTest.id], patient: { ...person, birthdate: '1950-02-02', sex: 'Female', contactNumber: FIXTURE_CONTACT, patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay') } },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const visitId = (await created.json()).data.visit.id;
+  await ctx.dispose();
+  try {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await bigText(page);
+    await signInOnPhone(page, 'receptionist@enlogada.com');
+    await openOnPhone(page, 'reception-queue');
+    await expect(page.getByTestId('priority-badge').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('queue-order-note')).toBeVisible();
+    expect(await sideways(page), 'the Desk queue with a priority patient').toEqual([]);
+    await page.getByRole('button', { name: 'Register Walk-In', exact: true }).first().click();
+    await expect(page.locator('#wi-pregnant')).toBeVisible();
+    expect(await sideways(page), 'the walk-in sheet with Pregnant').toEqual([]);
+  } finally {
+    removeUnpaid(visitId, { visit: true });
+  }
+});

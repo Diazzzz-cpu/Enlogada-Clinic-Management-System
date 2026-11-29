@@ -1,4 +1,5 @@
 const db = require('../config/database');
+const { QUEUE_ORDER } = require('../constants/queueOrder');
 const { hmoEffectiveStatus } = require('../constants/hmoEffectiveStatus');
 const { CAME_IN_AS } = require('../constants/visits');
 
@@ -95,6 +96,21 @@ class ResultRepository {
              -- waiting time at all, so a ticket could sit in a department indefinitely with
              -- nothing on screen saying so; the billing queue had this and the modalities did not.
              pv.created_at as visit_created_at,
+             -- [1.194.0] Priority (senior, PWD, pregnant), stamped when the visit joined the queue.
+             pv.priority_reason,
+             -- [1.194.0] CHANGE 4: where else this visit is due, and whether that is waiting or done,
+             -- so two rooms do not call one patient at once. Nothing here decides which goes first.
+             (SELECT COALESCE(JSON_AGG(JSON_BUILD_OBJECT('department', d.name, 'state', d.state) ORDER BY d.name), '[]'::json)
+                FROM (SELECT tc2.name,
+                             CASE WHEN BOOL_AND(vt2.status = 'Completed' OR vt2.performed_at IS NOT NULL
+                                                OR EXISTS (SELECT 1 FROM test_results tr2
+                                                            WHERE tr2.visit_test_id = vt2.id AND tr2.authorised_at IS NOT NULL))
+                                  THEN 'done' ELSE 'waiting' END AS state
+                        FROM visit_tests vt2
+                        JOIN tests t2 ON t2.id = vt2.test_id
+                        JOIN test_categories tc2 ON tc2.id = t2.category_id
+                       WHERE vt2.patient_visit_id = pv.id AND tc2.name <> tc.name AND vt2.status <> 'Cancelled'
+                       GROUP BY tc2.name) d) AS other_departments,
              -- [1.148.0] When the test reached this department: paid and here, whichever came last.
              -- Payment alone would make a booking paid from home last week overdue the moment the
              -- patient walks in; arrival alone would count the wait at the till. What a turnaround
@@ -135,7 +151,8 @@ class ResultRepository {
       WHERE tc.name = $1
         AND pv.status = 'Processing'
         AND vt.status IN ('Processing', 'Waiting for Release')
-      ORDER BY pv.created_at ASC
+      -- [1.194.0] The one queue order (constants/queueOrder.js): priority first, then arrival.
+      ORDER BY ${QUEUE_ORDER('pv')}, vt.id
     `;
     const result = await db.query(queryText, [categoryName]);
     return result.rows;

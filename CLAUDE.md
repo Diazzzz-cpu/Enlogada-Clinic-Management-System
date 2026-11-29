@@ -139,6 +139,7 @@ node src/scripts/migrateClinicOnlyResults.js     # [1.188.0] tests.release_in_pe
 node src/scripts/migratePortalTour.js            # [1.189.0] users.tour_seen_at (--rollback drops it)
 node src/scripts/migrateArrivalWindows.js        # [1.192.0] tests.estimated_minutes + window_limit, window_booking_minutes, 5 settings (--rollback reverses it)
 node src/scripts/moveBookingsToWindows.js        # [1.192.0] dry run; --confirm moves each booking from today on to its window's start (--rollback puts each back)
+node src/scripts/migratePriorityQueue.js         # [1.194.0] PWD ID on the record, pregnant and the priority stamp on the visit (--rollback reverses it)
 
 # Clear accumulated E2E/fixture traffic, keeping reference data and seeded accounts.
 # Dry-run by default; --confirm actually deletes. Refuses to run under NODE_ENV=production.
@@ -1308,6 +1309,8 @@ anywhere else.
 **A birthdate is a calendar date, never a moment.** `[1.190.0]` Read one for a date field with `lib/date.js` `calendarDate`, never through `new Date()` and local getters: on a computer whose zone was not the clinic's on that date (Windows set to Singapore used UTC+7:30 before 1982) a 1980 birthdate came up a day early, and saving the form unchanged would have moved it. Recommended and not done: the server sending DATE columns as text.
 
 **Dates: never use `toISOString()` for "today".** It returns the **UTC** date, which in Philippine time (UTC+8) is *yesterday* between midnight and 08:00 — silently, with no error. Postgres `CURRENT_DATE` is the server's local date, so the two disagree every morning. Frontend code uses `frontend/src/lib/date.js` (`todayStr` / `daysAgoStr`, built from local getters); backend code derives date strings **in SQL** rather than in JavaScript. This bug shipped twice: in four dashboard `todayStr` helpers, and in the receipt-number generator.
+
+**Priority in the queue, and one order for it.** `[1.194.0]` A senior (60 or over that day), a PWD (an ID on the record, `PUT /patients/:id/pwd-id`) or a pregnant patient (recorded on the visit by the desk) is stamped `patient_visits.priority_reason` when the visit joins the queue (`visitService.stampPriority`), and is next as soon as the department is free, ahead of every regular patient; among them, arrival order. The order is ONE rule, `constants/queueOrder.js` (`QUEUE_ORDER`, `QUEUE_KEY`): every reader of a queue (the Desk, the till, the worklists, the patient's people ahead) uses it, and the browser never re-sorts by arrival. Nobody sets a position, and nobody forces an unpaid visit to a department (the Admin/SuperAdmin force-release is gone). A worklist row carries `other_departments` (CHANGE 4).
 
 **A booking joins the queue when the patient checks in.** `[1.92.0]` Steven's pick. A booking
 used to join on the day it was MADE, with that day's ticket, so next week's bookings sat in today's

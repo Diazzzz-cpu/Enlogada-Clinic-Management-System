@@ -313,7 +313,7 @@ class AppointmentController {
         });
       }
 
-      const appointment = await appointmentService.updateStatus(id, status);
+      const appointment = await appointmentService.updateStatus(id, status, req.user);
       return res.status(200).json({
         status: 'success',
         message: `Appointment status updated to ${status}.`,

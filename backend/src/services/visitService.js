@@ -16,6 +16,15 @@ const packageService = require('./packageService');
 const patientService = require('./patientService');
 const { ValidationError, ConflictError, ForbiddenError } = require('../errors');
 const { assertNoRepeat, logConfirmed } = require('./repeatTestGuard');
+const { priorityReason, REASON_LABEL } = require('../utils/priority');
+const auditService = require('./auditService');
+
+const ymdOf = (v) => {
+  if (!v) return null;
+  if (v instanceof Date) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+  return String(v).slice(0, 10);
+};
+const todayYmd = () => ymdOf(new Date());
 
 /** SuperAdmin bypasses, as `authorizePermissions` does; everyone else holds it or not. */
 const holds = (user, permission) =>
@@ -76,7 +85,7 @@ class VisitService {
   async registerVisit({
     patientId, patient: newPatient, confirmNewPatient = false, visitType, notes, createdBy,
     referringPhysician, referringPhysicianPrc, testIds = [], packageIds = [], requestingUser = null,
-    confirmRepeatTests = false, sexLimitReason,
+    confirmRepeatTests = false, sexLimitReason, pregnant = false,
   }) {
     const referral = normaliseReferral({ referringPhysician, referringPhysicianPrc });
     const ids = (list) => [...new Set((Array.isArray(list) ? list : [list]).filter((v) => v !== undefined && v !== null && v !== '').map((v) => parseInt(v, 10)))];
@@ -130,7 +139,10 @@ class VisitService {
         });
         await packageService.attachPackages(visit.id, packages, { requestingUser });
         await testService.attachTests(visit.id, tests, { requestingUser, sexLimitReason });
-        return { ...visit, patient: created };
+        // [1.194.0] It joins the queue now: pregnant if the desk said so, and the priority stamp.
+        if (pregnant) await this.recordPregnant(visit.id, true, requestingUser, { stamp: false });
+        const stamped = await this.stampPriority(visit.id, requestingUser);
+        return { ...(stamped || visit), patient: created };
       });
     }
 
@@ -215,8 +227,70 @@ class VisitService {
       await packageService.attachPackages(visit.id, packages, { requestingUser });
       await testService.attachTests(visit.id, tests, { requestingUser, sexLimitReason });
       await logConfirmed(repeats, { visitId: visit.id, requestingUser });
-      return visit;
+      // [1.194.0] It joins the queue now: pregnant if the desk said so, and the priority stamp.
+      if (pregnant) await this.recordPregnant(visit.id, true, requestingUser, { stamp: false });
+      return (await this.stampPriority(visit.id, requestingUser)) || visit;
     });
+  }
+
+  /**
+   * [1.194.0] Stamps why a visit is a priority, when it joins the queue (registration, check-in) or the
+   * desk records something that makes it one. Senior (60 or over today), PWD (an ID on the record),
+   * pregnant (recorded on the visit, female patients only). Nothing to stamp leaves it a regular
+   * visit. Logged with who set it. Returns the visit as stamped, or null when it is not a priority.
+   */
+  async stampPriority(visitId, requestingUser) {
+    const visit = await visitRepository.findVisitById(visitId);
+    if (!visit || visit.priority_reason) return null;
+    const patient = await patientRepository.findPatientById(visit.patient_id);
+    const reason = priorityReason({
+      birthdate: ymdOf(patient?.birthdate),
+      day: todayYmd(),
+      pwdIdNumber: patient?.pwd_id_number,
+      pregnant: Boolean(visit.pregnant_recorded_at),
+      sex: patient?.sex,
+    });
+    if (!reason) return null;
+    const stamped = await visitRepository.setPriority(visitId, reason, requestingUser?.userId || null);
+    await auditService.log({
+      actorId: requestingUser?.userId,
+      action: 'visit.priority_set',
+      entityType: 'patient_visit',
+      entityId: Number(visitId),
+      description: `${patient.first_name} ${patient.last_name} is a priority in the queue: ${REASON_LABEL[reason]}`,
+    });
+    return stamped;
+  }
+
+  /**
+   * [1.194.0] The desk records the visit's patient as pregnant: female patients only, no document,
+   * logged with who set it. Takes the visit's lock. A visit still waiting is stamped a priority.
+   */
+  async recordPregnant(visitId, pregnant, requestingUser, { stamp = true } = {}) {
+    const work = async () => {
+      await visitRepository.lockVisit(visitId);
+      const visit = await visitRepository.findVisitById(visitId);
+      if (!visit) {
+        const error = new Error('Visit not found.');
+        error.statusCode = 404;
+        throw error;
+      }
+      const patient = await patientRepository.findPatientById(visit.patient_id);
+      if (pregnant && patient?.sex !== 'Female') {
+        throw new ValidationError('Pregnant is recorded for a female patient only.');
+      }
+      await visitRepository.setPregnant(visitId, pregnant, requestingUser?.userId || null);
+      await auditService.log({
+        actorId: requestingUser?.userId,
+        action: pregnant ? 'visit.pregnant_recorded' : 'visit.pregnant_removed',
+        entityType: 'patient_visit',
+        entityId: Number(visitId),
+        description: `${patient.first_name} ${patient.last_name}: ${pregnant ? 'recorded as pregnant (a priority in the queue)' : 'no longer recorded as pregnant'}`,
+      });
+      if (stamp && pregnant && visit.status === 'Pending') await this.stampPriority(visitId, requestingUser);
+      return visitRepository.findVisitById(visitId);
+    };
+    return db.withTransaction(work);
   }
 
   async getActiveVisits({ search, status, page, limit } = {}) {
@@ -486,39 +560,23 @@ class VisitService {
     // 'Processing' is not a status anyone gets to set by hand — it means "released to the
     // modalities", and that decision belongs to the release rule alone. Without this guard the
     // gate is only a UI convention: any receptionist token could PATCH an unpaid, unconfirmed
-    // visit straight onto the Ultrasound worklist. SuperAdmin/Admin may still force it,
-    // matching the RBAC bypass convention used throughout this codebase.
-    const isPrivileged = requestingUser?.roles?.some((r) => r === 'SuperAdmin' || r === 'Admin');
+    // visit straight onto the Ultrasound worklist. [1.194.0] Nobody may force it any more,
+    // SuperAdmin and Admin included: the force-release put an unpaid visit ahead of the queue with
+    // no Activity Log line.
     if (status === 'Processing') {
-      if (!isPrivileged) {
-        const outcome = await this.releaseVisitIfReady(id);
-        if (outcome.released) return outcome.visit;
-        if (outcome.reason === RELEASE_BLOCKED.ALREADY_RELEASED) return visit;
+      const outcome = await this.releaseVisitIfReady(id);
+      if (outcome.released) return outcome.visit;
+      if (outcome.reason === RELEASE_BLOCKED.ALREADY_RELEASED) return visit;
 
-        const error = new Error(
-          outcome.reason === RELEASE_BLOCKED.UNPAID
-            ? 'This visit cannot be sent to the modalities until payment is confirmed.'
-            : outcome.reason === RELEASE_BLOCKED.UNCONFIRMED
-              ? 'This appointment must be checked in at the front desk before it can be sent to the modalities.'
-              : `A ${visit.status} visit cannot be sent to the modalities.`
-        );
-        error.statusCode = 409;
-        throw error;
-      }
-
-      // Privileged override: still perform the real release (the same atomic write that flips
-      // visit_tests from Pending/Approved to Processing), just without the payment/confirmation
-      // gate. A bare `updateVisitStatus` here would only flip patient_visits.status, leaving
-      // every visit_test behind at 'Pending'/'Approved' — invisible to findPendingByCategory's
-      // `vt.status IN ('Processing', 'Waiting for Release')` filter — so the override would look
-      // like it worked while no ticket actually reached any modality worklist.
-      if (visit.status === 'Pending') {
-        const released = await visitRepository.releaseVisitToModalities(id);
-        if (released) {
-          await this.notifyModalitiesOfRelease(id, visit);
-          return released;
-        }
-      }
+      const error = new Error(
+        outcome.reason === RELEASE_BLOCKED.UNPAID
+          ? 'This visit cannot be sent to the modalities until payment is confirmed.'
+          : outcome.reason === RELEASE_BLOCKED.UNCONFIRMED
+            ? 'This appointment must be checked in at the front desk before it can be sent to the modalities.'
+            : `A ${visit.status} visit cannot be sent to the modalities.`
+      );
+      error.statusCode = 409;
+      throw error;
     }
 
     return await visitRepository.updateVisitStatus(id, status);

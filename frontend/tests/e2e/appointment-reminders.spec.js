@@ -43,8 +43,12 @@ test('a booking is planned a reminder for the evening before, and a move plans i
     .data.slots || []).filter((s) => s.available);
   const first = nthWorkingDay(3);
   const moved = nthWorkingDay(4);
-  const [slot] = await free(first);
-  const [later] = await free(moved);
+  // [1.192.0] Windows the patient does not already hold that day: a second booking in one window
+  // merges into the first, which on a seeded database is a paid one.
+  const mine = (await (await ctx.get(`${API}/appointments/my-bookings`, { headers: auth })).json()).data.bookings || [];
+  const held = (date) => new Set(mine.filter((b) => dateStr(new Date(b.scheduled_date)) === date).map((b) => String(b.scheduled_time).slice(0, 5)));
+  const [slot] = (await free(first)).filter((s) => !held(first).has(s.time));
+  const [later] = (await free(moved)).filter((s) => !held(moved).has(s.time));
   test.skip(!slot || !later, 'no free slot on the days this needs');
 
   const booked = await ctx.post(`${API}/appointments`, {

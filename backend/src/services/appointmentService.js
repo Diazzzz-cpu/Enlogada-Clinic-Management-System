@@ -1106,7 +1106,7 @@ class AppointmentService {
     }
   }
 
-  async updateStatus(id, status) {
+  async updateStatus(id, status, requestingUser = null) {
     const appointment = await appointmentRepository.findById(id);
     if (!appointment) {
       const error = new Error('Appointment not found');
@@ -1183,6 +1183,8 @@ class AppointmentService {
       const row = await appointmentRepository.updateAppointmentStatus(id, status, { expectedStatus: appointment.status });
       if (row && appointment.status !== 'Confirmed') {
         joined = await visitRepository.joinTodaysQueue(appointment.patient_visit_id);
+        // [1.194.0] Joined the queue: the priority stamp, as a walk-in gets at registration.
+        if (joined) joined = (await visitService.stampPriority(appointment.patient_visit_id, requestingUser)) || joined;
         // [1.124.0] Checked in on another day than the booking's: the patient is seen today, so
         // the booking is today's. Left alone, it was served today AND still held its own date's
         // slot, and the portal kept showing that date.

@@ -16,6 +16,8 @@ import { StatusBadge } from '../ui/status-badge';
 import Pagination from '../ui/pagination';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
+import PriorityBadge from '../ui/priority-badge';
+import MarkPregnant from './MarkPregnant';
 
 /**
  * The Active Queue: who is waiting, and every action the front desk takes on them.
@@ -51,6 +53,8 @@ export default function ActiveQueuePanel({ queue, hmo, testAssignment, showSearc
   const canRegisterWalkIn = hasPermission('visits:create') && hasPermission('tests:assign') && hasPermission('patients:create');
   const canAttachTests = hasPermission('tests:assign');
   const canUndoCheckIn = hasPermission('appointments:update');
+  // [1.194.0] Recording pregnant asks what starting a visit asks (PUT /visits/:id/pregnant).
+  const canRecordPregnant = hasPermission('visits:create');
   const canRaiseHmo = hasPermission('hmo:request');
 
   return (
@@ -133,6 +137,10 @@ export default function ActiveQueuePanel({ queue, hmo, testAssignment, showSearc
           {/* Active Queue Table */}
           <Panel className="overflow-hidden rounded-t-none">
             <PanelBody flush>
+              {/* [1.194.0] The ticket number is arrival; the order is the queue's (priority first). */}
+              <p data-testid="queue-order-note" className="m-0 border-b border-line px-4 py-2 text-fine text-slate-500">
+                Ticket numbers follow arrival. Senior citizens, PWDs and pregnant patients (marked Priority) are seen first, so the list is in the order patients are seen.
+              </p>
               <Table stack>
                 <TableHeader sticky>
                   <TableRow>
@@ -181,6 +189,8 @@ export default function ActiveQueuePanel({ queue, hmo, testAssignment, showSearc
                             {visit.queue_number
                               ? <DataBadge variant="queue" label="Queue ticket">{visit.queue_number}</DataBadge>
                               : <span className="whitespace-nowrap text-fine text-slate-500">Not checked in</span>}
+                            {/* [1.194.0] Priority goes ahead of the queue; the ticket number is arrival. */}
+                            <PriorityBadge reason={visit.priority_reason} />
                           </div>
                           {/* [1.62.0] Under the ticket rather than in a column of its own: the
                               receptionist is asked "how much longer?" while looking at this row,
@@ -298,6 +308,7 @@ export default function ActiveQueuePanel({ queue, hmo, testAssignment, showSearc
                             {canUndoCheckIn && visit.appointment_status === 'Confirmed' && !visit.work_started && (
                               <UndoCheckIn visit={visit} onDone={() => queue.refresh()} />
                             )}
+                            {canRecordPregnant && <MarkPregnant visit={visit} onDone={() => queue.refresh()} />}
                             {/* No Cancel. [1.131.0] A paid visit is final, and an unpaid one is
                                 removed on its own if it is not paid by the end of the day. */}
                           </div>

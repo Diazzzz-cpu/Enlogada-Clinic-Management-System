@@ -23,6 +23,12 @@ import { expireHold } from './helpers/slotHold.js';
 const PASSWORD = 'Password123!';
 const auth = (t) => ({ Authorization: `Bearer ${t}` });
 
+// Picked ONCE per run. It was `90 + (Date.now() % 60) + dayOffset` on every call, and two calls could
+
+// land on the same day (90 + 30 + 1 and 90 + 29 + 2), so "another free day" was the day just booked.
+
+const FIRST_DAY = 90 + (Date.now() % 60);
+
 let dayOffset = 0;
 
 test.describe('The same test twice [1.157.0]', () => {
@@ -74,7 +80,7 @@ test.describe('The same test twice [1.157.0]', () => {
   async function freeDay(token) {
     for (let i = 0; i < 12; i += 1) {
       dayOffset += 1;
-      const date = nthWorkingDay(90 + (Date.now() % 60) + dayOffset);
+      const date = nthWorkingDay(FIRST_DAY + dayOffset);
       const slots = (await (await ctx.get(`${API}/appointments/availability`, { headers: auth(token), params: { date } })).json())
         .data.slots.filter((s) => s.available);
       if (slots.length >= 3) return { date, times: slots.map((s) => s.time) };

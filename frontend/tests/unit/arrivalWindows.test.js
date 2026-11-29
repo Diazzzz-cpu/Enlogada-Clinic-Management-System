@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import {
-  windowsForDay, windowLabel, arrivalSentence, bookingWindowLabel, windowStatusLabel, minuteOf,
+  windowsForDay, windowLabel, arrivalSentence, bookingWindowLabel, windowStatusLabel, windowFitNote, minuteOf,
 } from '../../src/lib/arrivalWindows.js';
 
 // Arrival windows. [1.192.0] The server decides what can be booked; the screens must cut and word
@@ -39,10 +39,30 @@ describe('what a screen says about a booking and a window', () => {
     expect(windowLabel({ time: '15:00', end: '17:00' })).toBe('3:00 PM to 5:00 PM');
     expect(windowStatusLabel({ status: 'available' })).toBe('Available');
     expect(windowStatusLabel({ status: 'almost' })).toBe('Almost full');
+    expect(windowStatusLabel({ status: 'too_long', reason: 'too_long' })).toBe('Booked at the clinic');
     expect(windowStatusLabel({ status: 'full' })).toBe('Full');
     expect(windowStatusLabel({ status: 'not_offered', reason: 'morning_only' })).toBe('Morning only');
     expect(windowStatusLabel({ status: 'not_offered', reason: 'first_window_only' })).toBe('First window only');
     expect(windowStatusLabel({ status: 'available', tooSoon: true })).toBe('Closed for booking');
     expect(minuteOf('7:05')).toBe(425);
+  });
+});
+
+// [1.199.0]
+describe('windowFitNote', () => {
+  const ultrasound = { department: 'Ultrasound', perWindow: 48, windowMinutes: 120 };
+  it('says nothing for a test that fits the booking minutes', () => {
+    expect(windowFitNote(15, ultrasound)).toBeNull();
+    expect(windowFitNote(48, ultrasound)).toBeNull();
+    expect(windowFitNote(null, ultrasound)).toBeNull();
+  });
+  it('says a longer test is booked only into an empty window', () => {
+    expect(windowFitNote(50, ultrasound)).toMatch(/^Takes 50 minutes, more than Ultrasound's 48 booking minutes per window: .*nothing else booked/);
+  });
+  it('says a test longer than the window is booked at the clinic', () => {
+    expect(windowFitNote(130, ultrasound)).toMatch(/longer than an arrival window \(120 minutes\): patients book it at the clinic/);
+  });
+  it('says nothing for a department that takes no online bookings', () => {
+    expect(windowFitNote(50, { ...ultrasound, perWindow: 0 })).toBeNull();
   });
 });

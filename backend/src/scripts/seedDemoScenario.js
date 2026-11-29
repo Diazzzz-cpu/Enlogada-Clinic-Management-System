@@ -454,7 +454,15 @@ const login = async (email) => {
   if (!secret) {
     throw new Error(`${email} has not set up two-step sign-in. Sign in as it once and set up an authenticator app (or run the E2E suite, which sets up the seeded accounts), then run the demo again. The demo never sets it up for anyone.`);
   }
-  return (await call('/auth/two-step/verify', { method: 'POST', body: { ticket: first.twoStep.ticket, code: totp(secret) } })).data.token;
+  // [1.200.0] A code works once: the seed signs each account in once, but a step the suite (or the
+  // owner's phone) spent a moment ago is refused, and then the next one is waited for.
+  try {
+    return (await call('/auth/two-step/verify', { method: 'POST', body: { ticket: first.twoStep.ticket, code: totp(secret) } })).data.token;
+  } catch (err) {
+    if (!/already used/i.test(err.message)) throw err;
+    await new Promise((resolve) => setTimeout(resolve, 30000 - (Date.now() % 30000) + 300));
+    return (await call('/auth/two-step/verify', { method: 'POST', body: { ticket: first.twoStep.ticket, code: totp(secret) } })).data.token;
+  }
 };
 
 /**

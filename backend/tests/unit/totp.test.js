@@ -48,3 +48,25 @@ test('the otpauth URI and the recovery codes', () => {
   for (const c of codes) assert.match(c, /^[A-HJKMNP-TV-Z2-9]{5}-[A-HJKMNP-TV-Z2-9]{5}$/);
   assert.equal(normaliseRecoveryCode('abcde-12345 '), 'ABCDE12345');
 });
+
+// [1.200.0] A code works once (RFC 6238 section 5.2): which step a code is for, and whether it is fresh.
+const { matchingStep, isFreshStep } = require('../../src/utils/totp');
+
+test('matchingStep names the step a code is for, within one step either side', () => {
+  const at = 1234567890 * 1000;
+  const step = Math.floor(at / 30000);
+  assert.equal(matchingStep(RFC_SECRET, totp(RFC_SECRET, at), at), step);
+  assert.equal(matchingStep(RFC_SECRET, totp(RFC_SECRET, at - 30000), at), step - 1);
+  assert.equal(matchingStep(RFC_SECRET, totp(RFC_SECRET, at + 30000), at), step + 1);
+  assert.equal(matchingStep(RFC_SECRET, totp(RFC_SECRET, at - 90000), at), null);
+  assert.equal(matchingStep(RFC_SECRET, 'abcdef', at), null);
+});
+
+test('a step is fresh only when it is later than the last one used', () => {
+  assert.equal(isFreshStep(null, 100), true, 'never used');
+  assert.equal(isFreshStep(100, 101), true, 'the next code');
+  assert.equal(isFreshStep(100, 100), false, 'the same code again');
+  assert.equal(isFreshStep(100, 99), false, 'an earlier code after a later one');
+  assert.equal(isFreshStep('100', 101), true, 'a BIGINT read back as text');
+  assert.equal(isFreshStep(100, null), false, 'no code at all');
+});

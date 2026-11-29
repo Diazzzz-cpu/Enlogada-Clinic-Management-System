@@ -2,7 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { signIn, signInTo } from './helpers/auth.js';
 import { fixturePerson, fixtureEmail } from './helpers/people.js';
-import { signInApi, totpCode, twoStepSecret, forgetTwoStepSecret } from './helpers/twoStep.js';
+import { signInApi, totpCode, twoStepSecret, forgetTwoStepSecret, freshCode, forgetSession } from './helpers/twoStep.js';
 import { setAuthCode, TEST_CODE } from './helpers/accounts.js';
 
 /**
@@ -11,7 +11,8 @@ import { setAuthCode, TEST_CODE } from './helpers/accounts.js';
  * A role that asks for it (SuperAdmin, Admin and the three departments by default) gets a ticket at
  * the password, never a session; the session comes with a code from an authenticator app, at every
  * sign-in. An account sets it up at its first sign-in after its role is switched on, and nothing
- * else works until it has. A wrong code is 400, never 401, and counts toward the lockout. A lost
+ * else works until it has. A wrong code is 400, never 401, and counts toward the lockout. A code works
+ * once [1.200.0]: used again it is 400 with its own sentence, and not counted. A lost
  * phone is reset by someone else, which ends every session. There is no bypass: this suite signs in
  * with real codes, from a secret that only a fixture address can be given (e2eTwoStep.js).
  */
@@ -68,7 +69,7 @@ test.describe('Two-step sign-in', () => {
     expect(wrong.status(), 'a wrong code is 400, never 401').toBe(400);
     expect((await wrong.json()).message).toMatch(/didn't work/);
 
-    const right = await ctx.post(`${API}/auth/two-step/verify`, { data: { ticket: body.twoStep.ticket, code: totpCode(twoStepSecret('lab@enlogada.com')) } });
+    const right = await ctx.post(`${API}/auth/two-step/verify`, { data: { ticket: body.twoStep.ticket, code: await freshCode('lab@enlogada.com') } });
     expect(right.status(), await right.text()).toBe(200);
     const token = (await right.json()).data.token;
     expect((await ctx.get(`${API}/auth/me`, { headers: auth(token) })).status()).toBe(200);
@@ -120,6 +121,38 @@ test.describe('Two-step sign-in', () => {
     }
     expect(last.status(), 'the tenth wrong code locks the account').toBe(423);
     expect((await passwordStep(email)).status(), 'locked at the password too').toBe(423);
+  });
+
+  test('a code works once: used again it is refused in its own words, and not counted toward the lockout', async () => {
+    test.setTimeout(120000);
+    const { email } = await newLabAccount();
+    expect((await (await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } })).json()).data.token).toBeTruthy();
+    forgetSession(email);
+    const code = await freshCode(email);
+    const first = (await (await passwordStep(email)).json()).data.twoStep;
+    expect((await ctx.post(`${API}/auth/two-step/verify`, { data: { ticket: first.ticket, code } })).status(), 'the first time').toBe(200);
+
+    // The same code, eleven more times: each is the sentence, never a guess, so nothing locks.
+    for (let i = 0; i < 11; i += 1) {
+      const t = (await (await passwordStep(email)).json()).data.twoStep;
+      const again = await ctx.post(`${API}/auth/two-step/verify`, { data: { ticket: t.ticket, code } });
+      expect(again.status(), 'never 401').toBe(400);
+      const body = await again.json();
+      expect(body.message).toBe('That code was already used. Wait for the next one.');
+      expect(body.details?.codeUsed).toBe(true);
+    }
+    // An earlier code after a later one is refused the same way.
+    const secret = twoStepSecret(email);
+    const older = totpCode(secret, Date.now() - 30000);
+    const t2 = (await (await passwordStep(email)).json()).data.twoStep;
+    expect((await (await ctx.post(`${API}/auth/two-step/verify`, { data: { ticket: t2.ticket, code: older } })).json()).message).toMatch(/already used|didn't work/);
+
+    // Not locked: the next code signs in.
+    const next = await freshCode(email);
+    const t3 = await passwordStep(email);
+    expect(t3.status(), 'eleven reuses did not lock the account').toBe(200);
+    const done = await ctx.post(`${API}/auth/two-step/verify`, { data: { ticket: (await t3.json()).data.twoStep.ticket, code: next } });
+    expect(done.status(), await done.text()).toBe(200);
   });
 
   test('a password reset does not skip the second step', async () => {
@@ -184,7 +217,8 @@ test.describe('Two-step sign-in', () => {
     await page.locator('#two-step-code').fill('000000' === totpCode(twoStepSecret(email)) ? '111111' : '000000');
     await expect(page.getByRole('alert')).toContainText(/didn't work/);
     await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toBeNull();
-    await page.locator('#two-step-code').fill(totpCode(twoStepSecret(email)));
+    // The setup just spent this step's code, so this waits for the next one, as a person would.
+    await page.locator('#two-step-code').fill(await freshCode(email));
     await expect.poll(() => page.evaluate(() => Boolean(localStorage.getItem('token'))), { timeout: 15000 }).toBe(true);
   });
 

@@ -25,11 +25,16 @@ is: each phase's entry is written at its end, before the next one starts.
    test booked as taking no time would let a window overfill. Two inactive ultrasound tests the brief does
    not name (Abdominal Ultrasound, Breast Ultrasound) get no estimate and use this default.
 
-5. **A two-step code used twice inside its 90 seconds (Phase 6).** Options: refuse a code already used
+5. ~~**A two-step code used twice inside its 90 seconds (Phase 6).** Options: refuse a code already used
    (store the last accepted step per account); accept it. Chosen: accepted. Why: refusing needs a write
    at every sign-in and breaks two sign-ins in one 30-second step, which the suite does constantly; the
    risk it closes needs the password AND a code phished within 90 seconds. Change it: record the
-   accepted step in `users` and refuse a step at or before it (`twoStepService.verify`).
+   accepted step in `users` and refuse a step at or before it (`twoStepService.verify`).~~
+   **Struck after the run (2026-11-30), [1.200.0]:** replaced by the owner's rule, RFC 6238 section 5.2.
+   A code works once: `users.two_step_last_step` is spent with each sign-in, a code for that step or an
+   earlier one is 400 "That code was already used. Wait for the next one.", not counted toward the
+   lockout. The suite reuses a session it holds where a spec does not need a fresh sign-in and waits
+   for the next code where it does; a full run took 22.7 minutes, against 20.7 for the run just before it (about 2 minutes more).
 6. **What the suite's two-step script does to an account already set up (Phase 6, item 9).** The brief:
    "a script limited to fixture addresses that sets a known secret". Chosen: it sets the suite's known
    secret only on a fixture account NOT set up, and reports an enrolled account's own secret instead of
@@ -330,3 +335,7 @@ fixture surname as a leak (flagged once in a full run, not repeated; likely a po
      the DOH forms when available; decide check-in from the window's opening.
    - Regenerate the diagrams above, and update the paper's counts and screenshots.
    - Push the branches (this run made local commits only).
+
+## After the run (2026-11-30)
+- [1.199.0] A test longer than a window's booking minutes can be booked online (BPS w/ NST).
+- [1.200.0] A two-step code works once; decision 5 struck. A full run took 22.7 minutes, against 20.7 for the run just before it (about 2 minutes more).

@@ -2,7 +2,7 @@ const arrivalWindowRepository = require('../repositories/arrivalWindowRepository
 const clinicSettingRepository = require('../repositories/clinicSettingRepository');
 const auditService = require('./auditService');
 const {
-  windowsForDay, windowRoom, bookingMinutes, allowedByTests, minuteOf, hhmm, windowLabel,
+  windowsForDay, windowRoom, tooLongSentence, bookingMinutes, allowedByTests, minuteOf, hhmm, windowLabel,
 } = require('../utils/arrivalWindows');
 const { departmentMinutes, totalMinutes, durationLabel } = require('../utils/visitMinutes');
 
@@ -79,6 +79,11 @@ class ArrivalWindowService {
     return out;
   }
 
+  /** [1.199.0] The names of a demand's tests in these departments, for a sentence. */
+  testsIn(demand, departments) {
+    return [...new Set((demand.tests || []).filter((t) => departments.includes(t.category)).map((t) => t.name).filter(Boolean))];
+  }
+
   /** Minutes already booked, by window start ("HH:MM") and department. */
   async usedByWindow(date, excludeAppointmentId = null) {
     const rows = await arrivalWindowRepository.findBookedTests(date, excludeAppointmentId);
@@ -130,22 +135,25 @@ class ArrivalWindowService {
       let status;
       let short = [];
       if (noBookings) status = 'full';
-      else if (demand && Object.keys(demand.needed).length) ({ status, short } = windowRoom({ needed: demand.needed, used: used[time] || {}, capacity }));
+      else if (demand && Object.keys(demand.needed).length) ({ status, short } = windowRoom({ needed: demand.needed, used: used[time] || {}, capacity, windowLength: w.end - w.start }));
       else {
-        const rooms = Object.keys(capacity).map((d) => windowRoom({ needed: { [d]: 1 }, used: used[time] || {}, capacity }).status);
+        const rooms = Object.keys(capacity).map((d) => windowRoom({ needed: { [d]: 1 }, used: used[time] || {}, capacity, windowLength: w.end - w.start }).status);
         status = rooms.includes('available') ? 'available' : rooms.includes('almost') ? 'almost' : 'full';
       }
       const ruledOut = demand && !allowedByTests(w, demand.limits);
+      // [1.199.0] Longer than the window: never "full"; the sentence says it is booked at the clinic.
+      const tooLong = status === 'too_long';
       out.push({
         time,
         end: hhmm(w.end),
         label: windowLabel(w),
         morning: w.morning,
         status: ruledOut ? 'not_offered' : status,
-        available: !tooSoon && !ruledOut && status !== 'full',
+        available: !tooSoon && !ruledOut && status !== 'full' && !tooLong,
         ...(tooSoon && { tooSoon: true }),
         ...(ruledOut && { reason: demand.limits.includes('first') ? 'first_window_only' : 'morning_only' }),
-        ...(short.length && { fullIn: short }),
+        ...(short.length && !tooLong && { fullIn: short }),
+        ...(tooLong && { reason: 'too_long', message: tooLongSentence(this.testsIn(demand, short)) }),
       });
     }
     return { settings, windows: out };
@@ -172,7 +180,10 @@ class ArrivalWindowService {
     }
     const used = (await this.usedByWindow(date, excludeAppointmentId))[hhmm(window.start)] || {};
     const capacity = await this.capacityFor(window, settings);
-    const room = windowRoom({ needed: demand.needed, used, capacity });
+    const room = windowRoom({ needed: demand.needed, used, capacity, windowLength: window.end - window.start });
+    if (room.status === 'too_long') {
+      throw fail(409, tooLongSentence(this.testsIn(demand, room.short)), { tooLong: room.short });
+    }
     if (room.status === 'full') {
       throw fail(409, `This window is full for ${room.short.join(' and ')}. Choose another window, or come in as a walk-in.`, { fullIn: room.short });
     }

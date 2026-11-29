@@ -19,7 +19,7 @@ class TwoStepRepository {
 
   async findState(userId) {
     const { rows } = await db.query(
-      `SELECT u.two_step_secret, u.two_step_pending_secret, u.two_step_enabled_at,
+      `SELECT u.two_step_secret, u.two_step_pending_secret, u.two_step_enabled_at, u.two_step_last_step,
               (SELECT COUNT(*)::int FROM user_recovery_codes c WHERE c.user_id = u.id AND c.used_at IS NULL) AS recovery_left
          FROM users u WHERE u.id = $1`,
       [userId]
@@ -31,18 +31,37 @@ class TwoStepRepository {
     await db.query('UPDATE users SET two_step_pending_secret = $2 WHERE id = $1', [userId, sealedSecret]);
   }
 
-  /** The pending secret becomes the account's, with a fresh set of recovery codes. Call inside a transaction. */
-  async enable(userId, sealedSecret, recoveryHashes) {
+  /**
+   * The pending secret becomes the account's, with a fresh set of recovery codes; the step of the code
+   * that confirmed it is spent. [1.200.0] Call inside a transaction.
+   */
+  async enable(userId, sealedSecret, recoveryHashes, step = null) {
     await db.query(
-      `UPDATE users SET two_step_secret = $2, two_step_pending_secret = NULL, two_step_enabled_at = CURRENT_TIMESTAMP
+      `UPDATE users SET two_step_secret = $2, two_step_pending_secret = NULL, two_step_enabled_at = CURRENT_TIMESTAMP,
+              two_step_last_step = $3
         WHERE id = $1`,
-      [userId, sealedSecret]
+      [userId, sealedSecret, step]
     );
     await db.query('DELETE FROM user_recovery_codes WHERE user_id = $1', [userId]);
     await db.query(
       'INSERT INTO user_recovery_codes (user_id, code_hash) SELECT $1, UNNEST($2::text[])',
       [userId, recoveryHashes]
     );
+  }
+
+  /**
+   * Spends a code's time step. [1.200.0] True for exactly one caller, and only for a step LATER than the
+   * last one spent (`utils/totp.js` `isFreshStep`): a code works once (RFC 6238 section 5.2), and an
+   * earlier code never works after a later one. One statement, so two sign-ins racing with the same
+   * code cannot both pass.
+   */
+  async claimStep(userId, step) {
+    const { rowCount } = await db.query(
+      `UPDATE users SET two_step_last_step = $2
+        WHERE id = $1 AND (two_step_last_step IS NULL OR two_step_last_step < $2)`,
+      [userId, step]
+    );
+    return rowCount === 1;
   }
 
   /** Spends one recovery code. True for exactly one caller, so a code never works twice. */
@@ -58,7 +77,8 @@ class TwoStepRepository {
   /** Back to not set up: the account enrols again at its next sign-in. Call inside a transaction. */
   async reset(userId) {
     await db.query(
-      `UPDATE users SET two_step_secret = NULL, two_step_pending_secret = NULL, two_step_enabled_at = NULL
+      `UPDATE users SET two_step_secret = NULL, two_step_pending_secret = NULL, two_step_enabled_at = NULL,
+              two_step_last_step = NULL
         WHERE id = $1`,
       [userId]
     );

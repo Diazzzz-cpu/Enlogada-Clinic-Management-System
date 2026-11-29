@@ -78,7 +78,10 @@ CREATE TABLE users (
     -- never in plain text; one being set up until its first code is confirmed; when it was set up.
     two_step_secret TEXT,
     two_step_pending_secret TEXT,
-    two_step_enabled_at TIMESTAMP
+    two_step_enabled_at TIMESTAMP,
+    -- The last authenticator time step this account signed in with: a code for it, or an earlier
+    -- one, is refused, so a code works once (RFC 6238 section 5.2). [1.200.0]
+    two_step_last_step BIGINT
 );
 
 -- One-time recovery codes for two-step sign-in, as keyed hashes: shown once, each works once. [1.198.0]

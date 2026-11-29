@@ -53,6 +53,8 @@ const SlotPicker = ({
   testIds = [],
   packageIds = [],
   appointmentId = null,
+  // [1.193.0] Told the chosen window's label, for a sentence that says it ("Move to 1:00 PM to 3:00 PM").
+  onWindowLabel = null,
   // Bump to force a refetch, after a 409 on submit: the window filled while the form was open.
   refreshKey = 0,
 }) => {
@@ -140,6 +142,13 @@ const SlotPicker = ({
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (!onWindowLabel) return;
+    const chosen = slots.find((s) => s.time === time);
+    onWindowLabel(chosen ? windowLabel(chosen) : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slots, time]);
 
   // A window chosen a moment ago can fill before submit: clear it, so the form never carries a
   // choice the server will refuse.

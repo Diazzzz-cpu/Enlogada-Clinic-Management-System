@@ -8,7 +8,8 @@ import { Badge } from '../ui/badge';
 import DataBadge from '../ui/data-badge';
 import { StatusBadge } from '../ui/status-badge';
 import QrScanner from '../QrScanner';
-import { ageFromBirthdate, formatAppointmentDate, formatTime12, toDateInput, todayStr } from '../../lib/date';
+import { ageFromBirthdate, formatAppointmentDate, toDateInput, todayStr } from '../../lib/date';
+import { bookingWindowLabel } from '../../lib/arrivalWindows';
 
 /** A booking reference as the clinic issues it: `APT-` and hex digits (appointmentRepository). */
 const REFERENCE = /^apt-?[0-9a-f]{2,}$/i;
@@ -189,7 +190,7 @@ export default function WhoIsHereBox({ lookup, checkIn, disposition, arrivals, q
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-note font-semibold text-slate-900">{fullName(b)}</span>
                     <span className="block text-fine text-slate-500">
-                      {formatTime12(b.scheduled_time)} · <span className="font-mono">{b.appointment_reference}</span>
+                      {bookingWindowLabel(b)} · <span className="font-mono">{b.appointment_reference}</span>
                     </span>
                   </span>
                   {can.checkIn && (
@@ -296,7 +297,7 @@ function BookingCard({ booking, checkIn, disposition, can }) {
           {/* The API sends scheduled_date as a full ISO instant; formatting it is what keeps it from
               reading one day behind on a UTC+8 clock. */}
           <p className="m-0 text-fine text-slate-600">
-            {formatAppointmentDate(booking.scheduled_date)} at {formatTime12(booking.scheduled_time)}
+            {formatAppointmentDate(booking.scheduled_date)}, {bookingWindowLabel(booking)}
             {' · '}
             <span className="font-mono">{booking.appointment_reference}</span>
           </p>

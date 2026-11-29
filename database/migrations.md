@@ -1,5 +1,30 @@
 # Database Migration & Schema History
 
+## [1.193.0] - 2026-11-29 (Every screen, email and pass says the arrival window)
+
+No schema. [1.192.0] made a booking an arrival window; this says so everywhere a patient or the staff read it.
+
+- **One sentence**: "Come any time from 8:00 AM to 10:00 AM. Patients are served in order of arrival."
+  (`utils/arrivalWindows.js` `arrivalSentence`, mirrored in `lib/arrivalWindows.js`), with the queue number
+  given at the front desk. No exact time and no "arrive 15 minutes before" anywhere.
+- **Emails** (`appointmentEmailService`): confirmation, reschedule notice, reminder, schedule change,
+  release, HMO decision, payment verified and missed booking say the window (`windowText`, from the
+  booking's date and stored start; a start that is no window's is said as "from 9:30 AM"). The detail
+  table's "Scheduled service time" and "Recommended arrival" rows are one "Arrival window" row. A payment
+  deadline is still a time ("pay by 9:00 AM"), because it is one.
+- **Booking rows carry their window**: `arrivalWindowService.withWindows` adds `window_end` and
+  `window_label` to every booking the screens read (my-bookings, GET /appointments, the booking card's
+  verify, a new booking's reply, Online Payments' pending list). One resolveDay per date.
+- **Screens**: `AppointmentTime` (the booking pass, the portal's booking card, the confirmation) shows the
+  arrival window and the sentence; the Desk's arrivals, the booking card and "Who's here?", Today, the
+  Appointments list, Online Payments, the stranded-bookings dialog, the portal's Home caption and
+  "Moving a booking" say the window. The picker (SlotPicker) reports the chosen window's label.
+- **Paper labels kept**: "Confirm new time" and "Submit Schedule Request" are unchanged.
+- **Demo seed**: the booking pool measures each window by its tests (a fasting test is morning only), so
+  `npm run demo` books windows that take them.
+- Specs: phone-layout gains the windows, the catalogue form, the booking minutes and a booking card at 320
+  px and 130% text.
+
 ## [1.192.0] - 2026-11-29 (Arrival windows instead of appointment times)
 
 Schema with its own script, a one-time move of the bookings already made, folded into `schema.sql`:

@@ -4,10 +4,10 @@ import MetricCard from '../ui/metric-card';
 import { Panel, PanelHeader } from '../ui/panel';
 import { Button } from '../ui/button';
 import { LinesPanel, TodayColumns, TodaySection } from './TodayParts';
-import { formatTime12 } from '../../lib/date';
 import { formatDuration } from '../../lib/duration';
 import { cn } from '../../lib/utils';
 import { figureValue, minutesBetween, nextSevenDays, personName, todaysBookings } from '../../lib/today';
+import { bookingWindowLabel } from '../../lib/arrivalWindows';
 
 const BOOKING_STATE = {
   arrived: { label: 'Arrived', tone: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
@@ -86,7 +86,7 @@ export default function DeskToday({ queue, ops, bookings, hmo, hours, needs, hea
             return (
               <li key={b.id} data-testid="today-booking" className="flex items-center gap-x-3 px-5 py-2.5">
                 <span className="w-16 flex-shrink-0 text-fine font-semibold tabular-nums text-slate-500">
-                  {formatTime12(b.scheduled_time)}
+                  {bookingWindowLabel(b)}
                 </span>
                 {/* The name and its state wrap beside the time, not under it. The name has a real
                     basis: at flex-basis 0 everything "fitted" on one phone line and the name was
@@ -105,7 +105,7 @@ export default function DeskToday({ queue, ops, bookings, hmo, hours, needs, hea
                         variant="outline"
                         // The slot as well as the name: one person can hold two bookings in a day, and
                         // two buttons both called "Check in Elena Client" cannot be told apart.
-                        aria-label={`Check in ${name}, ${formatTime12(b.scheduled_time)}`}
+                        aria-label={`Check in ${name}, ${bookingWindowLabel(b)}`}
                         onClick={() => onGo?.('reception-queue', { verify: b.appointment_reference })}
                       >
                         Check in

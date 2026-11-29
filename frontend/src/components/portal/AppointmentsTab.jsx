@@ -20,6 +20,7 @@ import { formatCurrency } from '../../lib/currency';
 import { bookingDay } from '../../lib/portalSummary';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import PortalNote from './PortalNote';
+import { bookingWindowLabel } from '../../lib/arrivalWindows';
 
 // [1.167.0] Below `sm` a booking is a section of the list, not a card inside it: no frame, split
 // from the next by a line. From `sm` it keeps its card. Desktop is unchanged.
@@ -157,7 +158,7 @@ export default function AppointmentsTab({ bookings, visits = null }) {
             {/* Inline variant — this is a dense list of cards, and the stacked
                 two-line form belongs on the pass below rather than repeated in
                 every row header. */}
-            <AppointmentTime scheduledTime={appt.scheduled_time} variant="inline" />
+            <AppointmentTime scheduledTime={appt.scheduled_time} windowEnd={appt.window_end} variant="inline" />
             {/* Why it moved. [1.105.0] Most useful when the clinic moved it for them. */}
             {isOpen && appt.reschedule_reason && (
               <span className="mt-0.5 block text-fine text-slate-500">
@@ -465,7 +466,7 @@ export default function AppointmentsTab({ bookings, visits = null }) {
               onOpenChange={(open) => { if (!open) bookings.cancelRelease(); }}
               title="Release this booking?"
               description={bookings.releasing
-                ? `${formatAppointmentDate(bookings.releasing.scheduled_date)} at ${formatTime12(String(bookings.releasing.scheduled_time).slice(0, 5))} (${bookings.releasing.appointment_reference}). You won't go ahead with it, and its time is freed for someone else. This can't be undone: to come later, book again.`
+                ? `${formatAppointmentDate(bookings.releasing.scheduled_date)}, ${bookingWindowLabel(bookings.releasing)} (${bookings.releasing.appointment_reference}). You won't go ahead with it, and its time is freed for someone else. This can't be undone: to come later, book again.`
                 : ''}
               confirmLabel="Release booking"
               onConfirm={bookings.confirmRelease}

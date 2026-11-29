@@ -7,7 +7,8 @@ import EmptyState from '../ui/empty-state';
 import { SkeletonList } from '../ui/skeleton';
 import RescheduleDialog from '../booking/RescheduleDialog';
 import api from '../../config/api';
-import { formatTime12, formatAppointmentDate } from '../../lib/date';
+import { formatAppointmentDate } from '../../lib/date';
+import { bookingWindowLabel } from '../../lib/arrivalWindows';
 
 /**
  * The bookings a closed or shortened day leaves without a slot, each with Move. [1.123.0]
@@ -71,7 +72,7 @@ export default function AffectedBookingsDialog({ date, weekday = null, onOpenCha
                   <div className="min-w-0">
                     <p className="m-0 text-note font-semibold text-ink">
                       {weekday && `${formatAppointmentDate(b.scheduled_date)} · `}
-                      {formatTime12(String(b.scheduled_time).slice(0, 5))} · {b.first_name} {b.last_name}
+                      {bookingWindowLabel(b)} · {b.first_name} {b.last_name}
                     </p>
                     <p className="m-0 flex flex-wrap items-center gap-1.5 text-fine text-slate-500">
                       <span className="font-mono">{b.appointment_reference}</span>

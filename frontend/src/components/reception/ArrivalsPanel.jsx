@@ -8,7 +8,7 @@ import EmptyState from '../ui/empty-state';
 import { SkeletonRows } from '../ui/skeleton';
 import Pagination from '../ui/pagination';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
-import { formatTime12 } from '../../lib/date';
+import { bookingWindowLabel } from '../../lib/arrivalWindows';
 
 const PAGE_SIZE = 8;
 
@@ -81,7 +81,7 @@ export default function ArrivalsPanel({ arrivals, canCheckIn, onCheckIn, canResc
                 return (
                   <TableRow key={b.id} data-testid="arrival-row">
                     <TableCell label="Time" className="whitespace-nowrap font-semibold text-slate-900">
-                      {formatTime12(b.scheduled_time)}
+                      {bookingWindowLabel(b)}
                     </TableCell>
                     <TableCell label="Patient Name" className="font-semibold text-slate-900">
                       {name}
@@ -133,7 +133,7 @@ export default function ArrivalsPanel({ arrivals, canCheckIn, onCheckIn, canResc
             not listed above. Named, so a patient who comes anyway is not a surprise. */}
         {!arrivals.error && lapsed.length > 0 && (
           <p data-testid="arrivals-lapsed" className="m-0 border-t border-line px-4 py-2.5 text-fine text-slate-500">
-            Not listed: {lapsed.map((b) => `${b.first_name} ${b.last_name} (${formatTime12(b.scheduled_time)})`).join(', ')}.{' '}
+            Not listed: {lapsed.map((b) => `${b.first_name} ${b.last_name} (${bookingWindowLabel(b)})`).join(', ')}.{' '}
             {lapsed.length === 1 ? 'The booking was' : 'These bookings were'} not paid in time, so the slot was released.
             If they come, start a walk-in visit.
           </p>

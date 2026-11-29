@@ -26,7 +26,7 @@ async function patient(ctx) {
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
   const profile = (await (await ctx.post(`${API}/patients`, {
     headers: auth(token),
-    data: {
+    data: { thisIsMe: true,
       patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),
       firstName: person.firstName, lastName: person.lastName, birthdate: '1988-07-02', sex: 'Male',
       address: 'Bugo, Cagayan de Oro City', contactNumber: FIXTURE_CONTACT, emergencyContact: '', email,

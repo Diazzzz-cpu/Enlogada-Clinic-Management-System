@@ -44,7 +44,7 @@ test.describe('a booking joins the queue at check-in', () => {
     const selfPay = types.find((t) => t.name === 'Self Pay') || types[0];
     const patient = (await (await ctx.post(`${API}/patients`, {
       headers: auth(patientToken),
-      data: {
+      data: { thisIsMe: true,
         patientTypeId: selfPay.id, firstName: person.firstName, lastName: person.lastName,
         birthdate: '1987-05-21', sex: 'Male', contactNumber: FIXTURE_CONTACT,
       },

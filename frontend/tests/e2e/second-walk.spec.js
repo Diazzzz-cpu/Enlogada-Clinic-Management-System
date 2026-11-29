@@ -219,7 +219,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     const email = `second-walk-open-${Date.now()}@enlogada-e2e.test`;
     const { token } = await registerClient(ctx, { ...person, email, password: 'Password123!' });
     const profile = (await (await ctx.post(`${API}/patients`, {
-      headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT },
+      headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT, thisIsMe: true },
     })).json()).data.patient;
     const date = nthWorkingDay(31);
     const slot = (await (await ctx.get(`${API}/appointments/availability?date=${date}`, { headers: auth(desk) })).json()).data.slots.find((s) => s.available);
@@ -544,7 +544,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     const client = await registerClient(ctx, { ...fixturePerson(), email: `second-walk-note-${Date.now()}@enlogada-e2e.test`, password: 'Password123!' });
     const who = fixturePerson();
     const profile = (await (await ctx.post(`${API}/patients`, {
-      headers: auth(client.token), data: { firstName: who.firstName, lastName: who.lastName, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT },
+      headers: auth(client.token), data: { firstName: who.firstName, lastName: who.lastName, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT, thisIsMe: true },
     })).json()).data.patient;
     const date = nthWorkingDay(32);
     const slot = (await (await ctx.get(`${API}/appointments/availability?date=${date}`, { headers: auth(desk) })).json()).data.slots.find((x) => x.available);

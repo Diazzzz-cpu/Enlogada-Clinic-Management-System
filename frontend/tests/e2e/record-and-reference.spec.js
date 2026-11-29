@@ -50,7 +50,7 @@ test.describe('Records and references [1.152.0]', () => {
     const typeId = await patientTypeId(ctx, API, token, 'Self Pay');
     const profile = (await (await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: {
+      data: { thisIsMe: true,
         patientTypeId: typeId, firstName: person.firstName, lastName: person.lastName, birthdate: '1985-06-06', sex: 'Female',
         address: 'Bugo, Cagayan de Oro City', contactNumber: FIXTURE_CONTACT, emergencyContact: '',
       },

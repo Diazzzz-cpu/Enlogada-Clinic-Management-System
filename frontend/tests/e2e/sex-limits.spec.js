@@ -200,7 +200,7 @@ test.describe('the patient', () => {
     client = (await registerClient(ctx, { ...person, ...account })).token;
     const created = await ctx.post(`${API}/patients`, {
       headers: auth(client),
-      data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1990-07-21', sex: 'Male' },
+      data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1990-07-21', sex: 'Male' },
     });
     expect(created.status(), await created.text()).toBe(201);
     maleProfile = (await created.json()).data.patient;

@@ -142,7 +142,7 @@ test.describe('A day of money [1.172.0]', () => {
     const person = fixturePerson();
     const { token } = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
     const owner = (await (await ctx.post(`${API}/patients`, {
-      headers: auth(token), data: { patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1992-09-09', sex: 'Male', contactNumber: FIXTURE_CONTACT },
+      headers: auth(token), data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1992-09-09', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
     const booked = await ctx.post(`${API}/appointments`, {
       headers: auth(token), multipart: appointmentForm({ patientId: owner.id, scheduledDate: nthWorkingDay(253), scheduledTime: '09:00', testIds: [labTests[4].id] }),

@@ -40,7 +40,7 @@ test('booking, confirming, moving and adding a profile fit a phone, nothing cut 
   const auth = { Authorization: `Bearer ${token}` };
   await ctx.post(`${API}/patients`, {
     headers: auth,
-    data: { patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
+    data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
   });
 
   try {

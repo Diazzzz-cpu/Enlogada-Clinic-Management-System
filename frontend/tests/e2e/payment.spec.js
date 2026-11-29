@@ -52,7 +52,7 @@ async function registerClientWithPatient(apiContext, prefix, patientTypeName = '
 
   const patientRes = await apiContext.post(`${API}/patients`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { patientTypeId: patientType.id, ...person, birthdate: '1990-01-01', sex: 'Male', address: 'Bugo, Cagayan de Oro City', contactNumber: '', emergencyContact: '' },
+    data: { thisIsMe: true, patientTypeId: patientType.id, ...person, birthdate: '1990-01-01', sex: 'Male', address: 'Bugo, Cagayan de Oro City', contactNumber: '', emergencyContact: '' },
   });
   const patient = (await patientRes.json()).data.patient;
 

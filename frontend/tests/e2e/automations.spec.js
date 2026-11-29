@@ -73,7 +73,7 @@ test.describe('What the server does by itself', () => {
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
     const patient = (await (await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: {
+      data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1987-03-11', sex: 'Female',
         address: 'Bugo, Cagayan de Oro City', contactNumber: FIXTURE_CONTACT, emergencyContact: '',
       },

@@ -4,7 +4,7 @@ import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.j
 import { registerClient } from './helpers/accounts.js';
 import { runScript } from './helpers/backendScript.js';
 import { patientTypeId } from './helpers/patients.js';
-import { invite, myInvitations, accept, confirmEmail } from './helpers/invitations.js';
+import { invite, myInvitations, accept } from './helpers/invitations.js';
 import { appointmentForm, dayWithNoBooking } from './helpers/booking.js';
 import { signIn } from './helpers/auth.js';
 import { openPortalTab } from './helpers/portal.js';
@@ -101,7 +101,7 @@ test.describe('once the rule has begun', () => {
 
     // The portal says it in words, not as a failure.
     await signIn(page, email, PASSWORD);
-    await page.getByRole('button', { name: 'Active patient profile' }).click();
+    await page.getByRole('combobox', { name: 'Active patient profile' }).first().click();
     await page.getByRole('option', { name: /Teo Reyes/ }).click();
     await openPortalTab(page, 'results');
     await expect(page.getByTestId('results-adult-record')).toContainText('18 or over');
@@ -115,8 +115,8 @@ test.describe('once the rule has begun', () => {
 
   test('accepting: an adult only as the owner; a patient who cannot decide may go to a family member', async () => {
     const reception = (await (await ctx.post(`${API}/auth/login`, { data: { email: 'receptionist@enlogada.com', password: PASSWORD } })).json()).data.token;
+    // registerClient proves the address with the sign-up code, so the invitation can be accepted.
     const { email, token } = await ownerAccount();
-    await confirmEmail(ctx, API, token, email);
     const walkIn = async () => {
       const person = fixturePerson();
       const r = await ctx.post(`${API}/patients`, {

@@ -260,7 +260,7 @@ test.describe('Refunds [1.155.0]', () => {
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
     const profile = (await (await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: {
+      data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'), firstName: person.firstName, lastName: person.lastName,
         birthdate: '1990-03-14', sex: 'Female', address: 'Bugo', contactNumber: FIXTURE_CONTACT,
       },
@@ -308,7 +308,7 @@ test.describe('Refunds [1.155.0]', () => {
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
     const profile = (await (await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: {
+      data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'), firstName: person.firstName, lastName: person.lastName,
         birthdate: '1990-03-14', sex: 'Female', address: 'Bugo', contactNumber: FIXTURE_CONTACT,
       },
@@ -395,7 +395,7 @@ test.describe('Refunds [1.155.0]', () => {
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
     const profile = (await (await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: {
+      data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'), firstName: person.firstName, lastName: person.lastName,
         birthdate: '1990-03-14', sex: 'Female', address: 'Bugo', contactNumber: FIXTURE_CONTACT,
       },

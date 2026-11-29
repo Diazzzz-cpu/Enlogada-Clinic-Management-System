@@ -68,7 +68,7 @@ test.describe('Processes that make sense', () => {
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
     const patient = (await (await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: {
+      data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),
         ...person, birthdate: '1992-02-02', sex: 'Male', contactNumber: FIXTURE_CONTACT,
       },

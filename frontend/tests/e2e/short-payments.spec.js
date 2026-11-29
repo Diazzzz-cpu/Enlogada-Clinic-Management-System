@@ -162,7 +162,7 @@ test('two transfers at most from the patient; the clinic records the rest, and o
   const client = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
   const patient = (await (await ctx.post(`${API}/patients`, {
     headers: auth(client.token),
-    data: { patientTypeId: await patientTypeId(ctx, API, client.token), ...person, birthdate: '1985-05-05', sex: 'Female', contactNumber: FIXTURE_CONTACT },
+    data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, client.token), ...person, birthdate: '1985-05-05', sex: 'Female', contactNumber: FIXTURE_CONTACT },
   })).json()).data.patient;
   // The first day from a random start that has a free slot (a day may be closed or full).
   let date;

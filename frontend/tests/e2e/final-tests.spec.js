@@ -122,7 +122,7 @@ test.describe('Final tests, then a final receipt', () => {
     const { token: client } = await registerClient(ctx, { ...person, email, password: PASSWORD });
     const profile = await ctx.post(`${API}/patients`, {
       headers: auth(client),
-      data: {
+      data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, client, 'Self Pay'),
         ...person, birthdate: '1990-01-15', sex: 'Male', contactNumber: FIXTURE_CONTACT,
       },

@@ -209,7 +209,7 @@ test.describe('X-ray: reported here, like every department', () => {
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
     const own = (await (await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: {
+      data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),
         firstName: person.firstName, lastName: person.lastName, birthdate: '1979-05-14', sex: 'Female',
         address: 'Bugo, Cagayan de Oro City', contactNumber: FIXTURE_CONTACT, emergencyContact: '',

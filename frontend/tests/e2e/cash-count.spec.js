@@ -60,7 +60,7 @@ test.describe('The cash count', () => {
     const { token } = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
     const patient = (await (await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: {
+      data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token), firstName: person.firstName, lastName: person.lastName,
         birthdate: '1982-08-21', sex: 'Male', address: 'Bugo, Cagayan de Oro City', contactNumber: FIXTURE_CONTACT, emergencyContact: '',
       },

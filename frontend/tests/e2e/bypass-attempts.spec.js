@@ -40,7 +40,7 @@ test('what the screens refuse, the server refuses to anyone who skips them', asy
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const patient = (await (await ctx.post(`${API}/patients`, { headers: auth(token), data: { patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT } })).json()).data.patient;
+    const patient = (await (await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT } })).json()).data.patient;
     return { email, token, patient, person };
   };
   const A = await newPatient();
@@ -107,7 +107,11 @@ test('what the screens refuse, the server refuses to anyone who skips them', asy
   await shouldRefuse('A gives feedback on B visit', ctx.post(`${API}/feedback/visits/${bVisit.id}`, { headers: a, data: { answers: {} } }));
   await shouldRefuse('A reads B portal access', ctx.get(`${API}/patients/${B.patient.id}/portal-access`, { headers: a }));
   const mine = (await (await ctx.get(`${API}/patients/my-profiles`, { headers: a })).json()).data;
-  if (JSON.stringify(mine).includes(B.person.lastName)) findings.push('A sees B in my-profiles');
+  // B's record by its id, and by B's surname unless A shares it (the fixture pool repeats surnames, which
+  // flagged once in a full run on 2026-11-29 and not in the run of this spec before it).
+  const mineIds = (mine.patients || []).map((p) => p.id);
+  if (mineIds.includes(B.patient.id)) findings.push('A sees B in my-profiles');
+  else if (B.person.lastName !== A.person.lastName && JSON.stringify(mine).includes(B.person.lastName)) findings.push('A sees B in my-profiles');
   const myBookings = (await (await ctx.get(`${API}/appointments/my-bookings`, { headers: a })).json()).data.bookings || [];
   if (myBookings.some((x) => x.id === bAppt.id)) findings.push('A sees B booking in my-bookings');
 

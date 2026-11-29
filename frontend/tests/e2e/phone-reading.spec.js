@@ -32,7 +32,7 @@ test('a released report on a phone shows the patient\'s whole name, birthday and
   const [desk, lab] = await Promise.all(['receptionist@enlogada.com', 'lab@enlogada.com'].map(login));
   const patient = (await (await ctx.post(`${API}/patients`, {
     headers: auth(token),
-    data: { patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-09-30', sex: 'Female', contactNumber: FIXTURE_CONTACT },
+    data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-09-30', sex: 'Female', contactNumber: FIXTURE_CONTACT },
   })).json()).data.patient;
   const labTest = (await (await ctx.get(`${API}/tests`)).json()).data.tests.find((t) => t.category_name === 'Laboratory' && t.is_active);
   const visit = (await (await ctx.post(`${API}/visits`, { headers: auth(desk), data: { patientId: patient.id, visitType: 'Walk in', testIds: [labTest.id] } })).json()).data.visit;
@@ -61,7 +61,7 @@ test('the booking\'s "Before your visit" comes before the pinned Next button, no
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
   await ctx.post(`${API}/patients`, {
     headers: auth(token),
-    data: { patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Female', contactNumber: FIXTURE_CONTACT },
+    data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Female', contactNumber: FIXTURE_CONTACT },
   });
   const prepared = (await (await ctx.get(`${API}/tests`)).json()).data.tests.find((t) => t.is_active && t.preparation);
   await ctx.dispose();

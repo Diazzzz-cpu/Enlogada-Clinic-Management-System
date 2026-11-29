@@ -104,7 +104,7 @@ async function patientBooking() {
   const client = await registerClient(ctx, { ...person, email, password: PASSWORD });
   const patient = (await (await ctx.post(`${API}/patients`, {
     headers: auth(client.token),
-    data: { patientTypeId: await patientTypeId(ctx, API, client.token), ...person, birthdate: '1987-07-07', sex: 'Male', contactNumber: FIXTURE_CONTACT },
+    data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, client.token), ...person, birthdate: '1987-07-07', sex: 'Male', contactNumber: FIXTURE_CONTACT },
   })).json()).data.patient;
   let date;
   let slot;
@@ -242,7 +242,7 @@ test('one patient\'s payments are one dropdown, earliest appointment first, each
   const client = await registerClient(ctx, { ...person, email, password: PASSWORD });
   const patient = (await (await ctx.post(`${API}/patients`, {
     headers: auth(client.token),
-    data: { patientTypeId: await patientTypeId(ctx, API, client.token), ...person, birthdate: '1986-06-06', sex: 'Female', contactNumber: FIXTURE_CONTACT },
+    data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, client.token), ...person, birthdate: '1986-06-06', sex: 'Female', contactNumber: FIXTURE_CONTACT },
   })).json()).data.patient;
   const cashier = await loginAs(ctx, CREDS.cashier);
 

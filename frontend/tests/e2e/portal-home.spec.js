@@ -38,7 +38,7 @@ async function clientWithUnpaidBooking() {
   const patient = (await (await ctx.post(`${API}/patients`, {
     headers,
     data: {
-      patientTypeId: selfPay.id, firstName: person.firstName, lastName: person.lastName,
+      thisIsMe: true, patientTypeId: selfPay.id, firstName: person.firstName, lastName: person.lastName,
       birthdate: '1990-01-01', sex: 'Female', address: 'Bugo, Cagayan de Oro City',
       contactNumber: '', emergencyContact: '',
     },

@@ -35,7 +35,8 @@ async function clientWithProfile(ctx, { birthdate = '1990-03-14' } = {}) {
   const profile = (await (await ctx.post(`${API}/patients`, {
     headers: auth(token),
     data: {
-      patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),
+      // [1.187.0] The account's own profile: one adult per account.
+      thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),
       firstName: person.firstName, lastName: person.lastName, birthdate, sex: 'Female',
       address: 'Bugo, Cagayan de Oro City', contactNumber: FIXTURE_CONTACT, emergencyContact: '',
     },

@@ -50,7 +50,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
     const { token } = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
     const patient = (await (await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: { patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
+      data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
     return { token, patient };
   };

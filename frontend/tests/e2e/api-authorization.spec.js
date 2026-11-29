@@ -42,7 +42,7 @@ async function registerAndLoginClient(apiContext, prefix) {
 
   const patientRes = await apiContext.post(`${API}/patients`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: {
+    data: { thisIsMe: true,
       // Self Pay by name. Was `2` — 'Private' — which [1.23.0] turned into "a physician referred
       // them", so it began demanding a referring physician this fixture has no reason to carry.
       patientTypeId: await selfPayTypeId(apiContext, API, token),

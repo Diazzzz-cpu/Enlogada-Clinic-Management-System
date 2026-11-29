@@ -91,7 +91,7 @@ test.describe('Payment first, for every booking', () => {
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
     const patient = (await (await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: { patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT },
+      data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
     client = { token, patient, email };
     providerId = (await (await ctx.get(`${API}/hmo/providers`, { headers: auth(token) })).json()).data.providers[0].id;

@@ -47,7 +47,7 @@ test.describe('Corrections [1.156.0]', () => {
     const { token, user } = await registerClient(ctx, { ...person, email, password: PASSWORD });
     const created = await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: {
+      data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),
         ...person, birthdate: '1984-06-14', sex: 'Female', contactNumber: FIXTURE_CONTACT,
       },

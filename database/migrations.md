@@ -1,5 +1,9 @@
 # Database Migration & Schema History
 
+## [1.186.0] - 2026-11-29 (The demo seed owns the demo family)
+
+No schema. `seedDemoScenario.js` booked for whatever profiles `client@enlogada.com` happened to hold, and `resetDemoData.js` keeps them, so a record a test run had changed stayed changed: Elena Cabrera's read Male (since 24 Nov), and since [1.183.0] she could not book a female-only test. The seed now owns the family (`DEMO_FAMILY`, `ensureDemoFamily`): Elena Cabrera (Female, 1998-10-07) and her son Noah (Male, 2017-02-14) are added from the account when missing, and a record whose sex is wrong is corrected through the desk's correction route (a record with a released report is the desk's to correct, [1.152.0]). The visits and bookings find them by name, not by their place in the list. Run twice, it changes nothing the second time.
+
 ## [1.185.0] - 2026-11-29 (A package's own sex limit, built and left unset)
 
 One column and a CHECK, with their own script, folded into `schema.sql`:

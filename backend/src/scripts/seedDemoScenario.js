@@ -439,6 +439,48 @@ const callMultipart = async (path, { token, fields = {}, files = {} }) => {
 const login = async (email) =>
   (await call('/auth/login', { method: 'POST', body: { email, password: PASSWORD } })).data.token;
 
+/**
+ * The demo patient's family, owned by the seed. [1.186.0] The seed used to book for whatever profiles
+ * client@enlogada.com happened to hold, and the reset keeps them, so a record a test run had changed
+ * stayed changed: Elena's read Male, and since [1.183.0] she could not book a female-only test. Each
+ * member is created when missing and put right when their sex is wrong, through the patient's own add
+ * and the desk's correction (a record with a released report is corrected at the desk, [1.152.0]).
+ * The visits below name them by their index here (0 Elena, 1 Noah) and find them by name.
+ */
+const DEMO_FAMILY = [
+  { firstName: 'Elena', lastName: 'Cabrera', sex: 'Female', birthdate: '1998-10-07' },
+  { firstName: 'Noah', lastName: 'Cabrera', sex: 'Male', birthdate: '2017-02-14' },
+];
+
+async function ensureDemoFamily(familyToken, deskToken) {
+  const ymd = (value) => {
+    const d = new Date(value);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const have = (await call('/patients/my-profiles', { token: familyToken })).data.patients || [];
+  for (const m of DEMO_FAMILY) {
+    const found = have.find((p) => p.first_name === m.firstName && p.last_name === m.lastName);
+    if (!found) {
+      await call('/patients', {
+        method: 'POST', token: familyToken,
+        body: { firstName: m.firstName, lastName: m.lastName, birthdate: m.birthdate, sex: m.sex },
+      });
+      logger.info(`Demo family: added ${m.firstName} ${m.lastName} to client@enlogada.com.`);
+    } else if (found.sex !== m.sex) {
+      await call(`/patients/${found.id}`, {
+        method: 'PUT', token: deskToken,
+        body: {
+          patientTypeId: found.patient_type_id, firstName: found.first_name, lastName: found.last_name,
+          birthdate: ymd(found.birthdate), sex: m.sex, address: found.address, contactNumber: found.contact_number,
+          emergencyContactName: found.emergency_contact_name, emergencyContactNumber: found.emergency_contact_number,
+          email: found.email,
+        },
+      });
+      logger.info(`Demo family: ${m.firstName} ${m.lastName}'s record said ${found.sex}; corrected to ${m.sex}.`);
+    }
+  }
+}
+
 const pick = (arr, i) => arr[i % arr.length];
 const dateStr = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -998,6 +1040,7 @@ async function main() {
   // backdated with the rest below, on days the clinic is open.
   {
     const familyToken = await login('client@enlogada.com');
+    await ensureDemoFamily(familyToken, tok.receptionist);
     const family = (await call('/patients/my-profiles', { token: familyToken })).data.patients || [];
     const openDay = (wanted) => {
       for (let ago = wanted; ; ago++) {
@@ -1015,7 +1058,9 @@ async function main() {
       { who: 1, ago: 20, notes: 'School requirement', tests: [CBC, UA], pay: CASH_METHOD },
     ];
     for (const [n, plan] of visitsFor.entries()) {
-      const prof = family[plan.who];
+      // By name, not position: another profile on the account would shift the list. [1.186.0]
+      const wanted = DEMO_FAMILY[plan.who];
+      const prof = family.find((p) => p.first_name === wanted.firstName && p.last_name === wanted.lastName);
       if (!prof) continue;
       const birthdate = localDate(prof.birthdate);
       const key = `${prof.first_name} ${prof.last_name}`;
@@ -1250,7 +1295,11 @@ async function main() {
 
   // ── Appointments: the demo patient's online bookings, and the front desk's ────────────────
   const client = await login('client@enlogada.com');
-  const profiles = (await call('/patients/my-profiles', { token: client })).data.patients;
+  // Elena first, by name [1.186.0]: the bookings below take profiles[0], and another profile on the
+  // account could sort ahead of her.
+  const profiles = [...(await call('/patients/my-profiles', { token: client })).data.patients]
+    .sort((a, b) => Number(b.first_name === DEMO_FAMILY[0].firstName && b.last_name === DEMO_FAMILY[0].lastName)
+      - Number(a.first_name === DEMO_FAMILY[0].firstName && a.last_name === DEMO_FAMILY[0].lastName));
   const openSlots = async (date, token, after = null) => {
     const slots = (await call(`/appointments/availability?date=${dateStr(date)}`, { token })).data.slots || [];
     return slots

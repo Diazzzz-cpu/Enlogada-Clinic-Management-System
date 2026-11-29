@@ -36,6 +36,10 @@ function piecesFor(amount) {
   return { pieces: { 1000: thousands, 1: pesos - thousands * 1000 }, ...(centavos ? { loose: centavos } : {}) };
 }
 
+// Today's row for the shared drawer. A day once counted per cashier (second-walk switches the setting
+// and back) keeps those rows too, named, and they sort first. [1.162.0]
+const sharedToday = (list) => list.days.find((d) => d.drawerName === null);
+
 test.describe('The cash count', () => {
   /** @type {import('playwright/test').APIRequestContext} */
   let ctx;
@@ -168,8 +172,8 @@ test.describe('The cash count', () => {
     expect(replaced.length).toBe(counted.replaced.length + 1);
 
     const list = (await (await ctx.get(`${API}/cash-counts`, { headers: auth(clinicAdmin), params: { startDate: today(), endDate: today() } })).json()).data;
-    expect(list.days[0].recounts).toBeGreaterThanOrEqual(1);
-    expect(list.days[0].count.outcome).toBe('balanced');
+    expect(sharedToday(list).recounts).toBeGreaterThanOrEqual(1);
+    expect(sharedToday(list).count.outcome).toBe('balanced');
   });
 
   test('a payment taken after the count does not change the count; it is named beside it', async () => {
@@ -187,7 +191,7 @@ test.describe('The cash count', () => {
     expect(after.takenAfter).toBeCloseTo(amount, 2);
 
     const list = (await (await ctx.get(`${API}/cash-counts`, { headers: auth(clinicAdmin), params: { startDate: today(), endDate: today() } })).json()).data;
-    expect(list.days[0].takenAfter).toBeCloseTo(amount, 2);
+    expect(sharedToday(list).takenAfter).toBeCloseTo(amount, 2);
   });
 
   test('the Cash Count screen states the difference as it is counted, and will not save it unexplained', async ({ page }) => {

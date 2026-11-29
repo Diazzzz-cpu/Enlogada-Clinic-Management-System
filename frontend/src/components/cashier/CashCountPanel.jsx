@@ -198,7 +198,7 @@ function SavedCount({ count, onPrint }) {
               {replaced.map((r) => (
                 <li key={r.id} className="rounded-lg border border-line px-3 py-2 text-fine text-slate-600">
                   <span className="font-semibold text-slate-900">{formatCurrency(r.counted)}: {outcomeWords(r.difference)}</span>
-                  {' '}<span className="whitespace-nowrap">{r.countedBy}, <DateTime value={r.countedAt} /></span>
+                  {' '}<span className="sm:whitespace-nowrap">{r.countedBy}, <DateTime value={r.countedAt} /></span>
                   {r.note && <span className="block">{r.note}</span>}
                 </li>
               ))}

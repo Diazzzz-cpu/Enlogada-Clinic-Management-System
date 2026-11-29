@@ -54,9 +54,9 @@ export default function CollectionsStrip({ queue }) {
 }
 
 const Figure = ({ label, value, lead = false, tone }) => (
-  <span className="whitespace-nowrap">
+  <span className="sm:whitespace-nowrap">
     {label}{' '}
-    <b className={`${lead ? 'text-lead' : 'text-note'} font-extrabold tabular-nums ${tone === 'rose' ? 'text-rose-700' : 'text-slate-900'}`}>
+    <b className={`whitespace-nowrap ${lead ? 'text-lead' : 'text-note'} font-extrabold tabular-nums ${tone === 'rose' ? 'text-rose-700' : 'text-slate-900'}`}>
       {value}
     </b>
   </span>

@@ -140,6 +140,8 @@ node src/scripts/migratePortalTour.js            # [1.189.0] users.tour_seen_at 
 node src/scripts/migrateArrivalWindows.js        # [1.192.0] tests.estimated_minutes + window_limit, window_booking_minutes, 5 settings (--rollback reverses it)
 node src/scripts/moveBookingsToWindows.js        # [1.192.0] dry run; --confirm moves each booking from today on to its window's start (--rollback puts each back)
 node src/scripts/migratePriorityQueue.js         # [1.194.0] PWD ID on the record, pregnant and the priority stamp on the visit (--rollback reverses it)
+node src/scripts/migrateResultRetention.js       # [1.196.0] test_results.purged_at (--rollback REFUSES once anything is purged)
+node src/scripts/pruneResults.js                 # [1.196.0] dry run of result retention; nothing is purged while no period is set (--confirm: the clinic's own period only)
 
 # Clear accumulated E2E/fixture traffic, keeping reference data and seeded accounts.
 # Dry-run by default; --confirm actually deletes. Refuses to run under NODE_ENV=production.
@@ -1114,6 +1116,10 @@ the pair also carries a legend and names both series in its tooltip; colour is n
 encoding. Median and p90 share one hue at two lightnesses because they are one distribution.
 
 **One shared drawer, or one per cashier.** `[1.162.0]` Super Admin → Payment Methods → Cash drawers (`clinic_settings`). Per cashier, each counts only the receipts they took (`cash_counts.drawer_of`, NULL for the shared drawer) and the days list has a row per day and cashier. Below, "one drawer" means the default.
+
+**Result retention is built and OFF; the 10-year rule stands until a period is set.** `[1.196.0]` `clinic_settings.result_retention_days` is unset, so nothing is purged. Set, the daily retention pass purges a RELEASED report version that many days after release: its file, `file_path`, `file_original_name`, `findings` and `remarks` go; the row, its dates, who released it and its verification code stay, stamped `purged_at`, one `result.purged` line each. Never a draft, never a withdrawn report, never a file another version names. A purged report is its own state (410, `details.purged`, "no longer kept online, ask the clinic"), not "no report here". Backups keep a purged file 30 days. Dry run: `pruneResults.js`. What patient data the system holds and why: `docs/PATIENT_DATA_INVENTORY.md`.
+
+**Super Admin → Regulatory Reports.** `[1.197.0]` Tests performed by service and month for a year (first authorised report, or an X-ray marked done), one printed A4 page per department, and the licensed staff roster with expiry dates; print and Excel like the other reports, Super Admin by role. Built from the clinic's own records and never labelled an official DOH form.
 
 **Records are kept 10 years, then archived, never deleted.** `[1.162.0]` Steven's rule. The daily retention pass archives a record with no visit, edit or booking ahead for 10 years (`patient.auto_archived`, `RECORD_AUTO_ARCHIVE=off` stops it); the Archive button still works any time, and an edit or a restore counts as activity. The Activity Log's own window went from 7 years to 10 to match. **The system runs online:** `docs/DEPLOYMENT.md`.
 

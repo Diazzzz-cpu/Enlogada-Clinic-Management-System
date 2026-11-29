@@ -496,6 +496,14 @@ class ResultService {
       ? await resultRepository.findLatestAuthorisedByVisitTestId(visitTestId)
       : await resultRepository.findResultByVisitTestId(visitTestId);
 
+    // [1.196.0] Purged after the clinic's retention period: its own state, not "no report here". The
+    // record, its dates and its verification code stay; the file does not.
+    if (result?.purged_at) {
+      const error = new Error('This report is no longer kept online. Please ask the clinic for a copy.');
+      error.statusCode = 410;
+      error.details = { purged: true, purgedAt: result.purged_at };
+      throw error;
+    }
     if (!result || !result.file_path) {
       const error = new Error('No uploaded file exists for this result.');
       error.statusCode = 404;

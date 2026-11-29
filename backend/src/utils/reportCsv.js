@@ -337,6 +337,50 @@ function analyticsCsv(report, startDate, endDate) {
   return toCsvSections(sections, rangeMeta('Clinic Analytics', startDate, endDate));
 }
 
+// ── [1.197.0] Regulatory reports ────────────────────────────────────────────────────────────
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const TESTS_BY_MONTH = [
+  { key: 'test', header: 'Service', format: f.text },
+  ...MONTH_NAMES.map((m, i) => ({ key: `m${i}`, header: m, format: f.integer })),
+  { key: 'total', header: 'Total', format: f.integer },
+];
+
+/** Tests performed by service and month: a section per department, its total last. */
+function testsPerformedCsv(report, startDate, endDate) {
+  const flat = (t) => ({ test: t.test, total: t.total, ...Object.fromEntries(t.months.map((n, i) => [`m${i}`, n])) });
+  return toCsvSections(
+    report.departments.map((d) => ({
+      title: d.department === 'Xray' ? 'X-Ray' : d.department,
+      rows: [...d.tests.map(flat), flat({ test: 'Total', months: d.months, total: d.total })],
+      columns: TESTS_BY_MONTH,
+    })),
+    [...rangeMeta(`Tests Performed, ${report.year}`, startDate, endDate), ['Note', report.note]]
+  );
+}
+
+const LICENCE_ROSTER = [
+  { key: 'holder', header: 'Name', format: f.text },
+  { key: 'profession', header: 'Profession', format: f.text },
+  { key: 'licenseNumber', header: 'Licence Number', format: f.text },
+  { key: 'expiresOn', header: 'Expires', format: f.date },
+  { key: 'expired', header: 'Expired', format: f.text },
+  { key: 'signsFor', header: 'Signs For', format: f.text },
+];
+
+/** The licensed staff roster. */
+function licenceRosterCsv(report, startDate, endDate) {
+  return toCsvSections([{
+    title: 'PRC Licences',
+    rows: report.licences.map((l) => ({
+      ...l,
+      expired: l.state === 'expired' ? 'Yes' : 'No',
+      signsFor: (l.signsFor || []).map((d) => (d === 'Xray' ? 'X-Ray' : d)).join('; '),
+    })),
+    columns: LICENCE_ROSTER,
+  }], [...rangeMeta('Licensed Staff Roster', startDate, endDate), ['Note', report.note]]);
+}
+
 module.exports = {
   summaryCsv,
   operationsCsv,
@@ -345,4 +389,6 @@ module.exports = {
   hmoClaimsCsv,
   staffWorkloadCsv,
   analyticsCsv,
+  testsPerformedCsv,
+  licenceRosterCsv,
 };

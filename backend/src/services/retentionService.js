@@ -6,7 +6,8 @@ const hmoRepository = require('../repositories/hmoRepository');
 const auditService = require('./auditService');
 const patientRepository = require('../repositories/patientRepository');
 const env = require('../config/environment');
-const { HMO_CARD_UPLOAD_ROOT } = require('../config/upload');
+const { HMO_CARD_UPLOAD_ROOT, UPLOAD_ROOT: RESULTS_UPLOAD_ROOT } = require('../config/upload');
+const resultRepository = require('../repositories/resultRepository');
 const logger = require('../config/logger');
 
 /**
@@ -88,18 +89,78 @@ class RetentionService {
     return archived.map((p) => p.id);
   }
 
+  // ── [1.196.0] Result retention, built switched off ─────────────────────────────────────────────
+
+  /**
+   * The clinic's period for keeping released reports online, in days, or null: no period set, and
+   * nothing is purged (the 10-year rule in CLAUDE.md stands). `clinic_settings.result_retention_days`.
+   */
+  async resultRetentionDays() {
+    const raw = await require('../repositories/clinicSettingRepository').get('result_retention_days');
+    const n = Number(raw);
+    return raw !== null && raw !== '' && Number.isInteger(n) && n > 0 ? n : null;
+  }
+
+  /**
+   * Released report versions older than `days` since release, with their file and text still on
+   * record. Only RELEASED versions: a draft never released is still being worked on, and a withdrawn
+   * report has lost its release ([1.156.0]) so it is never selected; both keep their only copy.
+   */
+  async resultsPastRetention({ days }) {
+    if (!days) return [];
+    return resultRepository.findPurgeable(days);
+  }
+
+  /**
+   * Purges each: the file from uploads/results, and file_path, file_original_name, findings and remarks
+   * cleared; the row, its dates, who released it and its verification code stay, stamped purged_at, with
+   * one Activity Log line each. Off (returns `{ off: true }`) while no period is set, whatever is asked.
+   */
+  async purgeReleasedResults({ days = undefined, dryRun = true } = {}) {
+    const period = days === undefined ? await this.resultRetentionDays() : days;
+    if (!period) return { off: true, purged: 0, candidates: [] };
+    const candidates = await this.resultsPastRetention({ days: period });
+    if (dryRun) return { off: false, period, purged: 0, candidates };
+    let purged = 0;
+    for (const row of candidates) {
+      const done = await resultRepository.purgeVersion(row.id);
+      if (!done) continue;
+      purged += 1;
+      // Never a file another version still names (an amendment that kept the same document).
+      if (row.file_path && !(await resultRepository.isFileStillReferenced(row.file_path, row.id))) {
+        try {
+          const file = path.resolve(RESULTS_UPLOAD_ROOT, path.basename(row.file_path));
+          if (file.startsWith(path.resolve(RESULTS_UPLOAD_ROOT))) await fs.promises.unlink(file);
+        } catch (err) {
+          if (err.code !== 'ENOENT') logger.warn(`Purged report ${row.id}: its file could not be removed (${err.message}).`);
+        }
+      }
+      await auditService.log({
+        actorName: 'System (retention)',
+        action: 'result.purged',
+        entityType: 'test_result',
+        entityId: Number(row.id),
+        description: `Released report v${row.version} of ${row.test_name} (visit test ${row.visit_test_id}) purged ${period} days after release: file and text removed, the record and its verification code kept.`,
+      });
+    }
+    return { off: false, period, purged, candidates };
+  }
+
   /** The daily pass. One Activity Log line when it removed anything, so the removals are on record. */
   async runAll() {
     const notifications = await this.pruneNotifications();
     const auditRows = await this.pruneAuditLog();
     const hmoCards = await this.pruneHmoCards();
     if (env.RECORD_AUTO_ARCHIVE) await this.archiveDormantRecords();
-    const summary = { notifications, auditRows, hmoCards };
+    // [1.196.0] Off while no period is set (clinic_settings.result_retention_days): nothing is purged.
+    const results = await this.purgeReleasedResults({ dryRun: false });
+    const summary = { notifications, auditRows, hmoCards, resultsPurged: results.purged || 0 };
 
     const parts = [
       notifications.readRows + notifications.staleRows && `${notifications.readRows + notifications.staleRows} old notification(s)`,
       auditRows && `${auditRows} Activity Log entr${auditRows === 1 ? 'y' : 'ies'} past ${RETENTION.auditPhiReadDays / 365} or ${Math.round(RETENTION.auditOtherDays / 365)} years`,
       hmoCards && `${hmoCards} HMO card photo(s) older than a year`,
+      results.purged && `${results.purged} released report(s) past the clinic's retention period of ${results.period} days`,
     ].filter(Boolean);
     if (parts.length) {
       await auditService.log({

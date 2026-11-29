@@ -259,6 +259,57 @@ class ReportService {
     await Promise.all(work);
     return report;
   }
+
+  /**
+   * [1.197.0] Tests performed by service and month for a year, one section per department. Built from
+   * the clinic's own records only; it is not an official DOH form.
+   */
+  async getTestsPerformedByMonth(year) {
+    const y = Number(year);
+    if (!Number.isInteger(y) || y < 2000 || y > 2100) {
+      const error = new Error('Choose a year, as four digits.');
+      error.statusCode = 400;
+      throw error;
+    }
+    const rows = await reportRepository.findTestsPerformedByMonth(y);
+    const byDept = new Map();
+    for (const r of rows) {
+      if (!byDept.has(r.category)) byDept.set(r.category, new Map());
+      const tests = byDept.get(r.category);
+      if (!tests.has(r.test)) tests.set(r.test, Array(12).fill(0));
+      tests.get(r.test)[r.month - 1] += r.n;
+    }
+    const departments = [...byDept.entries()].map(([department, tests]) => {
+      const list = [...tests.entries()].map(([test, months]) => ({ test, months, total: months.reduce((a, b) => a + b, 0) }))
+        .sort((a, b) => a.test.localeCompare(b.test));
+      const months = Array.from({ length: 12 }, (_, i) => list.reduce((s, t) => s + t.months[i], 0));
+      return { department, tests: list, months, total: months.reduce((a, b) => a + b, 0) };
+    }).sort((a, b) => a.department.localeCompare(b.department));
+    return {
+      year: y,
+      departments,
+      note: 'Each test counted once, at its first released report (or, for an X-ray exam marked done with no report here, when it was marked done). Built from the clinic\'s own records; not an official DOH form.',
+    };
+  }
+
+  /** [1.197.0] The licensed staff roster with expiry dates, from Staff Accounts' licences. */
+  async getLicenceRoster() {
+    const licences = await require('../repositories/staffLicenseRepository').findAll();
+    const today = new Date();
+    const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    return {
+      licences: licences.map((l) => ({
+        holder: l.holder_name,
+        profession: l.profession,
+        licenseNumber: l.license_number,
+        expiresOn: l.expires_on,
+        signsFor: l.signs_for || [],
+        account: l.account_name || null,
+        state: l.expires_on < ymd ? 'expired' : 'valid',
+      })),
+      note: 'From the licences recorded on Staff Accounts, each expiry typed from the card. Not an official DOH form.',
+    };
+  }
 }
 
 module.exports = new ReportService();

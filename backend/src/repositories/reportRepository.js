@@ -734,6 +734,38 @@ ${CLAIM_LINES}      )
     return result.rows[0] || { median_minutes: null, sample_size: 0 };
   }
 
+
+  /**
+   * [1.197.0] Tests performed, by department, test and month, in one calendar year. A test counts once:
+   * at its FIRST authorised report (FIRST_RELEASE, as every report here counts), or, for an X-ray exam
+   * marked done with no report here, when it was marked done.
+   */
+  async findTestsPerformedByMonth(year) {
+    const { rows } = await db.query(
+      `WITH done AS (
+         SELECT tc.name AS category, t.name AS test, tr.authorised_at AS at
+           FROM test_results tr
+           JOIN visit_tests vt ON vt.id = tr.visit_test_id
+           JOIN tests t ON t.id = vt.test_id
+           JOIN test_categories tc ON tc.id = t.category_id
+          WHERE ${FIRST_RELEASE}
+            AND tr.authorised_at >= make_date($1::int, 1, 1) AND tr.authorised_at < make_date($1::int + 1, 1, 1)
+         UNION ALL
+         SELECT tc.name, t.name, vt.performed_at
+           FROM visit_tests vt
+           JOIN tests t ON t.id = vt.test_id
+           JOIN test_categories tc ON tc.id = t.category_id
+          WHERE vt.performed_at >= make_date($1::int, 1, 1) AND vt.performed_at < make_date($1::int + 1, 1, 1)
+            AND NOT EXISTS (SELECT 1 FROM test_results x WHERE x.visit_test_id = vt.id AND x.authorised_at IS NOT NULL)
+       )
+       SELECT category, test, EXTRACT(MONTH FROM at)::int AS month, COUNT(*)::int AS n
+         FROM done
+        GROUP BY 1, 2, 3
+        ORDER BY 1, 2, 3`,
+      [year]
+    );
+    return rows;
+  }
 }
 
 module.exports = new ReportRepository();

@@ -6,6 +6,7 @@ import RoleMatrix from '../../components/admin/RoleMatrix';
 import ElevatedAccountsPanel from '../../components/admin/ElevatedAccountsPanel';
 import PaymentMethodsPanel from '../../components/admin/PaymentMethodsPanel';
 import CashDrawersPanel from '../../components/admin/CashDrawersPanel';
+import RegulatoryReportsPanel from '../../components/admin/RegulatoryReportsPanel';
 import PaymentMethodFormDialog from '../../components/admin/PaymentMethodFormDialog';
 import { ConfirmDialog } from '../../components/ui/confirm-dialog';
 import { useAccessControl } from '../../hooks/useAccessControl';
@@ -34,7 +35,7 @@ const SuperAdminManagement = ({ intent = null }) => {
         eyebrow="SuperAdmin only"
         icon={ShieldCheck}
         title="Super Admin"
-        description="Who sees what, elevated accounts, and the clinic's own payment accounts — the capabilities an Admin account deliberately does not have."
+        description="Who sees what, elevated accounts, the clinic's own payment accounts and the regulatory reports — the capabilities an Admin account deliberately does not have."
       />
 
       {/* Today's "Publish an account" arrives on its tab. [1.153.0] */}
@@ -46,6 +47,8 @@ const SuperAdminManagement = ({ intent = null }) => {
           <TabsTrigger value="person">One person</TabsTrigger>
           <TabsTrigger value="accounts">Elevated Accounts</TabsTrigger>
           <TabsTrigger value="payments">Payment Methods</TabsTrigger>
+          {/* [1.197.0] */}
+          <TabsTrigger value="regulatory">Regulatory Reports</TabsTrigger>
         </TabsList>
         <TabsContent value="matrix" className="m-0">
           <RoleMatrix access={access} grid={grid} mode="role" />
@@ -59,6 +62,9 @@ const SuperAdminManagement = ({ intent = null }) => {
         <TabsContent value="payments" className="m-0">
           <PaymentMethodsPanel paymentMethods={paymentMethods} />
           <CashDrawersPanel />
+        </TabsContent>
+        <TabsContent value="regulatory" className="m-0">
+          <RegulatoryReportsPanel />
         </TabsContent>
       </Tabs>
 

@@ -1,5 +1,48 @@
 # Database Migration & Schema History
 
+## [1.197.0] - 2026-11-29 (Regulatory reports, from data the clinic holds)
+
+No schema. Super Admin → **Regulatory Reports** (`components/admin/RegulatoryReportsPanel.jsx`):
+
+- **Tests performed by service and month**, for a chosen year, one section per department, and one printed
+  A4 page per department (`report-doc__page-break`, answer 9). Counted once, at a test's FIRST authorised
+  report (`FIRST_RELEASE`, as the other reports count throughput), plus X-ray exams marked done with no
+  report here, by `performed_at` (`reportRepository.findTestsPerformedByMonth`). `GET /reports/regulatory/tests?year=`.
+- **Licensed staff roster**: each PRC licence on Staff Accounts with its expiry and the departments it signs
+  for, an expired one marked. `GET /reports/regulatory/licences`.
+- Both print through `ReportDocument` and export as Excel (`?format=xlsx`, `testsPerformedXlsx`,
+  `licenceRosterXlsx`). Super Admin BY ROLE (`authorizeRoles('SuperAdmin')`), so neither can be granted on
+  the grid. Neither is labelled an official DOH form: the forms are not in hand; each says so in its note.
+- `regulatory-reports.spec.js`.
+
+## [1.196.0] - 2026-11-29 (Result retention, built switched off)
+
+Schema with its own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migrateResultRetention.js   # test_results.purged_at + idx_test_results_purgeable (--rollback REFUSES once anything is purged)
+node src/scripts/pruneResults.js             # dry run: what the clinic's period would purge (--days=N to try one; --confirm only with the clinic's own)
+```
+
+Panel feedback 5.1. **Off**: no period is set (`clinic_settings.result_retention_days` absent), so nothing is
+purged and the 10-year rule stands ([1.162.0]). Never run with `--confirm` in the unattended run.
+
+- **With a period set**, the daily retention pass (`retentionService.purgeReleasedResults`, from `runAll`)
+  purges a RELEASED report version that many days after its release: the file leaves `uploads/results`, and
+  `file_path`, `file_original_name`, `findings` and `remarks` are cleared. The row, its dates, who recorded
+  and released it and its **verification code** stay, stamped `purged_at`, with one `result.purged` Activity
+  Log line each. Verify a Report keeps answering for it.
+- **Never a draft** (no `authorised_at`) and **never a withdrawn report** (its `authorised_at` was cleared,
+  [1.156.0]): both keep their only copy, because neither is the record that went out. A file another
+  version still names is never deleted (`isFileStillReferenced`).
+- **Purged is its own state**, not "no report here": the file route answers **410** with `details.purged`
+  and "This report is no longer kept online. Please ask the clinic for a copy." The portal and History say
+  that (`result-purged`).
+- **What remains after a purge**: the nightly backups hold the file for their period (30 days, [1.148.0]);
+  the Activity Log holds typed values archived when the forms were dropped (`result.measurements_archived`,
+  [1.109.0]); the clinic's printed original is the clinic's.
+- Patient data inventory (5.3, a report, nothing changed): `docs/PATIENT_DATA_INVENTORY.md`.
+
 ## [1.194.0] - 2026-11-29 (Priority in the queue)
 
 Schema with its own script, folded into `schema.sql`:

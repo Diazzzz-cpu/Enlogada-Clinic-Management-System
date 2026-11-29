@@ -133,7 +133,7 @@ const AppointmentsOversight = () => {
                     <TableCell label="Scheduled">
                       <span>
                         {new Date(a.scheduled_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}{' '}
-                        <span className="whitespace-nowrap">&bull; {bookingWindowLabel(a)}</span>
+                        <span className="sm:whitespace-nowrap">&bull; {bookingWindowLabel(a)}</span>
                       </span>
                       {/* Why it moved. [1.105.0] A move made before the reason was asked has a
                           date and no reason, and says so rather than leaving a blank. */}

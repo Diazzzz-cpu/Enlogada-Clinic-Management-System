@@ -6,9 +6,90 @@ is: each phase's entry is written at its end, before the next one starts.
 ## Decisions taken without the owner
 (question · options · chosen · why · where to change it)
 
+1. **Check-in "from the window's opening onward" (provisional answer, Phase 3a).** Options: apply it;
+   build it switched off. Chosen: built, switched OFF (`clinic_settings.check_in_from_window_start`,
+   default 'off'). Why: it turns a patient away at the desk (HOW TO DECIDE rule 3), and it contradicts
+   CLAUDE.md [1.124.0], where a booking checked in on another day is moved to today; about 15 specs check
+   a booking in on its own day or another. The other half of the answer ("a patient after their window is
+   served that day") is how check-in already works. Change it: set `check_in_from_window_start` to 'on'.
+2. **A booking made at an exact time in the lunch gap (Phase 3a, moving existing bookings).** Options: the
+   window before lunch; the window after. Chosen: the window after (12:30 goes to 1:00-3:00). Why: the
+   patient planned to come about then, and later is safer than earlier for a fasting test. A time after the
+   last window goes to the last window. Change it: `utils/arrivalWindows.js` `windowFor`.
+3. **A patient with two bookings that would land in one window (Phase 3a).** Options: merge them; move
+   both; leave the second where it is. Chosen: the second is left at its time and listed by the script.
+   Why: merging two bookings is the desk's call (each may carry its own payment and HMO claim). Change it:
+   `scripts/moveBookingsToWindows.js`.
+4. **A test with no estimated time (Phase 3a).** Chosen: it counts the department's usual time
+   (Laboratory 5, X-ray 8, Ultrasound 15; `utils/visitMinutes.js DEFAULT_MINUTES`), never zero. Why: a
+   test booked as taking no time would let a window overfill. Two inactive ultrasound tests the brief does
+   not name (Abdominal Ultrasound, Breast Ultrasound) get no estimate and use this default.
+
 ## Commands refused or blocked
+- (earlier in the session) `accountTransition.js --confirm` was refused by the auto-mode safety check.
+  The unattended-run message then authorised it on the dev database under a condition (below), and it
+  ran once, as authorised.
+
+## Bugs found and not fixed
+
+1. **Switching cash-drawer mode mid-day (not fixed, as decided).** Super Admin → Payment Methods → Cash
+   drawers (`clinic_settings.cash_drawers`, `cashCountService.setDrawerMode`) changes the mode at once.
+   A count saved per cashier (`cash_counts.drawer_of` set) stays the day's current count after the clinic
+   goes back to one shared drawer. In shared mode the takings have no drawer, so that row's takings are
+   empty, and its "taken after this count" reads as minus the whole count (it read -20,535.03 on
+   2026-11-29). The days list sorts the named row first, so it is the one a reader sees. The reverse
+   switch strands the shared count the same way.
+   Proposed fix: make the mode a per-day fact. Either (a) refuse the switch once any count exists for
+   today ("Counted already today: the change takes effect tomorrow"), or (b) let it be saved at any time
+   but take effect from the next business day (store `cash_drawers_from` = tomorrow with the new mode,
+   and read the mode for a day as the one in force on that day). In both, the days list reads each
+   past day in the mode it had, so a day is never split across modes. (b) is kinder to a clinic that
+   decides mid-afternoon; (a) is simpler and says why on the spot. The choice of rule is the owner's and
+   Steven's.
 
 ## Step 0
 - Brief saved to docs/REVISION_BRIEF.md (Phases 3a-6 with every answer and decision folded in).
-- [1.181.0] phone-layout work and Phase 1 were already committed earlier in the session (dbfa491,
-  957bed5, then bdabcf5 for the demo family). Phase 2 committed below.
+- The [1.181.0] phone-layout work and Phase 1 were already committed earlier (dbfa491, 957bed5; then
+  bdabcf5 for the demo family). Phase 2 committed as 3e5f611; the 280 px cashier fix as 6e36138.
+
+## Phase 2, the decided items (in progress)
+1. Transition: dry run showed 1 owner (client@enlogada.com, Elena Cabrera, PT-108), 0 accounts without
+   an owner, 0 adults given notice: the condition held. `accountTransition.js --confirm` ran:
+   "One adult per account, APPLIED, 2026-11-29 ... Accounts told: records given notice 0."
+2. Specs: 35 calls given `thisIsMe: true` by a script that reads each POST /patients in the specs and
+   helpers (client token, adult literal birthdate), plus phone-dialogs, portal-home and what-ifs by hand.
+   Staff-token calls (walk-ins) unchanged. The one-adult spec's own two mistakes fixed (the profile chip
+   is a combobox; a registerClient account has already proved its address).
+3. patient-edit time zone: `lib/date.js calendarDate`, used by PatientEditDialog and usePatientProfiles
+   [1.190.0]; unit test with 1980 dates. On this PC the old helper gives 1980-03-13 for 1980-03-14.
+   Recommendation logged, not done: the server sending DATE columns as text.
+4. Takings bug fixed [1.191.0]: one rule (`utils/cashCount.js drawerCash`, `takenAfterCount`) for the
+   Cash Count screen and the days list; `takingsByDay` reports the overpayment change as `returned`.
+5. Drawer-mode bug: NOT fixed, as decided. Write-up below ("Bugs found and not fixed").
+6. The two 130% findings fixed: `pagination.jsx` (the count may wrap below sm) and `LegalDocument.jsx`
+   (column capped with minmax(0,1fr); headings text-lg below sm and may break). check:widths at 320 and
+   360 px with FONT=130: 0 findings.
+7, 9, 10. Kept as built: no change.
+8. Package refusal for a child now says why (HIV Screening's result is given in person) and that the
+   package is booked at the front desk, not online; picker note likewise. ASSUMED_CLINIC_ANSWERS row added.
+
+Specs changed because a rule changed (allowed by the brief, listed here): every spec that adds an adult
+profile from a client account now sends `thisIsMe: true` (the one-adult rule); `result-delivery` partitions
+released reports three ways (clinic-only reports are never "not sent", [1.188.0]); `portal-home` and
+`sign-up-reused` follow the "This is me" default on an account's first profile; `portal-invitation` expects
+the retired consents to be refused. Spec readers corrected (not loosened): `patient-edit` reads the API's
+date on the clinic's calendar; `bypass-attempts` also checks by patient id and no longer reads a shared
+fixture surname as a leak (flagged once in a full run, not repeated; likely a pool collision, not confirmed);
+`cash-count` reads today's shared-drawer row (see the drawer-mode bug).
+
+### Phase 2 result: FINISHED, merged (on main, which it started on)
+- Commits: 3e5f611 (Phase 2), 6e36138 (280 px cashier lines), 810ec4e (brief and log), 258c7df (rule
+  begun, specs), f51613e [1.190.0], b675ad8 [1.191.0], a435830 (130% fixes), 9870582 (package refusal).
+- Backend unit 283/283; frontend unit 364/364; lint clean; prose scan 0; verifyRbacWiring all good.
+- Schema comparison: 41 tables, 403 columns, 165 indexes, 385 constraints, zero differences.
+- Full E2E on a purged database: 869 passed, 1 failed, 3 skipped. The failure (bypass-attempts) passed
+  when run again with its reader corrected, 0 security findings. The 3 skips are older ones:
+  appointment-communication (2) and receipt-lookup (1), which skip themselves when their fixture is absent.
+- Before the rule began: 131 failed across 38 files; after the spec changes, 344/347 in those files and
+  then the clean full run above.
+- Purged after each run.

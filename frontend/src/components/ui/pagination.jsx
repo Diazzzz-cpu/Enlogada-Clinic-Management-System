@@ -25,7 +25,7 @@ const Pagination = ({ page, totalPages, onPageChange, totalLabel, total, pageSiz
 
   return (
     <div className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 border-t border-line ${className}`}>
-      <span className="whitespace-nowrap text-fine font-semibold text-gray-400">{label}</span>
+      <span className="text-fine font-semibold text-gray-400 sm:whitespace-nowrap">{label}</span>
       <div className="flex items-center gap-2">
         <button
           type="button"

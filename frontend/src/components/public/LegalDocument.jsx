@@ -25,7 +25,7 @@ export default function LegalDocument({ sections, contactPrompt }) {
     <main className="wash-aurora relative flex-1 overflow-hidden">
       <DecorBlobs />
       <PageShell className="relative py-14 sm:py-20">
-        <div className="mx-auto grid max-w-5xl gap-10 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[13rem_minmax(0,1fr)]">
           <nav aria-label="On this page" className="hidden lg:block">
             {/* top-28 keeps it below the floating header while the page scrolls under it. */}
             <div className="sticky top-28">
@@ -64,7 +64,7 @@ export default function LegalDocument({ sections, contactPrompt }) {
                   >
                     <Icon className="h-5 w-5" />
                   </span>
-                  <h2 id={`${id}-title`} className="m-0 text-xl font-bold tracking-tight text-ink">
+                  <h2 id={`${id}-title`} className="m-0 min-w-0 text-lg font-bold tracking-tight text-ink [overflow-wrap:break-word] hyphens-auto sm:text-xl">
                     {title}
                   </h2>
                 </div>

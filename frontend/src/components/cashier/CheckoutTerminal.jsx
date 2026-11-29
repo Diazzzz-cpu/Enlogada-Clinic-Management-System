@@ -25,7 +25,9 @@ import { NO_DISCOUNT } from '../../hooks/useCheckout';
  */
 export default function CheckoutTerminal({ checkout, queue }) {
   return (
-        <div className="lg:col-span-7">
+        // The id is what "Open bill" scrolls to below `lg`, where this sits under the queue; the
+        // margin keeps it clear of the sticky top bar. [1.174.0]
+        <div id="checkout-terminal" className="scroll-mt-20 lg:col-span-7">
           <Panel className="overflow-hidden">
             {checkout.selectedVisit && checkout.bill ? (
               <div>
@@ -44,7 +46,9 @@ export default function CheckoutTerminal({ checkout, queue }) {
                     picking a method and counting cash, rather than reappearing at the end.
                     The button lives outside the form and reaches it by `form="checkout-form"`,
                     so submit behaviour and Enter-to-pay are unchanged. */}
-                <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-line bg-white/95 px-6 py-4 backdrop-blur-sm">
+                {/* [1.174.0] On a phone the amount and Take Payment may wrap, the button taking the
+                    row; held on one line they ran 35 px off a 320 px screen. */}
+                <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-line bg-white/95 px-6 py-4 backdrop-blur-sm max-sm:px-4">
                   <div className="min-w-0">
                     <span className="field-label">Now billing</span>
                     <h2 className="m-0 truncate text-lead font-bold tracking-tight text-slate-900">
@@ -54,8 +58,8 @@ export default function CheckoutTerminal({ checkout, queue }) {
                       Ticket {checkout.selectedVisit.queue_number} &bull; {checkout.selectedVisit.patient_type_name}
                     </span>
                   </div>
-                  <div className="flex items-center gap-4">
-                    <div className="text-right">
+                  <div className="flex items-center gap-4 max-sm:w-full max-sm:flex-wrap max-sm:gap-3">
+                    <div className="text-right max-sm:text-left">
                       <span className="block text-micro font-semibold uppercase tracking-[0.1em] text-slate-500">
                         Amount due
                       </span>
@@ -64,20 +68,23 @@ export default function CheckoutTerminal({ checkout, queue }) {
                       </span>
                     </div>
                     {/* [1.124.0] Nothing to charge for: the server refuses a receipt for no tests. */}
-                    <Button type="submit" form="checkout-form" size="lg" disabled={(checkout.bill.items ?? []).length === 0}>
+                    <Button type="submit" form="checkout-form" size="lg" className="max-sm:flex-1" disabled={(checkout.bill.items ?? []).length === 0}>
                       <CheckCircle className="h-4 w-4" />
                       Take Payment
                     </Button>
                   </div>
                 </div>
 
-                <div className="space-y-6 p-6">
+                <div className="space-y-6 p-6 max-sm:p-4">
 
                 {/* Itemized Tests Breakdown Table */}
                 <div className="space-y-2">
                   <span className="field-label">Itemised services</span>
-                  <div className="border border-line rounded-xl overflow-hidden">
-                    <Table>
+                  {/* `stack`: on a phone each service is a card; as three columns the table
+                      scrolled sideways inside the bill and cut the price. Its box goes where the cards begin
+                      (`xl`), or they sit in a second border. [1.174.0] */}
+                  <div className="border border-line rounded-xl overflow-hidden max-xl:border-0 max-xl:rounded-none">
+                    <Table stack>
                       <TableHeader sticky>
                         <TableRow>
                           <TableHead className="text-meta font-bold uppercase py-2">Test Name</TableHead>
@@ -99,7 +106,7 @@ export default function CheckoutTerminal({ checkout, queue }) {
                         )}
                         {(checkout.bill.items ?? []).map((item, idx) => (
                           <TableRow key={idx}>
-                            <TableCell className="py-2.5 text-xs font-bold text-slate-900">
+                            <TableCell label="Test" className="py-2.5 text-xs font-bold text-slate-900">
                               {item.name}
                               {/* Why the HMO refused this one, on the line it applies to. The
                                   cashier is the person the patient asks, and until [1.27.0] the
@@ -111,8 +118,8 @@ export default function CheckoutTerminal({ checkout, queue }) {
                                 </span>
                               )}
                             </TableCell>
-                            <TableCell className="py-2.5 text-xs text-gray-500">{item.category}</TableCell>
-                            <TableCell className="py-2.5 text-xs font-bold text-slate-900 text-right">{formatCurrency(item.price)}</TableCell>
+                            <TableCell label="Category" className="py-2.5 text-xs text-gray-500">{item.category}</TableCell>
+                            <TableCell label="Price" className="py-2.5 text-xs font-bold text-slate-900 text-right">{formatCurrency(item.price)}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -355,7 +362,8 @@ export default function CheckoutTerminal({ checkout, queue }) {
                       </div>
 
                       {/* Quick Cash Presets */}
-                      <div className="flex items-center space-x-1.5 pt-1">
+                      {/* Wraps: in one unbreakable row "Exact" fell off a phone. [1.174.0] */}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
                         <span className="text-meta font-extrabold text-slate-400 uppercase mr-1">Presets:</span>
                         {['100', '500', '1000'].map(val => (
                           <button

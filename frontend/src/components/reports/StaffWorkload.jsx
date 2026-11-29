@@ -66,8 +66,8 @@ const StaffWorkload = () => {
           <p className="text-xs text-gray-500 m-0">Reception check-ins and diagnostic results released (or exams marked done), by staff member.</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
-          {/* One item, so a phone keeps both dates and their "to" on one row and wraps the buttons below. */}
-          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:w-auto">
+          {/* One item: a phone stacks its dates [1.174.0] (two to a row hid the year under the calendar button) and wraps the buttons below. */}
+          <div className="grid w-full grid-cols-1 gap-1.5 sm:flex sm:w-auto sm:items-center sm:gap-2">
             <DateField presets={RANGE_PRESETS.start} value={startDate} onChange={(e) => setStartDate(e.target.value)} containerClassName="w-full sm:w-36" aria-label="Workload start date" />
             <span className="text-xs text-gray-400">to</span>
             <DateField presets={RANGE_PRESETS.end} value={endDate} onChange={(e) => setEndDate(e.target.value)} containerClassName="w-full sm:w-36" aria-label="Workload end date" />

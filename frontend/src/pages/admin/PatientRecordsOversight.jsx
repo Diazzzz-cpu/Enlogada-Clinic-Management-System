@@ -239,17 +239,17 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
         <PanelBody className="space-y-3">
           <form onSubmit={handleSearch} className="flex flex-wrap items-end gap-2">
             <SearchInput
-              containerClassName="min-w-[14rem] flex-1"
-              placeholder="Search name or contact number… (or leave blank to browse)"
+              containerClassName="min-w-0 flex-1 sm:min-w-[14rem]"
+              placeholder="Name or contact no."
               value={query}
               onChange={e => setQuery(e.target.value)}
               aria-label="Search patient records"
             />
             {/* Filters on WHEN THEY WERE LAST HERE, not when the record was typed. Both dates or
                 neither — a half-open range the reader did not intend is worse than no filter.
-                The two dates and their "to" are one item, so a phone wraps them as a row rather
-                than leaving "to" dangling at the end of a line. */}
-            <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:w-auto">
+                The two dates and their "to" are one item; on a phone they stack [1.174.0], since two
+                to a row hid the year under the calendar button. */}
+            <div className="grid w-full grid-cols-1 gap-1.5 sm:flex sm:w-auto sm:items-center sm:gap-2">
               <DateField
                 presets={RANGE_PRESETS.start}
                 value={from}
@@ -298,9 +298,13 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
           )}
 
           {departmentScope && (
-            <p className="m-0 flex items-center gap-1.5 pt-1 text-fine text-slate-500">
-              <Building2 className="h-3.5 w-3.5 flex-shrink-0 text-slate-400" />
-              Showing patients with <strong className="font-semibold text-slate-700">{departmentScope.join(', ')}</strong> work only — that is your department. A SuperAdmin can widen this per account.
+            <p className="m-0 flex items-start gap-1.5 pt-1 text-fine text-slate-500">
+              <Building2 className="mt-px h-3.5 w-3.5 flex-shrink-0 text-slate-400" />
+              {/* One span: in a flex row every bare text run is its own item, and on a phone the
+                  sentence was laid out as three columns. */}
+              <span>
+                Showing patients with <strong className="font-semibold text-slate-700">{departmentScope.join(', ')}</strong> work only — that is your department. A SuperAdmin can widen this per account.
+              </span>
             </p>
           )}
         </PanelBody>

@@ -1309,8 +1309,32 @@ silently stopped updating is worse off than one on a slow connection.
 
 **Every screen works at 360px.** `[1.142.0]` `[1.173.0]` A `<Table stack>` becomes cards below **1280px** (it was 640), two to a row from 640 where they fit (one column on a worklist, whose tests sit under their patient), so a tablet or small laptop gets cards, not a squeezed desktop table; from 1280 up nothing changed. A report table stacks too. A table heading may wrap, which it does only when its table is short of room. A class that should change with the cards uses `xl:` / `max-xl:`, not `lg:`. Anything that cannot be dismissed (the overdue banner) is one line per item on a phone. Check a change at 320, 768, 1024 and 1100 as well as 1280+ (`npm run check:widths`, `WIDTHS=…`, `FONT=130` for a phone's large text). A row of controls wraps (`flex-wrap`, never
 `flex-shrink-0` on a box of buttons); a list table is `<Table stack>` with a `label` on each cell; a
-name, price or status is never `truncate`d on a phone; a date range is `grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]`
-below `sm`. An `m-0` paragraph inside `space-y-*` cancels the gap — use `flex flex-col gap-*` there.
+name, price or status is never `truncate`d on a phone. An `m-0` paragraph inside `space-y-*` cancels the gap — use `flex flex-col gap-*` there.
+
+**Nothing on a phone scrolls sideways, not even on purpose.** `[1.181.0]` `phone-layout.spec.js` opens every
+screen of four staff roles and the portal at 320 px and fails on a page that scrolls sideways, ANY box that
+does (an `overflow-x-auto` that actually scrolls counts), text or a control past the screen's edge, or a
+search hint cut at 360 px (two hints other specs find their field by are exempt). It also opens what
+`check:widths` never opens: the cashier's bill and the notification tray, the two worst. Rules it holds:
+- **A date range stacks below `sm`** (`grid w-full grid-cols-1 gap-1.5 sm:flex sm:w-auto sm:items-center sm:gap-2`).
+  Two to a row was the old rule and it was wrong: each field got ~103 px at 320 and the calendar button
+  covered the year.
+- **A tray or popover hung from a control near the edge is placed against something full width.** The bell's
+  tray is 340 px; below `sm` its wrapper is `static`, so it sits under the sticky header (`inset-x-2 top-full`).
+- **A flex row holding a sentence holds ONE span.** Bare text runs and a `<strong>` in a flex `<p>` are three
+  flex items, and a phone lays them out as three columns.
+- **A segmented control (`SegmentedFilter`, `TabsList`) is full width below `sm` and its options grow**, so a
+  wrapped option fills its row instead of sitting alone at the start of it.
+- **A stacked cell's value whose content is a list takes `<TableCell wide>`**: the value goes under its label
+  across the card. A labelled stacked cell is a grid (`auto` label, `minmax(0,1fr)` value), so a value can
+  never "drop to its own line" by itself; `basis-full` does nothing there. An `.inline-flex` value (a copyable
+  code) wraps inside the cell.
+- **A wide grid shows one column at a time on a phone**, picked from a `Select` ("Who sees what"); the other
+  columns are `max-sm:hidden`, so the desk layout and every test contract stay as they were.
+- **Below `lg` the till's bill is under the queue**: Open bill scrolls it into view (`revealBillBelowQueue`,
+  only once `checkout.select` resolves true) and the card says "Bill open below", not "on the right".
+- An icon-only button is at least 24 px on a phone (WCAG 2.2 target size) and `flex-shrink-0`, or a row
+  squeezes it (the Desk's HMO shield was 14 px wide).
 
 **Everything visual is decided once, in `frontend/src/index.css`.** The brand is unchanged —
 `#769046` green, dark slate chrome, 'Outfit' — but it is now reached through tokens rather than

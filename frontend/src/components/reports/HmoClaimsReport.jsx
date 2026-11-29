@@ -70,9 +70,9 @@ const HmoClaimsReport = () => {
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
-          {/* The range is one item, so on a phone it fills a row and the buttons wrap below it,
-              rather than "to" being left at the end of a line on its own. */}
-          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:w-auto">
+          {/* The range is one item, its dates stacked on a phone [1.174.0] (two to a row hid the
+              year under the calendar button), and the buttons wrap below it. */}
+          <div className="grid w-full grid-cols-1 gap-1.5 sm:flex sm:w-auto sm:items-center sm:gap-2">
             <DateField presets={RANGE_PRESETS.start} value={startDate} onChange={(e) => setStartDate(e.target.value)} containerClassName="w-full sm:w-36" aria-label="HMO report start date" />
             <span className="text-xs text-gray-400">to</span>
             <DateField presets={RANGE_PRESETS.end} value={endDate} onChange={(e) => setEndDate(e.target.value)} containerClassName="w-full sm:w-36" aria-label="HMO report end date" />

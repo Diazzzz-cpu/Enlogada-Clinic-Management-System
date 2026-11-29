@@ -235,7 +235,10 @@ const PublicHeader = ({ currentTab = '', onNavigate, overlay = false }) => {
           <div
             id="public-menu"
             data-testid="public-menu"
-            className="animate-fade-in w-full space-y-1 rounded-2xl border border-line bg-surface p-3 shadow-float sm:max-w-sm"
+            // [1.174.0] Capped at the screen's height, and scrolls: on a phone held sideways (360 px
+            // tall) the panel was 573 px in a fixed header, and Sign In sat below the screen where no
+            // scroll could reach it. An upright phone has the room, so nothing changes there.
+            className="animate-fade-in max-h-[calc(100dvh-6.5rem)] w-full space-y-1 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-3 shadow-float sm:max-w-sm"
           >
             <div className="flex items-center justify-between gap-2 px-1 pb-2">
               <span className="text-fine font-semibold text-ink-muted">Appearance</span>

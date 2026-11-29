@@ -11,6 +11,19 @@ import { SkeletonList } from '../ui/skeleton';
 import DataBadge from '../ui/data-badge';
 
 /**
+ * Below `lg` the bill is under the queue, not beside it, so picking a patient changed something
+ * the cashier could not see: on a phone the bill began 1,400 px further down. Bring it into view
+ * once it has loaded. Instantly for someone who asked for reduced motion. [1.174.0]
+ */
+function revealBillBelowQueue() {
+  if (typeof window === 'undefined' || window.matchMedia('(min-width: 1024px)').matches) return;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  requestAnimationFrame(() => {
+    document.getElementById('checkout-terminal')?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  });
+}
+
+/**
  * Tickets waiting to be charged, and picking one up.
  *
  * Lifted out of CashierDashboard, which rendered the whole till, the queue beside it and
@@ -106,7 +119,7 @@ export default function BillingQueuePanel({ queue, checkout }) {
                     >
                     <button
                       type="button"
-                      onClick={() => checkout.select(visit)}
+                      onClick={async () => { if (await checkout.select(visit)) revealBillBelowQueue(); }}
                       aria-pressed={isSelected}
                       className="w-full cursor-pointer border-0 bg-transparent p-3 text-left"
                     >
@@ -135,7 +148,13 @@ export default function BillingQueuePanel({ queue, checkout }) {
                       <span className="mt-2 flex items-center justify-between border-t border-line-soft pt-2 text-fine">
                         <span className="text-slate-500">{visit.tests?.length || 0} diagnostic item{visit.tests?.length === 1 ? '' : 's'}</span>
                         <span className={`font-semibold ${isSelected ? 'text-brand-700' : 'text-slate-400'}`}>
-                          {isSelected ? 'Bill open on the right' : 'Open bill →'}
+                          {isSelected ? (
+                            // The bill is beside the queue only from `lg`; below it, it is under it.
+                            <>
+                              <span className="lg:hidden">Bill open below</span>
+                              <span className="hidden lg:inline">Bill open on the right</span>
+                            </>
+                          ) : 'Open bill →'}
                         </span>
                       </span>
                     </button>

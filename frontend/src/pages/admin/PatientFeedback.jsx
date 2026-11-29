@@ -220,7 +220,7 @@ function FeedbackOverview() {
                           ))}
                       </p>
                       {f.feedback_comment && (
-                        <p className="m-0 border-l-2 border-line pl-3 text-fine italic text-slate-700">“{f.feedback_comment}”</p>
+                        <p className="m-0 border-l-2 border-line pl-3 text-fine italic text-slate-700 [overflow-wrap:anywhere]">“{f.feedback_comment}”</p>
                       )}
                     </li>
                   ))}

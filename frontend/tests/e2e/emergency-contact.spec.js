@@ -103,7 +103,8 @@ test('the desk corrects the two fields, and the record shows both', async ({ pag
 
   await signIn(page, 'receptionist@enlogada.com', PASSWORD);
   await page.getByText('Patient Records', { exact: true }).first().click();
-  const search = page.getByPlaceholder(/search/i).first();
+  // By its name, not its hint: [1.181.0] shortened the hint to "Name or contact no." for a phone.
+  const search = page.getByLabel('Search patient records');
   await search.fill(person.lastName);
   await search.press('Enter');
   const row = page.locator('[data-testid="patient-row"]', { hasText: person.firstName }).first();

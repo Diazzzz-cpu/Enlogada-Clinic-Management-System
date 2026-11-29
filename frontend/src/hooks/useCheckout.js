@@ -81,11 +81,14 @@ export function useCheckout({ isAlreadyPaid, onPaid } = {}) {
     return fresh;
   }, []);
 
-  /** Open a ticket for billing. Refuses one already settled today. */
+  /**
+   * Open a ticket for billing. Refuses one already settled today. Resolves true only when this
+   * ticket's bill loaded, which is when the queue may bring it into view on a phone. [1.174.0]
+   */
   const select = async (visit) => {
     if (isAlreadyPaid?.(visit.id)) {
       toastError('This visit has already been paid today. Refresh the queue if this looks wrong.');
-      return;
+      return false;
     }
     setSelectedVisit(visit);
     setError('');
@@ -105,17 +108,19 @@ export function useCheckout({ isAlreadyPaid, onPaid } = {}) {
     const requestId = ++billRequestRef.current;
     try {
       const response = await api.get(`/payments/bill/${visit.id}`);
-      if (requestId !== billRequestRef.current) return; // superseded by a later selection
+      if (requestId !== billRequestRef.current) return false; // superseded by a later selection
       const fresh = response.data.data.bill;
       setBill(fresh);
       setAmountTendered((fresh?.totalAmount ?? 0).toString());
+      return true;
     } catch (err) {
-      if (requestId !== billRequestRef.current) return;
+      if (requestId !== billRequestRef.current) return false;
       console.error(err);
       // Drop the selection as well as the bill. A selected visit with no bill is the half-state
       // that invited the mismatch above.
       setSelectedVisit(null);
       toastError('Couldn’t retrieve billing summary.');
+      return false;
     }
   };
 

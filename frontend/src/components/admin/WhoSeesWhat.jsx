@@ -1,7 +1,8 @@
-import React, { Fragment } from 'react';
+import React, { Fragment, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronRight, Lock } from 'lucide-react';
 import { Panel, PanelHeader, PanelFooter } from '../ui/panel';
 import { Button } from '../ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import RefreshButton from '../ui/refresh-button';
 import { useFreshness } from '../../hooks/useFreshness';
 import { cn } from '../../lib/utils';
@@ -60,6 +61,14 @@ function CellSwitch({ state, label, onClick, disabled }) {
 export default function WhoSeesWhat({ access, grid }) {
   const updatedAt = useFreshness(access.loading, access.loadError);
   const width = grid.columns.length;
+  // [1.174.0] Below `xl` one staff column shows beside "Information", chosen below. The grid is
+  // 46rem wide: on a phone a sideways scroll three screens long, and it still scrolled on a phone
+  // held sideways, a tablet and a laptop with the sidebar open, which is why the cut is `xl`, where
+  // the stacked tables change too. The others stay in the page, hidden below `xl` only, so the
+  // desk layout, the switches and their names are unchanged.
+  const [phoneColumn, setPhoneColumn] = useState(null);
+  const shownKey = grid.columns.some((c) => c.key === phoneColumn) ? phoneColumn : grid.columns[0]?.key;
+  const offPhone = (key) => (key === shownKey ? '' : 'max-xl:hidden');
 
   return (
     <Panel className="overflow-hidden" data-testid="who-sees-what">
@@ -82,16 +91,28 @@ export default function WhoSeesWhat({ access, grid }) {
         <p className="m-0 text-fine text-slate-500">What each kind of staff can see and do. Open a row to change it.</p>
       </PanelHeader>
 
-      {/* Its own scroller: at phone width the grid is wider than the screen, and the page must not
-          scroll sideways. */}
-      <p className="m-0 px-5 pt-3 text-fine text-slate-500 sm:hidden">Swipe the grid sideways to see every column.</p>
+      {/* Its own scroller from `xl`, so the page never scrolls sideways. Below `xl` it does not
+          scroll at all: one staff column at a time, picked here. [1.174.0] */}
+      <div className="px-5 pt-3 xl:hidden">
+        <span className="field-label">Staff column</span>
+        <Select value={shownKey} onValueChange={setPhoneColumn}>
+          <SelectTrigger className="w-full" aria-label="Staff column to show">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {grid.columns.map((column) => (
+              <SelectItem key={column.key} value={column.key}>{column.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[46rem] border-collapse text-left">
+        <table className="w-full border-collapse text-left xl:min-w-[46rem] max-xl:[overflow-wrap:anywhere]">
           <thead>
             <tr className="text-micro font-semibold uppercase tracking-[0.1em] text-slate-500">
-              <th scope="col" className="w-[24%] px-5 py-3 font-semibold">Information</th>
+              <th scope="col" className="w-[24%] px-5 py-3 font-semibold max-xl:w-1/2 max-xl:px-3">Information</th>
               {grid.columns.map((column) => (
-                <th key={column.key} scope="col" className="px-3 py-3 font-semibold">{column.label}</th>
+                <th key={column.key} scope="col" className={cn('px-3 py-3 font-semibold max-xl:px-2', offPhone(column.key))}>{column.label}</th>
               ))}
             </tr>
           </thead>
@@ -101,7 +122,7 @@ export default function WhoSeesWhat({ access, grid }) {
               return (
                 <Fragment key={area.key}>
                   <tr data-testid="who-row" data-area={area.key} className="border-t border-line align-top">
-                    <th scope="row" className="px-5 py-3 font-normal">
+                    <th scope="row" className="px-5 py-3 font-normal max-xl:px-3">
                       <button
                         type="button"
                         aria-expanded={isOpen}
@@ -122,7 +143,7 @@ export default function WhoSeesWhat({ access, grid }) {
                       const cell = areaCell(area, grid.draft, column);
                       const mark = MARK[cell.mark];
                       return (
-                        <td key={column.key} data-testid="who-cell" data-column={column.key} data-mark={cell.mark} className="px-3 py-3">
+                        <td key={column.key} data-testid="who-cell" data-column={column.key} data-mark={cell.mark} className={cn('px-3 py-3 max-xl:px-2', offPhone(column.key))}>
                           <span className="flex items-start gap-2">
                             <span aria-hidden="true" className={cn('flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md text-micro font-black ring-1 ring-inset', mark.tone)}>
                               {mark.glyph}
@@ -141,7 +162,7 @@ export default function WhoSeesWhat({ access, grid }) {
                       data-permission={permission.name}
                       className="border-t border-line-soft bg-slate-50/60 align-middle"
                     >
-                      <th scope="row" className="py-2 pl-11 pr-5 text-fine font-normal text-slate-700">
+                      <th scope="row" className="py-2 pl-11 pr-5 text-fine font-normal text-slate-700 max-xl:pl-8 max-xl:pr-3">
                         {permission.label}
                         {grid.newlyUnheld.includes(permission.name) && (
                           <span className="mt-0.5 flex items-center gap-1 text-micro font-semibold text-amber-800">
@@ -158,7 +179,7 @@ export default function WhoSeesWhat({ access, grid }) {
                           </span>
                         </td>
                       ) : grid.columns.map((column) => (
-                        <td key={column.key} className="px-3 py-2">
+                        <td key={column.key} className={cn('px-3 py-2 max-xl:px-2', offPhone(column.key))}>
                           <CellSwitch
                             state={cellState(grid.draft, permission.name, column.roles)}
                             label={`${column.label}: ${permission.label}`}

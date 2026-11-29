@@ -103,10 +103,13 @@ TableHead.displayName = "TableHead"
 
 // `label` is the column name, echoed beside the value when the table is stacked on a phone.
 // Ignored entirely at desk width, where the real <th> is doing that job.
-const TableCell = React.forwardRef(({ className, label, ...props }, ref) => (
+// `wide` puts a stacked cell's value under its label, across the card, for a value that is a list
+// (a visit's tests). Ignored at desk width too. [1.174.0]
+const TableCell = React.forwardRef(({ className, label, wide = false, ...props }, ref) => (
   <td
     ref={ref}
     data-label={label}
+    data-wide={wide && label ? "true" : undefined}
     className={cn("px-4 py-3 align-middle text-note text-slate-700 [&:has([role=checkbox])]:pr-0", className)}
     {...props} />
 ))

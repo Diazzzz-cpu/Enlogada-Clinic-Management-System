@@ -13,7 +13,8 @@ import { signIn } from './helpers/auth.js';
 
 async function searchPatients(page, term) {
   await page.getByText('Patient Records', { exact: true }).first().click();
-  const search = page.getByPlaceholder(/search/i).first();
+  // By its name, not its hint: [1.174.0] shortened the hint to fit a phone ("Name or contact no.").
+  const search = page.getByRole('searchbox', { name: 'Search patient records' }).first();
   await search.fill(term);
   await search.press('Enter');
   await expect(page.locator('[data-testid="patient-row"]').first()).toBeVisible({ timeout: 15000 });

@@ -1286,9 +1286,28 @@ body.printing-report {
   table[data-stack='true'] td[data-label] > .flex-col {
     align-items: flex-end;
   }
-  table[data-stack='true'] td[data-label] > .flex:not(.flex-col) {
+  /* [1.174.0] .inline-flex too: a copyable receipt number is the number and its copy button in one
+     inline-flex span, and at a phone's larger text the pair was wider than the value column, so
+     the button ran out of the card. Wrapping puts it under the number only when it does not fit. */
+  table[data-stack='true'] td[data-label] > .flex:not(.flex-col),
+  table[data-stack='true'] td[data-label] > .inline-flex {
     justify-content: flex-end;
     flex-wrap: wrap;
+  }
+
+  /* [1.174.0] `<TableCell wide>`: a value that needs the card's width goes UNDER its label instead
+     of beside it. Beside it, a visit's tests had what the label left, and one test name wrapped
+     over four lines. Opt-in, for the cell whose value is a list. */
+  table[data-stack='true'] td[data-label][data-wide] {
+    grid-template-columns: minmax(0, 1fr);
+    text-align: left;
+  }
+  table[data-stack='true'] td[data-label][data-wide] > * {
+    grid-column: 1;
+    justify-self: stretch;
+  }
+  table[data-stack='true'] td[data-label][data-wide] > .flex {
+    justify-content: flex-start;
   }
 
   /* The column name, on the left, quiet — the value is what is being read. */

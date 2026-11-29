@@ -29,7 +29,9 @@ function Line({ label, value, hint, strong = false }) {
         {label}
         {hint && <span className="block text-meta text-slate-500">{hint}</span>}
       </span>
-      <span className={`whitespace-nowrap tabular-nums ${strong ? 'text-lg font-bold text-slate-900' : 'text-note font-semibold text-slate-900'}`}>{value}</span>
+      {/* [1.174.0] Wraps at its spaces below `sm`: "Rhea Tan, Nov 24, 2026, 4:39 AM" ran past a
+          280 px screen. An amount has no spaces, so it never breaks. */}
+      <span className={`whitespace-nowrap tabular-nums max-sm:whitespace-normal max-sm:text-right ${strong ? 'text-lg font-bold text-slate-900' : 'text-note font-semibold text-slate-900'}`}>{value}</span>
     </div>
   );
 }

@@ -56,7 +56,9 @@ export const SegmentedFilter = ({ options, value, onChange, className, ariaLabel
   <div
     role="tablist"
     aria-label={ariaLabel}
-    className={cn('inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg bg-slate-100 p-0.5', className)}
+    // Below `sm` it is full width and its options share each row, so one that wraps fills its row
+    // rather than sitting alone at the start of it, as "Completed" and "Bank" did. [1.174.0]
+    className={cn('inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 max-sm:flex max-sm:w-full', className)}
   >
     {options.map((option) => {
       const active = option.value === value;
@@ -68,7 +70,7 @@ export const SegmentedFilter = ({ options, value, onChange, className, ariaLabel
           aria-selected={active}
           onClick={() => onChange(option.value)}
           className={cn(
-            'inline-flex flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border-0 px-2.5 py-1.5 text-fine font-semibold transition-colors',
+            'inline-flex flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border-0 px-2.5 py-1.5 text-fine font-semibold transition-colors max-sm:flex-1 max-sm:justify-center',
             active
               ? 'bg-surface text-slate-900 shadow-[0_1px_2px_rgb(15_23_42_/_0.08)]'
               : 'bg-transparent text-slate-500 hover:text-slate-800'

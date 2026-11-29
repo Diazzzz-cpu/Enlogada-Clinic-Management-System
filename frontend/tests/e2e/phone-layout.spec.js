@@ -1,0 +1,327 @@
+// @ts-check
+import { test, expect, request } from 'playwright/test';
+import { signInOnPhone } from './helpers/auth.js';
+import { patientTypeId } from './helpers/patients.js';
+import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
+import { removeUnpaid } from './helpers/booking.js';
+import { registerClient } from './helpers/accounts.js';
+import { fixtureEmail } from './helpers/people.js';
+
+/**
+ * Nothing on a phone scrolls sideways, and nothing is cut by the screen's edge. [1.174.0]
+ *
+ * checkWidths.mjs opens every screen, but not the panels that only appear when someone acts: the
+ * cashier's bill and the notification tray, which were the two worst. On a 360 px phone the bill's
+ * Take Payment ran off the card, its services table scrolled sideways inside it and the cash
+ * buttons were clipped; the tray started 140 px off the left of a 320 px screen. Side-by-side date
+ * fields hid the year under the calendar button, a sentence on Patient Records was laid out as
+ * three columns, filter bars left one option alone on a row, and "Who sees what" was a grid three
+ * screens wide that the reader had to swipe.
+ */
+
+const API = `${process.env.E2E_API_URL || 'http://localhost:5000'}/api`;
+const PASSWORD = 'Password123!';
+const auth = (t) => ({ Authorization: `Bearer ${t}` });
+
+// Placeholders other specs find their field by. Shortening them would move a contract, so they
+// are allowed to lose their last word at 320 px.
+const CONTRACT_PLACEHOLDERS = ['Search ticket # or name...', 'Search patient, test, queue...'];
+
+test.use({ viewport: { width: 360, height: 800 } });
+
+/** Everything on screen that scrolls sideways, reaches past the edge, or has its hint cut. */
+const sideways = (page) => page.evaluate((allowed) => {
+  const vw = document.documentElement.clientWidth;
+  const out = [];
+  const name = (e) => `${e.tagName.toLowerCase()}${e.dataset.testid ? `[${e.dataset.testid}]` : ''} "${(e.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
+  // A stacked table keeps its header for screen readers, clipped to a pixel; sr-only text too. A
+  // public section waiting to be revealed is invisible and slid sideways until it is scrolled to.
+  const transparent = (e) => { for (let a = e; a; a = a.parentElement) if (getComputedStyle(a).opacity === '0') return true; return false; };
+  const unseen = (e) => e.closest('[aria-hidden="true"], .sr-only, table[data-stack="true"] thead') || getComputedStyle(e).visibility === 'hidden' || transparent(e);
+  if (document.documentElement.scrollWidth > vw + 1) out.push(`the page scrolls sideways (${document.documentElement.scrollWidth} > ${vw})`);
+  const ctx = document.createElement('canvas').getContext('2d');
+  for (const e of document.body.querySelectorAll('*')) {
+    if (unseen(e)) continue;
+    const cs = getComputedStyle(e);
+    if (/(auto|scroll)/.test(cs.overflowX) && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) {
+      out.push(`scrolls sideways: ${name(e)}`);
+    }
+    const ownText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (ownText || e.matches('button, input, select, textarea, a[href]')) {
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && (r.right > vw + 1 || r.left < -1)) out.push(`past the edge: ${name(e)}`);
+    }
+    // Hints are held to 360 px, the common phone. At 320 a search box has room for about thirteen
+    // characters, and every box is labelled for a screen reader whatever its hint says.
+    if (vw >= 350 && e.matches('input[placeholder]') && !e.value && !allowed.includes(e.placeholder)) {
+      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const room = e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (e.clientWidth > 0 && ctx.measureText(e.placeholder).width > room + 1) out.push(`placeholder cut: "${e.placeholder}"`);
+    }
+  }
+  return [...new Set(out)];
+}, CONTRACT_PLACEHOLDERS);
+
+/** The staff menu is a drawer at this width. */
+async function openOnPhone(page, navId) {
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  const item = page.locator(`[data-nav-id="${navId}"]:visible`).first();
+  const label = (await item.innerText()).split('\n')[0].trim();
+  await item.click();
+  // The screen being left stays up until the next one arrives (startTransition), so wait for the
+  // new screen's own heading, which is its sidebar name [1.79.0]. Today greets instead.
+  if (navId !== 'today') {
+    await expect(page.locator('main h1').filter({ hasText: label }).first()).toBeVisible({ timeout: 20000 });
+  }
+  await page.waitForLoadState('networkidle');
+  // A panel's own data can land a moment after the heading; "Who sees what" did, and was missed.
+  await page.waitForTimeout(800);
+}
+
+let walkIn; // { visitId, person }
+
+test.beforeAll(async () => {
+  const ctx = await request.newContext();
+  const reception = (await (await ctx.post(`${API}/auth/login`, {
+    data: { email: 'receptionist@enlogada.com', password: PASSWORD },
+  })).json()).data.token;
+  const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
+  const labTest = tests.find((t) => t.category_name === 'Laboratory' && t.is_active !== false);
+  const person = fixturePerson();
+  const created = await ctx.post(`${API}/visits`, {
+    headers: auth(reception),
+    data: {
+      visitType: 'Walk in',
+      testIds: [labTest.id],
+      patient: {
+        firstName: person.firstName, lastName: person.lastName, birthdate: '1980-05-05', sex: 'Female',
+        patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'), contactNumber: FIXTURE_CONTACT,
+      },
+    },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  walkIn = { visitId: (await created.json()).data.visit.id, person };
+  await ctx.dispose();
+});
+
+test.afterAll(() => {
+  if (walkIn) removeUnpaid(walkIn.visitId, { visit: true });
+});
+
+test('no staff or patient screen scrolls sideways or reaches past the edge at 320 px', async ({ page }) => {
+  test.setTimeout(420000);
+  await page.setViewportSize({ width: 320, height: 720 });
+  const found = [];
+  for (const q of ['/', '/?legal=privacy', '/?verify=ABCDE-12345']) {
+    await page.goto(q);
+    await page.waitForLoadState('networkidle');
+    for (const f of await sideways(page)) found.push(`public ${q}: ${f}`);
+  }
+  for (const email of ['multirole@enlogada.com', 'lab@enlogada.com', 'clinicadmin@enlogada.com', 'admin@enlogada.com']) {
+    await signInOnPhone(page, email);
+    // The menu is a drawer at this width, and its items exist only while it is open.
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    const ids = await page.locator('[data-nav-id]:visible').evaluateAll((els) => [...new Set(els.map((e) => e.dataset.navId))]);
+    expect(ids.length, `${email} has screens to check`).toBeGreaterThan(2);
+    await page.locator('[data-nav-id="today"]:visible').first().click();
+    for (const id of ids) {
+      await openOnPhone(page, id);
+      for (const f of await sideways(page)) found.push(`${email.split('@')[0]} ${id}: ${f}`);
+    }
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  }
+  await signInOnPhone(page, 'client@enlogada.com');
+  const bar = page.getByTestId('portal-tab-bar');
+  for (const tab of ['Home', 'Visits', 'Results', 'Payments', 'Profile']) {
+    await bar.getByRole('tab', { name: tab, exact: true }).click();
+    await page.waitForLoadState('networkidle');
+    for (const f of await sideways(page)) found.push(`client ${tab}: ${f}`);
+  }
+  expect(found, found.join('\n')).toEqual([]);
+});
+
+test('search hints fit a 360 px phone', async ({ page }) => {
+  test.setTimeout(180000);
+  const found = [];
+  for (const [email, ids] of [
+    ['multirole@enlogada.com', ['reception-history', 'patient-records', 'cashier-queue', 'cashier-history']],
+    ['lab@enlogada.com', ['lab-ops', 'lab-history', 'patient-records']],
+  ]) {
+    await signInOnPhone(page, email);
+    for (const id of ids) {
+      await openOnPhone(page, id);
+      for (const f of await sideways(page)) found.push(`${email.split('@')[0]} ${id}: ${f}`);
+    }
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  }
+  expect(found, found.join('\n')).toEqual([]);
+});
+
+test('the notification tray opens inside the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signInOnPhone(page, 'multirole@enlogada.com');
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  const tray = page.locator('[data-notification-tray] > div').filter({ hasText: 'Notifications' });
+  await expect(tray).toBeVisible();
+  const box = await tray.boundingBox();
+  expect(box.x, 'left edge on screen').toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, 'right edge on screen').toBeLessThanOrEqual(320);
+});
+
+test('the Desk gives a visit\'s tests the card\'s width, and its HMO button a finger\'s', async ({ page }) => {
+  await signInOnPhone(page, 'multirole@enlogada.com');
+  await openOnPhone(page, 'reception-queue');
+  await page.getByRole('searchbox', { name: "Who's here?" }).fill(walkIn.person.lastName);
+  const row = page.locator('tr').filter({ hasText: walkIn.person.fullName }).first();
+  await expect(row).toBeVisible({ timeout: 20000 });
+  const cell = row.locator('td[data-label="Assigned Tests"]');
+  const [cellBox, testsBox] = [await cell.boundingBox(), await cell.locator('> div').first().boundingBox()];
+  expect(testsBox.width, 'the tests use the card\'s width, not what the label leaves').toBeGreaterThan(cellBox.width * 0.8);
+  const shield = row.getByRole('button', { name: /Log HMO pre-authorization/ }).first();
+  const s = await shield.boundingBox();
+  expect(Math.min(s.width, s.height), 'at least 24 px, the WCAG 2.2 minimum').toBeGreaterThanOrEqual(24);
+});
+
+test('opening a bill on a phone shows the bill, whole', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signInOnPhone(page, 'cashier@enlogada.com');
+  await openOnPhone(page, 'cashier-queue');
+  await page.getByPlaceholder('Search ticket # or name...').fill(walkIn.person.lastName);
+  const card = page.getByRole('button', { name: new RegExp(walkIn.person.fullName) }).first();
+  await card.click({ timeout: 20000 });
+
+  const take = page.getByRole('button', { name: 'Take Payment' });
+  await expect(take).toBeVisible();
+  await expect(card.getByText('Bill open below'), 'the card says where the bill is').toBeVisible();
+  await expect(card.getByText('Bill open on the right'), 'not where a computer puts it').toBeHidden();
+  await expect(take, 'the bill comes into view; the cashier does not hunt for it').toBeInViewport();
+
+  const t = await take.boundingBox();
+  expect(t.x + t.width, 'Take Payment on screen').toBeLessThanOrEqual(320);
+  const exact = page.getByRole('button', { name: 'Exact' });
+  await exact.scrollIntoViewIfNeeded();
+  const e = await exact.boundingBox();
+  expect(e.x + e.width, 'the last cash button on screen').toBeLessThanOrEqual(320);
+  expect(await sideways(page)).toEqual([]);
+});
+
+test('a date range shows the whole of both dates', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signInOnPhone(page, 'multirole@enlogada.com');
+  for (const id of ['reception-history', 'cashier-history', 'patient-records']) {
+    await openOnPhone(page, id);
+    const fields = page.locator('main [data-datefield] input[type="date"]');
+    await expect(fields.first()).toBeVisible();
+    for (const box of await fields.evaluateAll((els) => els.map((e) => e.clientWidth))) {
+      // 12 px of padding, 36 px for the calendar button, and room for "11/24/2026".
+      expect(box, `${id}: a date field wide enough for its date`).toBeGreaterThanOrEqual(140);
+    }
+  }
+});
+
+test('the department note on Patient Records reads as one sentence', async ({ page }) => {
+  await signInOnPhone(page, 'lab@enlogada.com');
+  await openOnPhone(page, 'patient-records');
+  const strong = page.locator('main p', { hasText: 'work only' }).locator('strong');
+  await expect(strong).toBeVisible();
+  const display = await strong.evaluate((e) => getComputedStyle(e.parentElement).display);
+  expect(display, 'the words are not laid out as columns').not.toMatch(/flex|grid/);
+});
+
+test('a filter bar that wraps fills each row it takes', async ({ page }) => {
+  await signInOnPhone(page, 'multirole@enlogada.com');
+  await openOnPhone(page, 'reception-history');
+  for (const bar of await page.locator('main [role="tablist"]').all()) {
+    const rows = await bar.evaluate((el) => {
+      const inner = el.clientWidth - 4;
+      const byTop = new Map();
+      for (const b of el.querySelectorAll('[role="tab"]')) {
+        const r = b.getBoundingClientRect();
+        byTop.set(Math.round(r.top), (byTop.get(Math.round(r.top)) || 0) + r.width);
+      }
+      return [...byTop.values()].map((w) => w / inner);
+    });
+    for (const share of rows) expect(share, 'no option left alone at the start of a row').toBeGreaterThan(0.9);
+  }
+});
+
+test('Transaction History keeps its copy button on screen at a phone\'s larger text', async ({ page }) => {
+  await signInOnPhone(page, 'multirole@enlogada.com');
+  await page.addStyleTag({ content: 'html{font-size:130% !important}' });
+  await openOnPhone(page, 'cashier-history');
+  const copy = page.getByRole('button', { name: 'Copy Receipt number' }).first();
+  await expect(copy).toBeVisible({ timeout: 20000 });
+  const b = await copy.boundingBox();
+  const card = await copy.locator('xpath=ancestor::tr[1]').boundingBox();
+  expect(b.x + b.width, 'inside its own card, not cut by its edge').toBeLessThanOrEqual(card.x + card.width);
+});
+
+test('Who sees what shows one staff column at a time on a phone, chosen by the reader', async ({ page }) => {
+  await signInOnPhone(page, 'admin@enlogada.com');
+  await openOnPhone(page, 'superadmin');
+  const grid = page.getByTestId('who-sees-what');
+  await expect(grid).toBeVisible();
+  expect(await sideways(page)).toEqual([]);
+  // Opened, each row adds a line of switches with its own indent; that must fit too.
+  await grid.getByRole('button', { name: 'Open every row' }).click();
+  await expect(grid.locator('[data-testid="who-permission"]').first()).toBeVisible();
+  expect(await sideways(page), 'with every row open').toEqual([]);
+
+  await grid.getByRole('combobox', { name: 'Staff column to show' }).click();
+  await page.getByRole('option', { name: 'Cashier', exact: true }).click();
+  const shown = await grid.locator('[data-testid="who-cell"]:visible').evaluateAll((els) => [...new Set(els.map((e) => e.dataset.column))]);
+  expect(shown).toEqual(['till']);
+});
+
+test('a phone held sideways can still reach Sign In in the menu', async ({ page }) => {
+  // 740 x 360 is above `sm`: none of the phone-only rules apply, and the screen is 360 px tall.
+  await page.setViewportSize({ width: 740, height: 360 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const signIn = page.getByTestId('public-menu').getByRole('button', { name: 'Sign In' });
+  await signIn.scrollIntoViewIfNeeded();
+  await expect(signIn, 'the menu scrolls to its last button').toBeInViewport();
+  const create = page.getByTestId('public-menu').getByRole('button', { name: 'Create Account' });
+  await create.scrollIntoViewIfNeeded();
+  await expect(create).toBeInViewport();
+});
+
+test('Who sees what does not scroll sideways on a phone held sideways or a tablet', async ({ page }) => {
+  await signInOnPhone(page, 'admin@enlogada.com');
+  for (const size of [{ width: 740, height: 360 }, { width: 768, height: 1024 }]) {
+    await page.setViewportSize(size);
+    await openOnPhone(page, 'superadmin');
+    const grid = page.getByTestId('who-sees-what');
+    await expect(grid).toBeVisible();
+    expect(await sideways(page), `${size.width} px`).toEqual([]);
+  }
+});
+
+test('a long email address in the Activity Log wraps instead of pushing the screen sideways', async ({ page }) => {
+  // An ordinary address can be longer than a 320 px line; a fixture's is, and its sign-up writes
+  // "Created an account for <address>" to the log.
+  const ctx = await request.newContext();
+  const person = fixturePerson();
+  await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
+  await ctx.dispose();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signInOnPhone(page, 'admin@enlogada.com');
+  await openOnPhone(page, 'activity');
+  await expect(page.locator('main').getByText('Created an account for').first()).toBeVisible();
+  expect(await sideways(page)).toEqual([]);
+});
+
+test('a folding phone\'s outer screen (280 px): nothing scrolls sideways', async ({ page }) => {
+  test.setTimeout(180000);
+  await page.setViewportSize({ width: 280, height: 653 });
+  await signInOnPhone(page, 'multirole@enlogada.com');
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  const ids = await page.locator('[data-nav-id]:visible').evaluateAll((els) => [...new Set(els.map((e) => e.dataset.navId))]);
+  await page.locator('[data-nav-id="today"]:visible').first().click();
+  const found = [];
+  for (const id of ids) {
+    await openOnPhone(page, id);
+    for (const f of await sideways(page)) found.push(`${id}: ${f}`);
+  }
+  expect(found, found.join('\n')).toEqual([]);
+});

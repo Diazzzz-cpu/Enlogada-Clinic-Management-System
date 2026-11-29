@@ -41,15 +41,16 @@ export default function VisitHistoryPanel({ history, operations, canRecordFeedba
         <div>
           <Toolbar attached>
             <SearchInput
-              placeholder="Search patient or Queue #..."
+              placeholder="Name or queue #"
+              aria-label="Search visits by patient name or queue number"
               value={history.search}
               onChange={e => history.setSearch(e.target.value)}
               containerClassName="w-full sm:w-56"
             />
-            {/* The range is one unit: on a phone the two dates share a full-width row with "to" between
-                them, and Apply takes the row after. Loose in the toolbar, the second date wrapped alone
-                and left "to" dangling at the end of the first line. */}
-            <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:w-auto">
+            {/* The range is one unit: on a phone each date has a full-width row of its own with "to" between
+                them [1.174.0]: two to a row left a date field narrower than its date, and the calendar
+                button covered the year. Loose in the toolbar, "to" dangled at the end of a line. */}
+            <div className="grid w-full grid-cols-1 gap-1.5 sm:flex sm:w-auto sm:items-center sm:gap-2">
               <DateField presets={RANGE_PRESETS.start} value={history.startDate} onChange={e => history.setStartDate(e.target.value)} containerClassName="w-full sm:w-[9.375rem]" aria-label="History start date" />
               <span className="text-fine text-slate-400">to</span>
               <DateField presets={RANGE_PRESETS.end} value={history.endDate} onChange={e => history.setEndDate(e.target.value)} containerClassName="w-full sm:w-[9.375rem]" aria-label="History end date" />

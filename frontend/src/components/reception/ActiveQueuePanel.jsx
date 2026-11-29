@@ -229,7 +229,9 @@ export default function ActiveQueuePanel({ queue, hmo, testAssignment, showSearc
                           {visit.patient_type_name}
                         </TableCell>
 
-                        <TableCell label="Assigned Tests">
+                        {/* `wide`: under its label on a phone's card. Beside it, the tests had
+                            what the label left, and a test name wrapped over four lines. [1.174.0] */}
+                        <TableCell label="Assigned Tests" wide>
                           {visit.tests && visit.tests.length > 0 ? (
                             <div className="flex flex-wrap gap-1">
                               {visit.tests.map(t => (
@@ -251,7 +253,9 @@ export default function ActiveQueuePanel({ queue, hmo, testAssignment, showSearc
                                       onClick={() => hmo.openFor(t, visit)}
                                       title="Log HMO pre-authorization for this test"
                                       aria-label={`Log HMO pre-authorization for ${t.test_name}`}
-                                      className="flex h-5 w-5 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-slate-300 hover:bg-brand-50 hover:text-brand-600"
+                                      // flex-shrink-0: the row squeezed it to 14 px wide. 24 px on a
+                                      // phone, the WCAG 2.2 minimum for a target. [1.174.0]
+                                      className="flex h-5 w-5 flex-shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-slate-300 hover:bg-brand-50 hover:text-brand-600 max-sm:h-6 max-sm:w-6"
                                     >
                                       <ShieldAlert className="h-3 w-3" />
                                     </button>

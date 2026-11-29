@@ -659,7 +659,10 @@ const StaffShell = ({ title = 'Today', activeNav = 'today', onSelectNav, railAct
               {todayLabel}
             </span>
 
-            <div className="relative" data-notification-tray>
+            {/* Static below `sm`, so the tray is placed against the sticky header instead of the
+                bell: a 340 px tray hung from a bell 70 px in from the edge started 140 px off a
+                320 px screen. [1.174.0] */}
+            <div className="relative max-sm:static" data-notification-tray>
               <button
                 onClick={handleToggleNotifications}
                 aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
@@ -692,7 +695,7 @@ const StaffShell = ({ title = 'Today', activeNav = 'today', onSelectNav, railAct
               </button>
 
               {showNotifications && (
-                <div className="animate-fade-in absolute right-0 mt-2 w-[21.25rem] overflow-hidden rounded-xl border border-line bg-surface shadow-float">
+                <div className="animate-fade-in absolute right-0 mt-2 w-[21.25rem] overflow-hidden rounded-xl border border-line bg-surface shadow-float max-sm:inset-x-2 max-sm:top-full max-sm:w-auto">
                   <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
                     <span className="text-note font-bold text-slate-900">
                       Notifications

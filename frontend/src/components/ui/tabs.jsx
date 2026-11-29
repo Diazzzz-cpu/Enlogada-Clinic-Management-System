@@ -15,7 +15,9 @@ const TabsList = React.forwardRef(({ className, ...props }, ref) => (
       // `max-w-full flex-wrap`: five tabs (Reports) are wider than a phone. They wrap onto a
       // second row rather than push the page sideways — or scroll, which hid the last tab with
       // nothing to say it was there. [1.142.0]
-      "inline-flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 text-slate-500",
+      // Below `sm` the strip is full width and its tabs share each row, so a wrapped tab fills its
+      // row instead of sitting alone at the start of it ("Staff Workload" did). [1.174.0]
+      "inline-flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 text-slate-500 max-sm:flex max-sm:w-full",
       className
     )}
     {...props} />
@@ -26,7 +28,7 @@ const TabsTrigger = React.forwardRef(({ className, ...props }, ref) => (
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex flex-shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-3 py-1.5 text-note font-semibold transition-colors hover:text-slate-800 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-surface data-[state=active]:text-slate-900 data-[state=active]:shadow-[0_1px_2px_rgb(15_23_42_/_0.08)]",
+      "inline-flex flex-shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-3 py-1.5 max-sm:flex-1 text-note font-semibold transition-colors hover:text-slate-800 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-surface data-[state=active]:text-slate-900 data-[state=active]:shadow-[0_1px_2px_rgb(15_23_42_/_0.08)]",
       className
     )}
     {...props} />

@@ -194,7 +194,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     const email = `second-walk-early-${Date.now()}@enlogada-e2e.test`;
     const { token } = await registerClient(ctx, { ...person, email, password: 'Password123!' });
     const profile = (await (await ctx.post(`${API}/patients`, {
-      headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT },
+      headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT, thisIsMe: true },
     })).json()).data.patient;
     expect(profile.patient_type_name ?? 'Self Pay', 'a patient is not asked').toBe('Self Pay');
     const date = nthWorkingDay(30);
@@ -573,11 +573,12 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     for (const bad of [{ firstName: '12345' }, { firstName: '<script>alert(1)</script>' }, { lastName: '😀' }, { contactNumber: '-------' }]) {
       expect((await profile({ patientTypeId: typeId, ...bad })).status(), JSON.stringify(bad)).toBe(400);
     }
-    expect((await profile({ patientTypeId: typeId })).status()).toBe(201);
-    const again = await profile({ patientTypeId: typeId, firstName: person.firstName.toUpperCase() });
+    // [1.187.0] The account's own profile, then children: one adult per account, its owner.
+    expect((await profile({ patientTypeId: typeId, thisIsMe: true })).status()).toBe(201);
+    expect((await profile({ patientTypeId: typeId, birthdate: '2015-03-03' })).status(), 'a namesake child').toBe(201);
+    const again = await profile({ patientTypeId: typeId, firstName: person.firstName.toUpperCase(), birthdate: '2015-03-03' });
     expect(again.status()).toBe(409);
     expect((await again.json()).message).toMatch(/already on your account/);
-    expect((await profile({ patientTypeId: typeId, firstName: `${person.firstName} Jr.` })).status(), 'someone else').toBe(201);
-    expect((await profile({ patientTypeId: typeId, birthdate: '2015-03-03' })).status(), 'a namesake child').toBe(201);
+    expect((await profile({ patientTypeId: typeId, firstName: `${person.firstName} Jr.`, birthdate: '2015-03-03' })).status(), 'someone else').toBe(201);
   });
 });

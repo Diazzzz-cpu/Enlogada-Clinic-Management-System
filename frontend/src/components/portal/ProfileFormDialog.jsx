@@ -71,6 +71,38 @@ export default function ProfileFormDialog({ profiles, mode }) {
             </p>
           )}
 
+          {/* [1.187.0] One adult per account: its owner. Asked while the account has no owner's own
+              profile; ticked, the name is the account's (the server sets it too). */}
+          {!editing && !profiles.hasOwner && (
+            <fieldset data-testid="this-is-me" className="m-0 flex flex-col gap-2 border-0 p-0">
+              <legend className="field-label p-0">Whose profile is this?</legend>
+              <label className="flex cursor-pointer items-start gap-2 text-note text-slate-800">
+                <input
+                  type="radio" name={id('whose')} className="mt-1" checked={Boolean(draft.thisIsMe)} disabled={busy}
+                  onChange={() => setDraft({
+                    ...draft, thisIsMe: true,
+                    firstName: profiles.accountName?.firstName ?? draft.firstName,
+                    lastName: profiles.accountName?.lastName ?? draft.lastName,
+                  })}
+                />
+                <span>This is me</span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-2 text-note text-slate-800">
+                <input
+                  type="radio" name={id('whose')} className="mt-1" checked={!draft.thisIsMe} disabled={busy}
+                  onChange={() => setDraft({ ...draft, thisIsMe: false })}
+                />
+                <span>A child I look after (under 18)</span>
+              </label>
+            </fieldset>
+          )}
+          {!editing && !draft.thisIsMe && (
+            <p data-testid="own-account-rule" className="m-0 text-fine leading-relaxed text-ink-soft">
+              Someone 18 or over needs their own account: their health information is theirs to share. They can sign up
+              with their own email, or the clinic&apos;s front desk can help.
+            </p>
+          )}
+
           {identityLocked && (
             <p data-testid="identity-locked" className="m-0 rounded-lg border border-line bg-sunken p-2.5 text-fine leading-relaxed text-ink-soft">
               A report has been released under this name, so the name, birthdate and sex can only be
@@ -87,7 +119,7 @@ export default function ProfileFormDialog({ profiles, mode }) {
                 placeholder="Juan"
                 value={draft.firstName}
                 onChange={(e) => set('firstName')(e.target.value)}
-                disabled={busy || identityLocked}
+                disabled={busy || identityLocked || (!editing && Boolean(draft.thisIsMe))}
                 required
               />
             </div>
@@ -98,7 +130,7 @@ export default function ProfileFormDialog({ profiles, mode }) {
                 placeholder="Dela Cruz"
                 value={draft.lastName}
                 onChange={(e) => set('lastName')(e.target.value)}
-                disabled={busy || identityLocked}
+                disabled={busy || identityLocked || (!editing && Boolean(draft.thisIsMe))}
                 required
               />
             </div>

@@ -535,7 +535,7 @@ class VisitRepository {
 
   async findVisitById(id) {
     const queryText = `
-      SELECT pv.*, p.first_name, p.last_name, p.contact_number, p.sex AS patient_sex,
+      SELECT pv.*, p.first_name, p.last_name, p.contact_number, p.sex AS patient_sex, p.birthdate AS patient_birthdate,
              pt.name as patient_type_name
       FROM patient_visits pv
       JOIN patients p ON pv.patient_id = p.id

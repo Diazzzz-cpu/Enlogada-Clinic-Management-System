@@ -60,7 +60,11 @@ export default function ResultEntryDialog({ entry, patientHistory, category }) {
               {/* Emailing is the patient's choice, so it is offered, never done for them. [1.113.0]
                   History's Email button sends it later just the same. */}
               <div data-testid="release-email" className="rounded-xl border border-line p-3">
-                {entry.emailState.status === 'sent' ? (
+                {entry.justReleased.clinic_only ? (
+                  <p data-testid="release-clinic-only" className="m-0 text-fine text-slate-600">
+                    This result is given at the clinic, in person. It is not in the patient&apos;s portal and is never emailed.
+                  </p>
+                ) : entry.emailState.status === 'sent' ? (
                   <p className="m-0 flex items-center gap-1.5 text-fine font-semibold text-brand-700">
                     <MailCheck className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
                     {entry.emailState.message}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { LogOut, UserRound } from 'lucide-react';
+import { Compass, LogOut, UserRound } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../ui/button';
 import { ThemeToggle } from '../ui/theme-toggle';
@@ -15,7 +15,7 @@ import TextScaleControl from '../ui/text-scale-control';
  * It closes the way the public site's menu does: Escape, or a press anywhere outside it. The text
  * size control's own list opens INSIDE this panel, so choosing a size does not count as outside.
  */
-export default function AccountMenu({ onNavigate }) {
+export default function AccountMenu({ onNavigate, onShowTour }) {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const wrap = useRef(null);
@@ -41,6 +41,7 @@ export default function AccountMenu({ onNavigate }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label="Account menu"
+        data-tour="account"
         aria-expanded={open}
         aria-controls="account-menu"
         className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-brand-200 bg-brand-100 text-fine font-bold text-brand-700 transition-colors hover:bg-brand-200"
@@ -67,6 +68,14 @@ export default function AccountMenu({ onNavigate }) {
             <UserRound className="h-4 w-4" aria-hidden="true" />
             My Account
           </Button>
+
+          {/* [1.189.0] The guided tour again, from Home. */}
+          {onShowTour && (
+            <Button variant="outline" className="w-full justify-start" onClick={() => { setOpen(false); onShowTour(); }}>
+              <Compass className="h-4 w-4" aria-hidden="true" />
+              Show me around
+            </Button>
+          )}
 
           <div className="flex items-center justify-between gap-2 border-t border-line px-1 pt-3">
             <span className="text-fine font-medium text-ink-muted">Theme and text size</span>

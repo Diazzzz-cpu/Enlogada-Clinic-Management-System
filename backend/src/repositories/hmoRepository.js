@@ -68,7 +68,9 @@ class HmoRepository {
     const queryText = `
       SELECT vt.id AS visit_test_id,
              pv.id AS visit_id,
-             p.user_id AS patient_user_id
+             p.user_id AS patient_user_id,
+             -- [1.187.0] For one adult per account.
+             p.id AS patient_id, p.first_name, p.last_name, p.birthdate, p.account_relationship, p.account_consent_basis
       FROM visit_tests vt
       JOIN patient_visits pv ON vt.patient_visit_id = pv.id
       JOIN patients p ON pv.patient_id = p.id
@@ -270,7 +272,9 @@ class HmoRepository {
               COUNT(*) FILTER (WHERE x.eff = 'Rejected')::int AS refused,
               COALESCE(ARRAY_AGG(x.name ORDER BY x.name) FILTER (WHERE x.eff = 'Rejected'), '{}') AS refused_tests,
               MIN(x.reason) FILTER (WHERE x.eff = 'Rejected') AS reason
-         FROM (SELECT ${hmoEffectiveStatus('hr', 'hrt')} AS eff, t.name,
+         FROM (SELECT ${hmoEffectiveStatus('hr', 'hrt')} AS eff,
+                      -- [1.188.0] Read only by the patient's email: a clinic-only test is "Laboratory test" there.
+                      CASE WHEN t.release_in_person_only THEN 'Laboratory test' ELSE t.name END AS name,
                       COALESCE(hrt.decision_reason, hr.decision_reason) AS reason
                  FROM hmo_request_tests hrt
                  JOIN hmo_requests hr ON hr.id = hrt.hmo_request_id

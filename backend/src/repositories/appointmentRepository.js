@@ -556,7 +556,7 @@ class AppointmentRepository {
              COALESCE(u.email, p.email) AS email,
              COALESCE(
                ARRAY_AGG(
-                 JSON_BUILD_OBJECT('test_name', t.name, 'preparation', t.preparation)
+                 JSON_BUILD_OBJECT('test_name', CASE WHEN t.release_in_person_only THEN 'Laboratory test' ELSE t.name END, 'preparation', t.preparation)
                  ORDER BY t.name
                ) FILTER (WHERE t.id IS NOT NULL),
                '{}'
@@ -591,7 +591,7 @@ class AppointmentRepository {
               COALESCE(u.email, p.email) AS email,
               COALESCE(
                 ARRAY_AGG(
-                  JSON_BUILD_OBJECT('test_name', t.name, 'preparation', t.preparation)
+                  JSON_BUILD_OBJECT('test_name', CASE WHEN t.release_in_person_only THEN 'Laboratory test' ELSE t.name END, 'preparation', t.preparation)
                   ORDER BY t.name
                 ) FILTER (WHERE t.id IS NOT NULL),
                 '{}'

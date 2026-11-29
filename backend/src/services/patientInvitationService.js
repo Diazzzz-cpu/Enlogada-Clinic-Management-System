@@ -18,6 +18,8 @@ const {
   RELATIONSHIPS, CONSENT_BASES, UNLINK_REASONS,
   validateInvite, isOpen, isMinor, acceptDecision, birthdateMatches, twoPersonBlocked, unlinkPolicy, shortName,
 } = require('../utils/portalInvitation');
+const accountHolderGuard = require('./accountHolderGuard');
+const { acceptProblem } = require('../utils/accountHolder');
 
 /**
  * Inviting a walk-in patient to the portal, accepting the record, and taking it back. [1.136.0]
@@ -482,6 +484,19 @@ class PatientInvitationService {
     const decision = acceptDecision({ invitation, account, patient, now: new Date(), today: localToday() });
     if (!decision.ok) throw new AppError(decision.message, decision.status);
 
+    // [1.187.0] One adult per account, asked before a try is spent: an adult joins only as the account's
+    // own record, or as a patient who cannot decide. "Keep both" therefore never adds a second adult.
+    const { ownerMinAge } = await accountHolderGuard.settings();
+    const existing = (await patientRepository.findPatientsByUserId(account.id)).map((p) => ({
+      birthdate: accountHolderGuard.ymd(p.birthdate),
+      account_relationship: p.account_relationship,
+      account_consent_basis: p.account_consent_basis,
+    }));
+    const oneAdult = acceptProblem({
+      invitation, patient: { birthdate: accountHolderGuard.ymd(patient.birthdate) }, existing, today: localToday(), ownerMinAge,
+    });
+    if (oneAdult && await accountHolderGuard.started()) throw new ConflictError(oneAdult);
+
     // Spent before the comparison, outside the transaction, so a wrong date keeps its count.
     const spent = await patientInvitationRepository.spendBirthdateAttempt(invitation.id, MAX_BIRTHDATE_ATTEMPTS);
     if (!spent) throw new GoneError('This invitation has ended. Ask the clinic for a new one.');
@@ -520,7 +535,7 @@ class PatientInvitationService {
       if (!(await patientInvitationRepository.markAccepted(invitation.id, account.id))) {
         throw new GoneError('This invitation has ended. Ask the clinic for a new one.');
       }
-      if (!(await patientRepository.linkToUser(patient.id, account.id, invitation.relationship))) {
+      if (!(await patientRepository.linkToUser(patient.id, account.id, invitation.relationship, invitation.consent_basis))) {
         throw new ConflictError('This record is already in a portal account.');
       }
     });

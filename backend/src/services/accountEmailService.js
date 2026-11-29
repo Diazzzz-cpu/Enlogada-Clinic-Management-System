@@ -230,6 +230,43 @@ class AccountEmailService {
   }
 
   /**
+   * A patient on the account turned 18 (or was already an adult), so their record was taken out of
+   * it. [1.187.0] No name and no reason beyond age, as sendRecordUnlinked names none.
+   */
+  sendAdultRecordUnlinked({ to, firstName }) {
+    const contact = [env.CLINIC_PHONE, env.CLINIC_EMAIL].filter(Boolean).map(escapeHtml).join(' or ');
+    return sendEmail({
+      to,
+      subject: `A patient record was removed from your ${clinicName()} account`,
+      html: frame(`
+        ${greeting(firstName)}
+        <p style="margin:0 0 12px;">A patient on your portal account is now 18 or over, so their record is theirs: it has been
+           removed from your account. They can have their own account; the clinic's front desk can help them set it up.</p>
+        <p style="margin:0;color:#475569;">If this is unexpected, contact the front desk${contact ? ` at ${contact}` : ''}.</p>`),
+    });
+  }
+
+  /**
+   * The one-time notice to an account that already holds an adult who is not its owner. [1.187.0]
+   * Sent by accountTransition.js --confirm; the record is removed on `removeOn` once nothing is open.
+   */
+  sendAdultRecordNotice({ to, firstName, removeOn }) {
+    const contact = [env.CLINIC_PHONE, env.CLINIC_EMAIL].filter(Boolean).map(escapeHtml).join(' or ');
+    return sendEmail({
+      to,
+      subject: `A change to your ${clinicName()} account`,
+      html: frame(`
+        ${greeting(firstName)}
+        <p style="margin:0 0 12px;">Each patient 18 or over now keeps their own account, because their health information is
+           theirs to share. Your account holds the record of someone 18 or over who is not you.</p>
+        <p style="margin:0 0 12px;">From <strong>${escapeHtml(removeOn)}</strong> that record will be removed from your account,
+           once nothing for them is still in progress. Until then your account cannot book, pay for or open results for them.
+           They can have their own account; the clinic's front desk can help them set it up.</p>
+        <p style="margin:0;color:#475569;">Questions? Contact the front desk${contact ? ` at ${contact}` : ''}.</p>`),
+    });
+  }
+
+  /**
    * Someone started a sign-up with an address that already has an account. [1.173.0] The page tells
    * them a code was sent, as it tells everyone, so it cannot be used to find out who is a patient
    * here; the owner of the address hears what happened instead, and how to get in.

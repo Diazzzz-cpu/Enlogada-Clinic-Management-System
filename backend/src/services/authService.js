@@ -117,6 +117,8 @@ function sessionFor(user) {
       hasAvatar: Boolean(user.avatar_path),
       // [1.136.0] Whether this account has proven its address, which accepting a record needs.
       emailVerified: Boolean(user.email_verified_at),
+      // [1.189.0] The portal tour starts by itself until this is true.
+      tourSeen: Boolean(user.tour_seen_at),
     },
   };
 }
@@ -836,7 +838,14 @@ class AuthService {
       departments: departmentsForUser(user),
       hasAvatar: Boolean(user.avatar_path),
       emailVerified: Boolean(user.email_verified_at),
+      // [1.189.0] The portal tour starts by itself until this is set.
+      tourSeen: Boolean(user.tour_seen_at),
     };
+  }
+
+  /** [1.189.0] Once: replaying the tour from the account menu does not need it cleared. */
+  async markTourSeen(userId) {
+    await userRepository.markTourSeen(userId);
   }
 
   async googleLogin(idToken) {

@@ -6,6 +6,9 @@ import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { removeUnpaid } from './helpers/booking.js';
 import { registerClient } from './helpers/accounts.js';
 import { fixtureEmail } from './helpers/people.js';
+import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
+import { reportPart } from './helpers/reportFile.js';
+import { openPortalTab } from './helpers/portal.js';
 
 /**
  * Nothing on a phone scrolls sideways, and nothing is cut by the screen's edge. [1.174.0]
@@ -401,7 +404,7 @@ test('a patient\'s picker says which tests are for the other sex, at 320 px', as
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  await ctx.post(`${API}/patients`, { headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1990-07-21', sex: 'Male' } });
+  await ctx.post(`${API}/patients`, { headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1990-07-21', sex: 'Male', thisIsMe: true } });
   await ctx.dispose();
   await page.setViewportSize({ width: 320, height: 720 });
   await signInOnPhone(page, email, PASSWORD);
@@ -411,4 +414,69 @@ test('a patient\'s picker says which tests are for the other sex, at 320 px', as
   await expect(dialog.getByTestId('picker-sex-limit').first()).toBeVisible();
   await expect(dialog.getByTestId('package-sex-limit')).toBeVisible();
   expect(await sideways(page)).toEqual([]);
+});
+
+// [1.187.0]-[1.188.0] Phase 2's new parts, at 320 px and at a phone's larger text.
+const bigText = (page) => page.addInitScript(() => { document.documentElement.style.fontSize = '130%'; });
+
+test('"Whose profile is this?" fits a 320 px phone at 130% text', async ({ page }) => {
+  const ctx = await request.newContext();
+  const person = fixturePerson();
+  const email = fixtureEmail(person);
+  await registerClient(ctx, { ...person, email, password: PASSWORD });
+  await ctx.dispose();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await bigText(page);
+  await signInOnPhone(page, email, PASSWORD);
+  await page.getByTestId('portal-need').filter({ hasText: 'Add a patient profile' }).getByRole('button').first().click({ timeout: 20000 });
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('this-is-me')).toBeVisible();
+  expect(await sideways(page), 'the profile form, "This is me"').toEqual([]);
+  await dialog.getByTestId('this-is-me').locator('input[type="radio"]').nth(1).check();
+  await expect(dialog.getByTestId('own-account-rule')).toBeVisible();
+  expect(await sideways(page), 'the profile form, someone else').toEqual([]);
+});
+
+test('Portal access says an adult goes to their own account, and fits a 320 px phone at 130% text', async ({ page }) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await bigText(page);
+  await signInOnPhone(page, 'receptionist@enlogada.com');
+  await openOnPhone(page, 'patient-records');
+  await page.getByLabel('Search patient records').fill(walkIn.person.lastName);
+  const row = page.getByTestId('patient-row-invite').first();
+  await expect(row).toBeVisible({ timeout: 15000 });
+  await row.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('#portal-access-email').fill(`phone-${Date.now()}@enlogada-e2e.test`);
+  await dialog.getByTestId('portal-access-whose').locator('input[type="radio"]').nth(1).check();
+  await expect(dialog.getByTestId('invite-own-account-rule')).toBeVisible();
+  expect(await sideways(page), 'the Portal access dialog').toEqual([]);
+});
+
+test('a result given at the clinic only reads as such on a 320 px phone at 130% text', async ({ page }) => {
+  test.setTimeout(120000);
+  const ctx = await request.newContext();
+  const login = async (who) => (await (await ctx.post(`${API}/auth/login`, { data: { email: who, password: PASSWORD } })).json()).data.token;
+  const [reception, cashier, lab] = [await login('receptionist@enlogada.com'), await login('cashier@enlogada.com'), await login('lab@enlogada.com')];
+  const hiv = (await (await ctx.get(`${API}/tests`)).json()).data.tests.find((t) => t.name === 'HIV Screening');
+  const person = fixturePerson();
+  const email = fixtureEmail(person);
+  const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
+  const own = (await (await ctx.post(`${API}/patients`, {
+    headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1987-06-06', sex: 'Female', thisIsMe: true },
+  })).json()).data.patient;
+  const visitId = (await (await ctx.post(`${API}/visits`, { headers: auth(reception), data: { patientId: own.id, visitType: 'Walk in', testIds: [hiv.id] } })).json()).data.visit.id;
+  await payAndReleaseWalkIn(ctx, API, visitId, cashier);
+  const [vt] = (await (await ctx.get(`${API}/tests/visit-tests/${visitId}`, { headers: auth(reception) })).json()).data.visitTests;
+  expect((await ctx.post(`${API}/results/${vt.id}`, { headers: auth(lab), multipart: { file: reportPart('hiv') } })).status()).toBe(201);
+  expect((await ctx.post(`${API}/results/${vt.id}/release`, { headers: auth(lab) })).status()).toBe(200);
+  await ctx.dispose();
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await bigText(page);
+  await signInOnPhone(page, email, PASSWORD);
+  await openPortalTab(page, 'results');
+  await expect(page.getByTestId('result-clinic-only').first()).toBeVisible({ timeout: 20000 });
+  expect(await sideways(page), 'Results, with a clinic-only row').toEqual([]);
 });

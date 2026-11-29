@@ -37,9 +37,9 @@ const FAMILY = [
   ['other_family', 'Other family member'],
   ['caregiver', 'Caregiver'],
 ];
+// [1.187.0] One adult per account: an adult who can decide is invited at their own address, to their
+// own account. A family member's address only for a patient who cannot decide.
 const ADULT_AGREED = [
-  ['patient_in_person', 'The patient said yes, here at the clinic'],
-  ['patient_by_phone', 'The patient said yes by phone (name and birthdate checked)'],
   ['responsible_for_patient', 'The patient cannot decide; this family member is responsible for them'],
 ];
 
@@ -125,9 +125,7 @@ export default function PortalAccessDialog({ open, onOpenChange, patientId, pati
       ? `${patientName}, here or by phone`
       : form.consentBasis === 'responsible_for_patient'
         ? (form.recipientName.trim() || 'the family member responsible for them')
-        : form.consentBasis === 'patient_by_phone'
-          ? `${patientName}, by phone`
-          : patientName;
+        : patientName;
   const whose = forSelf && !minor ? 'your' : `${patientName}'s`;
   const readBack = `"Whoever signs in with ${address || 'this address'} will see ${whose} visits, reports and receipts online, including the ones from before today. Is that all right?"`;
 
@@ -326,6 +324,9 @@ export default function PortalAccessDialog({ open, onOpenChange, patientId, pati
                 ) : !forSelf && (
                   <fieldset className="space-y-1.5">
                     <legend className="field-label">Who agreed?</legend>
+                    <p data-testid="invite-own-account-rule" className="m-0 text-fine text-slate-600">
+                      {patientName} is 18 or over. If they can decide for themselves, invite them at their own address, to their own account: a family member&apos;s account holds only that person and children under 18.
+                    </p>
                     {ADULT_AGREED.map(([value, label]) => (
                       <label key={value} className="flex items-start gap-2 text-note text-slate-800">
                         <input

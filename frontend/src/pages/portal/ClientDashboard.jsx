@@ -25,6 +25,9 @@ import ProfileTab from '../../components/portal/ProfileTab';
 import RefreshButton from '../../components/ui/refresh-button';
 import { usePolling } from '../../hooks/usePolling';
 import { useFreshness } from '../../hooks/useFreshness';
+import PortalTour from '../../components/portal/PortalTour';
+import { useAuth } from '../../contexts/AuthContext';
+import api from '../../config/api';
 
 /**
  * The patient portal: Home, Appointments, Results, Payments and Profile. [1.81.0]
@@ -39,9 +42,26 @@ import { useFreshness } from '../../hooks/useFreshness';
  */
 const ClientDashboard = ({ onNavigate, tab = 'home', onTabChange }) => {
   const [previewDoc, setPreviewDoc] = useState(null);
+  // [1.189.0] The guided tour: by itself on a first sign-in (the server says it has not been seen;
+  // missing is not "not seen"), once per visit to the portal, and from "Show me around". It runs on
+  // Home, where Book a visit is.
+  const { user } = useAuth();
+  const [touring, setTouring] = useState(false);
+  const tourOffered = useRef(false);
+  const showTour = () => { onTabChange?.('home'); setTouring(true); };
+  const endTour = () => {
+    setTouring(false);
+    if (user?.tourSeen === false) api.post('/auth/me/tour-seen').catch(() => {});
+  };
 
   const reference = useClinicReferenceData();
   const profiles = usePatientProfiles();
+  useEffect(() => {
+    if (tourOffered.current || profiles.loading || user?.tourSeen !== false) return;
+    tourOffered.current = true;
+    onTabChange?.('home');
+    setTouring(true);
+  }, [profiles.loading, user?.tourSeen, onTabChange]);
   const results = useMyResultHistory({ patientId: profiles.selectedId });
   const bookings = useMyAppointments();
   const payments = useMyPayments();
@@ -171,7 +191,8 @@ const ClientDashboard = ({ onNavigate, tab = 'home', onTabChange }) => {
   );
 
   return (
-    <PortalLayout tab={tab} onTabChange={onTabChange} profiles={profiles} onNavigate={onNavigate} screen={tab}>
+    <PortalLayout tab={tab} onTabChange={onTabChange} profiles={profiles} onNavigate={onNavigate} onShowTour={showTour} screen={tab}>
+      <PortalTour open={touring} onEnd={endTour} />
       <TabsContent value="home" className="m-0">
         <HomeTab
           profiles={profiles}

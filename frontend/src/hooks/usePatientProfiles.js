@@ -13,6 +13,8 @@ const BLANK_PROFILE = {
   emergencyContactName: '',
   emergencyContactNumber: '',
   patientTypeId: '',
+  // [1.187.0] The account owner's own profile: its name is the account's.
+  thisIsMe: false,
 };
 
 /**
@@ -118,12 +120,13 @@ export function usePatientProfiles() {
 
   const openAdd = (open = true) => {
     setAddError('');
-    // The first profile, opened untouched: start from what the account holds.
+    // The first profile, opened untouched: start from what the account holds. [1.187.0] And, while the
+    // account has no owner's profile, take it to be theirs ("This is me"), which the form asks.
     if (open && profiles.length === 0) {
       const fill = accountPrefill(user);
       const untouched = Object.keys(BLANK_PROFILE).every((k) => addDraft[k] === BLANK_PROFILE[k]);
       if (fill && untouched) {
-        setAddDraft({ ...BLANK_PROFILE, ...fill });
+        setAddDraft({ ...BLANK_PROFILE, ...fill, thisIsMe: true });
         setAddPrefilled(true);
       }
     }
@@ -202,6 +205,9 @@ export function usePatientProfiles() {
   return {
     profiles, selectedId, setSelectedId, selected, loading,
     showAdd, openAdd, addDraft, setAddDraft, adding, addError, add, addPrefilled,
+    // [1.187.0] Whether the account already has its owner's own profile, and the owner's name.
+    hasOwner: profiles.some((p) => p.account_relationship === 'self'),
+    accountName: accountPrefill(user),
     showEdit, openEdit, closeEdit, editDraft, setEditDraft, editing, editError, edit,
     reload: load,
   };

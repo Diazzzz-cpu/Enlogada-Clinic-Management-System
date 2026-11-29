@@ -22,7 +22,7 @@ import { cn } from '../../lib/utils';
  * The logo is not a button. The Home tab is already one press away, and two controls that do the
  * same thing side by side are the double Steven notices first.
  */
-export default function PortalHeader({ profiles, onNavigate, tabs }) {
+export default function PortalHeader({ profiles, onNavigate, onShowTour, tabs }) {
   const scrolled = useScrolled(12);
 
   return (
@@ -56,7 +56,7 @@ export default function PortalHeader({ profiles, onNavigate, tabs }) {
 
           <div className="ml-auto flex min-w-0 items-center gap-2">
             <PatientSwitcher profiles={profiles} />
-            <AccountMenu onNavigate={onNavigate} />
+            <AccountMenu onNavigate={onNavigate} onShowTour={onShowTour} />
           </div>
         </div>
       </div>

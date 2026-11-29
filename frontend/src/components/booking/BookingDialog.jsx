@@ -328,7 +328,7 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
                     }
                   }}>
                     <DialogTrigger asChild>
-                      <Button size="lg" disabled={!selectedProfileId}>
+                      <Button size="lg" disabled={!selectedProfileId} data-tour="book">
                         <PlusCircle className="h-4 w-4" />
                         Book a visit
                       </Button>
@@ -462,6 +462,7 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
                                 disabled={isBooking}
                                 audience="patient"
                                 patientSex={selectedProfile?.sex}
+                                patientMinor={profileAge !== null && profileAge < 18}
                                 footerAction={(
                                   <Button type="button" onClick={() => setBookingStep(2)}>
                                     Next: HMO &amp; Doctor&apos;s Notes &rarr;

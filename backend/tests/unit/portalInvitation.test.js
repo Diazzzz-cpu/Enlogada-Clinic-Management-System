@@ -39,17 +39,17 @@ test('age counts whole years, and turning 18 on the day counts', () => {
 
 test("an adult's own address needs nothing more agreed", () => {
   assert.equal(invite(), null);
-  assert.match(invite({ consentBasis: 'patient_in_person' }), /own address needs nothing more/);
+  assert.match(invite({ consentBasis: 'responsible_for_patient' }), /own address needs nothing more/);
 });
 
-test("an adult's record at a family member's address needs the patient's own yes", () => {
+test("an adult's record goes to a family member's address only when the patient cannot decide [1.187.0]", () => {
   const family = { relationship: 'child', recipientName: 'Ana Dela Cruz' };
-  assert.equal(invite({ ...family, consentBasis: 'patient_in_person' }), null);
-  assert.equal(invite({ ...family, consentBasis: 'patient_by_phone' }), null);
   assert.equal(invite({ ...family, consentBasis: 'responsible_for_patient' }), null);
-  // A family member's word alone is not the patient's: there is no "own address" for someone else.
-  assert.match(invite({ ...family, consentBasis: 'own_address' }), /patient's own yes/);
-  assert.match(invite({ relationship: 'child', consentBasis: 'patient_in_person' }), /name of the person/);
+  // The patient's own yes for someone else's account is retired: an adult who can decide has their own.
+  assert.match(invite({ ...family, consentBasis: 'patient_in_person' }), /Choose who agreed/);
+  assert.match(invite({ ...family, consentBasis: 'patient_by_phone' }), /Choose who agreed/);
+  assert.match(invite({ ...family, consentBasis: 'own_address' }), /their own address, to their own account/);
+  assert.match(invite({ relationship: 'child', consentBasis: 'responsible_for_patient' }), /name of the person/);
 });
 
 test('a guardian agrees only for a patient under 18', () => {

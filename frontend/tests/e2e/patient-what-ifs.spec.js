@@ -45,8 +45,10 @@ test.describe('What a patient found [1.151.0]', () => {
   });
   test.afterAll(async () => { await ctx?.dispose(); });
 
+  // [1.187.0] The account's own profile ("This is me"), named as the account is, so a test asking for a
+  // first name gets an account by that name.
   async function clientWithProfile(over = {}) {
-    const person = fixturePerson();
+    const person = { ...fixturePerson(), ...(over.firstName ? { firstName: over.firstName } : {}) };
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
     const profile = (await (await ctx.post(`${API}/patients`, {
@@ -54,7 +56,7 @@ test.describe('What a patient found [1.151.0]', () => {
       data: {
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),
         firstName: person.firstName, lastName: person.lastName, birthdate: '1990-03-14', sex: 'Female',
-        address: 'Bugo, Cagayan de Oro City', contactNumber: FIXTURE_CONTACT, emergencyContact: '', ...over,
+        address: 'Bugo, Cagayan de Oro City', contactNumber: FIXTURE_CONTACT, emergencyContact: '', thisIsMe: true, ...over,
       },
     })).json()).data.patient;
     return { person, email, token, profile };
@@ -287,7 +289,8 @@ test.describe('What a patient found [1.151.0]', () => {
       headers: auth(owner.token),
       data: {
         patientTypeId: owner.profile.patient_type_id, firstName: 'Nilo', lastName: owner.person.lastName,
-        birthdate: '2001-02-02', sex: 'Male', address: 'Bugo, Cagayan de Oro City', contactNumber: FIXTURE_CONTACT,
+        // [1.187.0] A child: a second adult on one account is refused.
+        birthdate: '2015-02-02', sex: 'Male', address: 'Bugo, Cagayan de Oro City', contactNumber: FIXTURE_CONTACT,
       },
     });
     const slot = await freeSlot(owner.token);

@@ -49,6 +49,16 @@ class PatientMessageRepository {
           AND pv.results_ready_emailed_at IS NULL
           AND pv.created_at >= CURRENT_DATE - 14
           AND done.reports > 0
+          -- [1.188.0] Something on the visit can be read online: a visit whose every test is given at
+          -- the clinic gets no "your results are ready" (the email names no test, and must not).
+          AND EXISTS (SELECT 1 FROM visit_tests vt JOIN tests t ON t.id = vt.test_id
+                       WHERE vt.patient_visit_id = pv.id AND vt.status <> 'Cancelled' AND NOT t.release_in_person_only)
+          -- [1.187.0] And the account may still act for the patient: from their 18th birthday an adult
+          -- who is not the account's owner is not the account's to tell (accountHolder.accountMayActFor).
+          AND (p.account_relationship = 'self' OR p.birthdate > CURRENT_DATE - INTERVAL '18 years'
+               OR p.account_consent_basis = 'responsible_for_patient'
+               -- Until the rule has begun (accountTransition.js --confirm), as before.
+               OR NOT EXISTS (SELECT 1 FROM clinic_settings cs WHERE cs.key = 'one_adult_rule_since'))
           AND done.completed_at >= CURRENT_TIMESTAMP - INTERVAL '2 days'
         ORDER BY done.completed_at`
     );

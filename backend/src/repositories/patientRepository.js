@@ -65,11 +65,12 @@ class PatientRepository {
     return rows.length;
   }
 
-  async createPatient({ userId, patientTypeId, firstName, lastName, birthdate, sex, address, contactNumber, emergencyContactName = null, emergencyContactNumber = null, email = null }) {
+  // `accountRelationship` 'self' marks the account owner's own profile. [1.187.0]
+  async createPatient({ userId, patientTypeId, firstName, lastName, birthdate, sex, address, contactNumber, emergencyContactName = null, emergencyContactNumber = null, email = null, accountRelationship = null }) {
     const queryText = `
       INSERT INTO patients (user_id, patient_type_id, first_name, last_name, birthdate, sex, address, contact_number,
-                            emergency_contact_name, emergency_contact_number, email)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                            emergency_contact_name, emergency_contact_number, email, account_relationship)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       RETURNING *
     `;
     const result = await db.query(queryText, [
@@ -83,7 +84,8 @@ class PatientRepository {
       contactNumber,
       emergencyContactName,
       emergencyContactNumber,
-      email
+      email,
+      accountRelationship
     ]);
     return result.rows[0];
   }
@@ -250,12 +252,14 @@ class PatientRepository {
    * Connect a record to a patient's portal account. Only a record not yet connected. [1.123.0]
    * [1.136.0] With what the account holder is to the patient, from the accepted invitation.
    */
-  async linkToUser(patientId, userId, relationship = null) {
+  // [1.187.0] With the consent it was linked under, so the "cannot decide" exception is on the record.
+  async linkToUser(patientId, userId, relationship = null, consentBasis = null) {
     const { rows } = await db.query(
-      `UPDATE patients SET user_id = $2, account_relationship = $3, updated_at = CURRENT_TIMESTAMP
+      `UPDATE patients SET user_id = $2, account_relationship = $3, account_consent_basis = $4,
+              adult_unlink_due_on = NULL, adult_notice_sent_at = NULL, updated_at = CURRENT_TIMESTAMP
         WHERE id = $1 AND user_id IS NULL AND archived_at IS NULL
         RETURNING *`,
-      [patientId, userId, relationship]
+      [patientId, userId, relationship, consentBasis]
     );
     return rows[0];
   }
@@ -269,6 +273,8 @@ class PatientRepository {
     const { rows } = await db.query(
       `UPDATE patients
           SET user_id = NULL, account_relationship = NULL,
+              -- [1.187.0] What the account held it under goes with the account.
+              account_consent_basis = NULL, adult_unlink_due_on = NULL, adult_notice_sent_at = NULL,
               account_unlinked_at = CURRENT_TIMESTAMP, account_unlinked_by = $3,
               email = CASE WHEN $4::boolean THEN NULL ELSE email END,
               updated_at = CURRENT_TIMESTAMP

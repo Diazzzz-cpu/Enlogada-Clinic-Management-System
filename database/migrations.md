@@ -1,5 +1,54 @@
 # Database Migration & Schema History
 
+## [1.189.0] - 2026-11-29 (The portal's guided tour)
+
+One column, with its own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migratePortalTour.js   # users.tour_seen_at (--rollback drops it)
+```
+
+- **`users.tour_seen_at`**: when a patient finished or dismissed the tour. NULL starts it by itself after sign-in, once their profiles have loaded; existing patients have NULL too, so each sees it once. `POST /auth/me/tour-seen` stamps it; `/auth/me` and the sign-in payload carry `tourSeen`.
+- **The tour** (`components/portal/PortalTour.jsx`, steps and placement in `lib/portalTour.js`, unit-tested): Home, Visits, Book a visit, Payments, Results, Profile, the account menu; a step whose part is not on the page is left out. A modal dialog: focus moves into it and stays, Escape ends it, Skip / Back / Next / Done. The card sits below its part when it fits and above otherwise, so it never covers the phone's tab bar. No dependency. Reduced motion: nothing slides.
+- **"Show me around"** in the account menu replays it. Parts are found by `data-tour`.
+- Specs: `portal-tour.spec.js`. Every other spec's throwaway client is marked as having seen it (`helpers/accounts.js` `registerClient`, `globalSetup.js` for `client@enlogada.com`), or the tour's dialog would cover what they click.
+
+## [1.188.0] - 2026-11-29 (A result given at the clinic only)
+
+One column, seeded, with its own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migrateClinicOnlyResults.js   # tests.release_in_person_only; HIV Screening TRUE (--rollback drops it)
+```
+
+- **`tests.release_in_person_only`** (default FALSE). Seeded TRUE for HIV Screening (RA 11166), matched by exact name; a name it cannot find is reported, not guessed. "Given at the clinic only" on Services Catalog; not sent keeps it, sent empty clears it (`testService.parseClinicOnly`).
+- **Never to a patient account, never by email.** `resultService.getResultFile` refuses a Client (409, `details.clinicOnly`); `emailResult` refuses (409); `releaseResult` returns `clinicOnly: true` and `patientEmail: null`, so the panel after release offers no email. Staff still open, print and withdraw it. The results-ready email counts only visits with a test that is not clinic-only. History reads "Given at the clinic" and leaves it out of "Not sent".
+- **No test name in an email.** Confirmations, reminders and HMO decisions name a clinic-only test "Laboratory test".
+- **For a patient under 18, booked at the desk only** (`services/clinicOnlyGuard.js`, from `attachTests` and `attachPackages` for a Client). Every package holds HIV Screening, so no package can be booked online for a child; the picker says "Booked at the clinic" (`picker-desk-only`, `package-desk-only`).
+- The portal says the result is given at the clinic, in person (`result-clinic-only`), with nothing to open, and leaves it out of Home's "Latest results".
+- Specs: `clinic-only-results.spec.js`.
+
+## [1.187.0] - 2026-11-29 (One adult per patient account: its owner)
+
+Schema with its own script, a one-time transition, a daily job, folded into `schema.sql`:
+
+```bash
+node src/scripts/migrateOneAdultPerAccount.js   # patients.account_consent_basis, adult_unlink_due_on, adult_notice_sent_at; 2 clinic settings (--rollback reverses it)
+node src/scripts/accountTransition.js           # dry run: who would be marked owner, who would be given notice
+node src/scripts/accountTransition.js --confirm # begins the rule (clinic_settings.one_adult_rule_since)
+```
+
+An adult's health information is theirs to share (RA 10173). It replaces [1.136.0]'s "a family manager's account holding a parent" and its keep-both for adults.
+
+- **An account holds its owner's own profile and children under 18.** The owner's profile is `account_relationship = 'self'`, added with "This is me" (`thisIsMe`), named as the account once, never kept in step. Rules in `utils/accountHolder.js` (pure, unit-tested): one owner, 18 or over (`account_owner_min_age`); another adult refused when added (409, in words) and when an invitation is accepted. **The one exception**: an adult who cannot decide, at a family member's address (`consent_basis = 'responsible_for_patient'`), at the desk only. The patient's own yes, in person or by phone, for someone else's address is retired (400): an adult who can say yes can have an account.
+- **`patients.account_consent_basis`** (CHECK on the five consent values) is copied from the invitation when a record is linked, so the exception is read from the record. Backfilled from accepted invitations. Cleared on unlink.
+- **From the 18th birthday the account cannot act for them** (`services/accountHolderGuard.js` `assertMayActFor`, after every ownership check): booking, tests, the gateway, a proof, results history and files, HMO, and correcting the record. 403 with `details.adultRecord`; the portal says it in words (`results-adult-record`). An owner cannot be made younger than the minimum, nor a child older than 17, from the account.
+- **The daily job** (`jobs/adultAccountScheduler.js`, `ADULT_ACCOUNTS=off`): marks owners whose profile has the account's name, schedules each new adult (`adult_unlink_due_on` = their birthday), and unlinks what is due once nothing is open (a booking ahead, an unpaid bill, an HMO claim waiting). An unlink is the system's (`actorName` "System (one adult per account)"): the record's address is cleared if it was the account's, its invitations revoked, the Activity Log told, the account, which is the guardian's, emailed (`sendAdultRecordUnlinked`, no name). No invitation is sent at 18: the desk invites the new adult to their own account.
+- **The transition for accounts already holding adults** (`accountTransition.js`): the dry run lists owners it would mark by name, accounts with no owner's profile, and adults who are not their account's owner. `--confirm` sets `one_adult_rule_since`, marks owners, gives each adult `adult_notice_days` (30) notice (`sendAdultRecordNotice`, once per account). Production needs `--confirm-production` as well.
+- **Until the transition, nothing changes for patients**: the guards return early, and only "This is me" is checked, against an owner already marked. Specs needing the rule skip themselves, saying so.
+- `clinic_settings`: `account_owner_min_age = 18`, `adult_unlink_notice_days = 30` (read with those defaults; no screen yet).
+- Specs: `one-adult-per-account.spec.js`; `portal-family.spec.js`, `patient-what-ifs.spec.js` and `second-walk.spec.js` now give the account its own profile and add children. `e2eOneAdultRule.js` (`--status`, `--turn-18`) and `e2eAdultUnlink.js` serve them, on test addresses only.
+
 ## [1.186.0] - 2026-11-29 (The demo seed owns the demo family)
 
 No schema. `seedDemoScenario.js` booked for whatever profiles `client@enlogada.com` happened to hold, and `resetDemoData.js` keeps them, so a record a test run had changed stayed changed: Elena Cabrera's read Male (since 24 Nov), and since [1.183.0] she could not book a female-only test. The seed now owns the family (`DEMO_FAMILY`, `ensureDemoFamily`): Elena Cabrera (Female, 1998-10-07) and her son Noah (Male, 2017-02-14) are added from the account when missing, and a record whose sex is wrong is corrected through the desk's correction route (a record with a released report is the desk's to correct, [1.152.0]). The visits and bookings find them by name, not by their place in the list. Run twice, it changes nothing the second time.

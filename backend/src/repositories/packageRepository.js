@@ -23,6 +23,7 @@ class PackageRepository {
              t.price        AS test_price,
              t.preparation  AS test_preparation,
              t.sex_limit    AS test_sex_limit,
+             t.release_in_person_only AS test_clinic_only,
              tc.name        AS category_name
         FROM test_packages p
         JOIN test_package_items pi ON pi.package_id = p.id
@@ -46,6 +47,7 @@ class PackageRepository {
              t.price        AS test_price,
              t.preparation  AS test_preparation,
              t.sex_limit    AS test_sex_limit,
+             t.release_in_person_only AS test_clinic_only,
              tc.name        AS category_name
         FROM test_packages p
         LEFT JOIN test_package_items pi ON pi.package_id = p.id
@@ -186,7 +188,8 @@ class PackageRepository {
              t.id    AS test_id,
              t.name  AS test_name,
              t.price AS test_price,
-             t.sex_limit AS test_sex_limit
+             t.sex_limit AS test_sex_limit,
+             t.release_in_person_only AS test_clinic_only
         FROM test_packages p
         JOIN test_package_items pi ON pi.package_id = p.id
         JOIN tests t               ON t.id = pi.test_id AND t.is_active

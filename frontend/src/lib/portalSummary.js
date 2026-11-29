@@ -90,6 +90,8 @@ export function latestResults(history = [], limit = 3) {
     // An exam marked done has no report here, so there is nothing to open: an X-ray from
     // [1.129.0] until [1.143.0], when X-ray gave its results through its own system.
     .filter((r) => r.result_id || r.file_path)
+    // [1.188.0] Given at the clinic only: nothing to open here.
+    .filter((r) => !r.release_in_person_only)
     .sort((a, b) => releasedTime(b) - releasedTime(a))
     .slice(0, limit);
 }

@@ -108,10 +108,15 @@ class UserRepository {
     return result.rows[0];
   }
 
+  /** The portal tour was finished or dismissed. [1.189.0] */
+  async markTourSeen(id) {
+    await db.query('UPDATE users SET tour_seen_at = CURRENT_TIMESTAMP WHERE id = $1 AND tour_seen_at IS NULL', [id]);
+  }
+
   async findById(id) {
     const queryText = `
       SELECT u.id, u.first_name, u.last_name, u.email, u.contact_number, u.status, u.created_at,
-             u.avatar_path, u.password_changed_at, u.email_verified_at,
+             u.avatar_path, u.password_changed_at, u.email_verified_at, u.tour_seen_at,
              ${ACTIVE_ROLE_NAMES},
              ${EFFECTIVE_PERMISSIONS},
              ${GRANTED_DEPARTMENTS}

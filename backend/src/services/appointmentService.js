@@ -32,6 +32,7 @@ const auditService = require('./auditService');
 const appointmentEmailService = require('./appointmentEmailService');
 const logger = require('../config/logger');
 const { assertReferralIfRequired, assertDoctorRequestIfRequired, normaliseReferral } = require('./referralService');
+const accountHolderGuard = require('./accountHolderGuard');
 
 async function assertClientOwnsPatient(requestingUser, patientId) {
   if (!requestingUser?.roles?.includes('Client')) return; // staff roles are not ownership-restricted
@@ -41,6 +42,8 @@ async function assertClientOwnsPatient(requestingUser, patientId) {
     error.statusCode = 403;
     throw error;
   }
+  // [1.187.0] An adult who is not the account's owner books from their own account, or at the desk.
+  await accountHolderGuard.assertMayActFor(patient, requestingUser);
 }
 
 function timeToMinutes(timeStr) {
@@ -517,7 +520,7 @@ class AppointmentService {
           }
           let visitTests;
           if (packageIds.length) {
-            await packageService.attachPackages(existing.patient_visit_id, packageIds);
+            await packageService.attachPackages(existing.patient_visit_id, packageIds, { requestingUser });
           }
           if (testIds.length) {
             visitTests = await testService.attachTests(existing.patient_visit_id, testIds, { requestingUser, sexLimitReason });
@@ -646,7 +649,7 @@ class AppointmentService {
         // individually, whichever lands first sets the price. The package's allocated share is
         // the one that must survive, or the bundle quietly costs more than its fixed price.
         if (packageIds.length) {
-          await packageService.attachPackages(visit.id, packageIds);
+          await packageService.attachPackages(visit.id, packageIds, { requestingUser });
         }
         const visitTests = testIds.length
           ? await testService.attachTests(visit.id, testIds, { requestingUser, sexLimitReason })

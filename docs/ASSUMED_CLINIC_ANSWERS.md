@@ -26,10 +26,11 @@ delete data is **built but left off**.
 | Morning-only tests | Fasting Blood Sugar, Lipid Profile, Cholesterol only, OGTT 75g. OGTT in the first window only. | Per-test switch, seeded; edited on Services Catalog | Phase 3a |
 | Check-in | From the window's opening onward. A patient who comes after their window is still served that day, in order of arrival. | Clinic setting | Phase 3a |
 | Arrival wording | "Come any time from 8:00 AM to 10:00 AM. Patients are served in order of arrival." (times from the booking's window) | One template used by confirmations, the pass, emails and reminders | Phase 3b |
-| Account owner's age | 18 or over | Clinic setting | Phase 2 |
-| "Responsible for a patient who cannot decide" | Kept, at the desk only | Invitation consent rules | Phase 2 |
-| Existing accounts holding other adults | 30 days' notice, then unlinked; the unlink waits on open work | Notice period: clinic setting | Phase 2 |
-| Clinic-only test for a patient under 18 | Given at the desk only | Rule on `tests.release_in_person_only` | Phase 2 |
+| Account owner's age | 18 or over | `clinic_settings.account_owner_min_age` (no screen yet) | In place [1.187.0], once the rule has begun (below) |
+| "Responsible for a patient who cannot decide" | Kept, at the desk only; "the patient's own yes, in person or by phone" retired for a family member's address | `ADULT_FAMILY_CONSENT` / `RETIRED_CONSENTS` in `utils/portalInvitation.js` | In place [1.187.0] |
+| Existing accounts holding other adults | 30 days' notice, then unlinked; the unlink waits on open work | `clinic_settings.adult_unlink_notice_days` (no screen yet) | Built [1.187.0]; begins with the transition (below) |
+| Which results are given at the clinic only | HIV Screening (RA 11166) | `tests.release_in_person_only`, seeded by `migrateClinicOnlyResults.js`; "Given at the clinic only" on Services Catalog | In place [1.188.0] |
+| Clinic-only test for a patient under 18 | Booked at the desk only. Every package holds HIV Screening, so no package can be booked online for a child. | `services/clinicOnlyGuard.js` | In place [1.188.0] |
 | Admin/SuperAdmin force-release to Processing | Removed | Code (removed) | Phase 4 |
 | PWD ID | Recorded once on the patient record at the desk, with its number; logged with who set it | Patient record | Phase 4 |
 | Pregnant (a priority reason) | Recorded by the desk on the visit, female patients only, no document | Visit record | Phase 4 |
@@ -39,6 +40,7 @@ delete data is **built but left off**.
 | What we assumed | Built as | How it is off | Status |
 |---|---|---|---|
 | A package may carry a sex limit of its own, besides the one its tests give it | `test_packages.sex_limit` (`migratePackageSexLimit.js`), "Who it is for" on the package form | Unset on every package. Package E is already Female-only through TVS, so its own limit would change nothing. | In place [1.185.0] |
+| One adult per account (it blocks patients: an adult on someone else's account cannot be booked, paid for or read from it) | Guards on every door that acts for a patient, the daily 18th-birthday job, `accountTransition.js` | Off until `node src/scripts/accountTransition.js --confirm` sets `clinic_settings.one_adult_rule_since`. Before then only "This is me" is checked. | Built [1.187.0], not begun |
 | Result retention | Daily purge of released report files after a period, a dry-run script, and a "no longer online" state on screen | No period set, so nothing is ever purged. The 10-year rule in CLAUDE.md stands until a period is set. | Phase 5.1 |
 
 ## Still to ask the clinic

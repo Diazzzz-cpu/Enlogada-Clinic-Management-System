@@ -11,10 +11,10 @@ import { walkInWithVisit, invite, myInvitations, accept, birthdateYearsAgo } fro
  * A family on one account: the person who manages it accepts an elderly parent's and a baby's
  * records, each sent to their address. [1.136.0]
  *
- * In this clinic one account holder routinely manages profiles for relatives who do not use the
- * portal themselves. Who agrees to that follows the PATIENT's age, never the manager's: a parent or
- * guardian for a child under 18, and an adult's own yes (here, or by phone) for an adult. The
- * manager's age is never asked.
+ * Who agrees follows the PATIENT's age: a parent or guardian for a child under 18. [1.187.0] An account
+ * holds one adult, its owner, so an adult who can decide has their own account: their own yes for a
+ * family member's account is retired. The one exception, at the desk, is an adult who cannot decide,
+ * with the family member responsible for them; that is the elderly parent here.
  */
 
 const API = `${process.env.E2E_API_URL || 'http://localhost:5000'}/api`;
@@ -38,6 +38,9 @@ test.describe('A family manager accepts their relatives\' records', () => {
     const person = fixturePerson();
     manager = { ...person, email: fixtureEmail(person) };
     manager.token = (await registerClient(ctx, { ...person, email: manager.email, password: PASSWORD, contactNumber: '' })).token; // [1.174.0] one account per number
+    // [1.187.0] The manager's own profile: the account's one adult.
+    const own = await ctx.post(`${API}/patients`, { headers: auth(manager.token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1985-05-05', sex: 'Female', thisIsMe: true } });
+    expect(own.status(), await own.text()).toBe(201);
 
     lola = await walkInWithVisit(ctx, API, { reception, birthdate: '1948-03-03' });
     // Two different first names: the portal names a waiting record "Maria D.", and the fixture pool
@@ -64,9 +67,16 @@ test.describe('A family manager accepts their relatives\' records', () => {
     expect(ok.status(), await ok.text()).toBe(201);
   });
 
-  test("an elderly parent's record goes to the manager with her own yes", async () => {
+  test("an elderly parent's record goes to the manager only when she cannot decide [1.187.0]", async () => {
+    // Her own yes for someone else's account is retired: an adult who can decide has their own.
+    for (const consentBasis of ['patient_in_person', 'patient_by_phone']) {
+      const retired = await invite(ctx, API, reception, lola.patient.id, manager.email, {
+        relationship: 'child', recipientName: `${manager.firstName} ${manager.lastName}`, consentBasis,
+      });
+      expect(retired.status(), consentBasis).toBe(400);
+    }
     const ok = await invite(ctx, API, reception, lola.patient.id, manager.email, {
-      relationship: 'child', recipientName: `${manager.firstName} ${manager.lastName}`, consentBasis: 'patient_in_person',
+      relationship: 'child', recipientName: `${manager.firstName} ${manager.lastName}`, consentBasis: 'responsible_for_patient',
     });
     expect(ok.status(), await ok.text()).toBe(201);
   });
@@ -88,27 +98,29 @@ test.describe('A family manager accepts their relatives\' records', () => {
     expect(profiles.find((p) => p.id === baby.patient.id)?.account_relationship).toBe('parent_guardian');
   });
 
-  test('a profile the manager already typed in for the same person is said, and can be kept', async () => {
-    const auntie = await walkInWithVisit(ctx, API, { reception, birthdate: '1960-06-06' });
+  test("a child's profile the manager already typed in is said, and can be kept", async () => {
+    // [1.187.0] A child: an adult's record would be a second adult, which "keep both" never allows.
+    const childBirthdate = birthdateYearsAgo(7);
+    const auntie = await walkInWithVisit(ctx, API, { reception, birthdate: childBirthdate });
     // The manager added her by hand before the clinic's record reached them.
     const added = await ctx.post(`${API}/patients`, {
       headers: auth(manager.token),
       data: {
         patientTypeId: await patientTypeId(ctx, API, manager.token, 'Self Pay'),
         firstName: auntie.patient.first_name, lastName: auntie.patient.last_name,
-        birthdate: '1960-06-06', sex: 'Female', contactNumber: FIXTURE_CONTACT,
+        birthdate: childBirthdate, sex: 'Female', contactNumber: FIXTURE_CONTACT,
       },
     });
     expect(added.status(), await added.text()).toBe(201);
     await invite(ctx, API, reception, auntie.patient.id, manager.email, {
-      relationship: 'other_family', recipientName: manager.firstName, consentBasis: 'patient_by_phone',
+      relationship: 'parent_guardian', recipientName: manager.firstName, consentBasis: 'guardian_of_minor',
     });
     const inv = (await myInvitations(ctx, API, manager.token)).invitations.find((i) => i.patientName.startsWith(`${auntie.patient.first_name} `));
 
-    const warned = await accept(ctx, API, manager.token, inv.id, '1960-06-06');
+    const warned = await accept(ctx, API, manager.token, inv.id, childBirthdate);
     expect(warned.status()).toBe(409);
     expect((await warned.json()).details?.possibleDuplicate, 'names the profile already on the account').toBeTruthy();
-    const kept = await accept(ctx, API, manager.token, inv.id, '1960-06-06', { keepBoth: true });
+    const kept = await accept(ctx, API, manager.token, inv.id, childBirthdate, { keepBoth: true });
     expect(kept.status(), await kept.text()).toBe(200);
   });
 

@@ -33,6 +33,8 @@ test("an account's first profile starts from its sign-up details, and keeps what
   await expect(dialog.locator('#add-profile-last-name')).toHaveValue(person.lastName);
 
   // Someone else: the name is theirs to change, and the form keeps what they type.
+  // [1.187.0] "This is me" keeps the account's name; someone else (a child) is named by the patient.
+  await dialog.getByTestId('this-is-me').getByRole('radio', { name: /A child I look after/ }).check();
   await dialog.locator('#add-profile-first-name').fill('Lourdes');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Add a profile' }).click();

@@ -68,7 +68,7 @@ test.describe('Portal invitations', () => {
     expect(access.patient.email, 'a record with no address takes this one').toBe(email);
   });
 
-  test('who agrees follows the patient: their own address, or their yes for a family address', async () => {
+  test('who agrees follows the patient: their own address, or a family member responsible for one who cannot decide', async () => {
     const { patient } = await walkInWithVisit(ctx, API, { reception });
     const email = fixtureEmail(fixturePerson());
     const refused = async (over, why) => {
@@ -79,11 +79,14 @@ test.describe('Portal invitations', () => {
     await refused({ consentBasis: 'patient_in_person' }, "the patient's own address needs nothing more");
     await refused({ relationship: 'child', consentBasis: 'own_address', recipientName: 'Ana' }, "another person's address is not the patient's own");
     await refused({ relationship: 'parent_guardian', recipientName: 'Ana', consentBasis: 'guardian_of_minor' }, 'a guardian agrees only for a child');
-    await refused({ relationship: 'child', consentBasis: 'patient_by_phone' }, 'a family address names its owner');
+    await refused({ relationship: 'child', consentBasis: 'responsible_for_patient' }, 'a family address names its owner');
+    // [1.187.0] An adult who can say yes can have an account: their yes for someone else's is retired.
+    await refused({ relationship: 'child', recipientName: 'Ana Reyes', consentBasis: 'patient_by_phone' }, 'their yes by phone, retired');
+    await refused({ relationship: 'child', recipientName: 'Ana Reyes', consentBasis: 'patient_in_person' }, 'their yes in person, retired');
 
     expect((await invite(ctx, API, reception, patient.id, 'cashier@enlogada.com')).status(), 'never a staff account').toBe(409);
     const ok = await invite(ctx, API, reception, patient.id, email, {
-      relationship: 'child', recipientName: 'Ana Reyes', consentBasis: 'patient_by_phone',
+      relationship: 'child', recipientName: 'Ana Reyes', consentBasis: 'responsible_for_patient',
     });
     expect(ok.status(), await ok.text()).toBe(201);
   });

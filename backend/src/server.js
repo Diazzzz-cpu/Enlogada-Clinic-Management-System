@@ -19,6 +19,7 @@ const patientMessageScheduler = require('./jobs/patientMessageScheduler');
 const retentionScheduler = require('./jobs/retentionScheduler');
 const overdueResultScheduler = require('./jobs/overdueResultScheduler');
 const backupScheduler = require('./jobs/backupScheduler');
+const adultAccountScheduler = require('./jobs/adultAccountScheduler');
 
 const server = app.listen(env.PORT, () => {
   logger.info(`Server running in ${env.NODE_ENV} mode on port ${env.PORT}`);
@@ -37,6 +38,8 @@ const server = app.listen(env.PORT, () => {
   retentionScheduler.start();
   overdueResultScheduler.start();
   backupScheduler.start();
+  // [1.187.0] One adult per patient account.
+  adultAccountScheduler.start();
 });
 
 // Handle unhandled promise rejections

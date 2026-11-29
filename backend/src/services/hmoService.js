@@ -4,6 +4,7 @@ const hmoRepository = require('../repositories/hmoRepository');
 const paymentRepository = require('../repositories/paymentRepository');
 const db = require('../config/database');
 const auditService = require('./auditService');
+const accountHolderGuard = require('./accountHolderGuard');
 const notificationService = require('./notificationService');
 const { HMO_CARD_UPLOAD_ROOT } = require('../config/upload');
 const { CLIENT_ROLE, isStaffUser } = require('../constants/roles');
@@ -165,6 +166,8 @@ async function assertClientOwnsVisitTests(requestingUser, visitTestIds) {
     error.statusCode = 403;
     throw error;
   }
+  // [1.187.0] One visit, so one patient: an adult who is not the account's owner claims from their own account.
+  await accountHolderGuard.assertMayActFor({ ...rows[0], id: rows[0].patient_id }, requestingUser);
 }
 
 // Every HMO claim must carry evidence, and what counts as evidence depends on who is filing it.

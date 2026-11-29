@@ -20,6 +20,7 @@ function PortalTabList({ bar = false }) {
         <TabsTrigger
           key={value}
           value={value}
+          data-tour={`tab-${value}`}
           className={cn(
             bar && 'min-w-0 flex-col gap-1 rounded-none border-t-2 border-transparent px-1 pb-2 pt-2.5 text-micro text-ink-muted data-[state=active]:border-brand-600 data-[state=active]:bg-transparent data-[state=active]:text-brand-700 data-[state=active]:shadow-none'
           )}
@@ -44,12 +45,12 @@ function PortalTabList({ bar = false }) {
  * account page passes `tab="account"`, which no tab carries: none is shown as current there, and
  * choosing one goes back to it.
  */
-export default function PortalLayout({ tab, onTabChange, profiles, onNavigate, screen = 'dashboard', children }) {
+export default function PortalLayout({ tab, onTabChange, profiles, onNavigate, onShowTour, screen = 'dashboard', children }) {
   const wide = useMediaQuery(WIDE);
 
   return (
     <Tabs value={tab} onValueChange={onTabChange} className="flex min-h-screen flex-col bg-canvas">
-      <PortalHeader profiles={profiles} onNavigate={onNavigate} tabs={wide ? <PortalTabList /> : null} />
+      <PortalHeader profiles={profiles} onNavigate={onNavigate} onShowTour={onShowTour} tabs={wide ? <PortalTabList /> : null} />
 
       <main
         className={cn(

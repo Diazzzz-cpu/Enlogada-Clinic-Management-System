@@ -133,6 +133,10 @@ node src/scripts/migrateAnnouncements.js         # [1.176.0] announcements on th
 node src/scripts/migrateTestSexLimit.js          # [1.183.0] tests.sex_limit, seeded for TVS, BPS, BPS w/ NST (Female) and Scrotum (Male) (--rollback drops it)
 node src/scripts/migrateStaffLicenses.js         # [1.184.0] staff_licenses + staff_license_departments: PRC licences on Staff Accounts (--rollback drops both)
 node src/scripts/migratePackageSexLimit.js       # [1.185.0] test_packages.sex_limit, a package's own limit, left unset (--rollback drops it)
+node src/scripts/migrateOneAdultPerAccount.js    # [1.187.0] patients.account_consent_basis + the 18th-birthday columns, 2 clinic settings (--rollback reverses it)
+node src/scripts/accountTransition.js            # [1.187.0] dry run: owners it would mark, adults given notice. --confirm BEGINS the one-adult rule
+node src/scripts/migrateClinicOnlyResults.js     # [1.188.0] tests.release_in_person_only, HIV Screening TRUE (--rollback drops it)
+node src/scripts/migratePortalTour.js            # [1.189.0] users.tour_seen_at (--rollback drops it)
 
 # Clear accumulated E2E/fixture traffic, keeping reference data and seeded accounts.
 # Dry-run by default; --confirm actually deletes. Refuses to run under NODE_ENV=production.
@@ -701,9 +705,11 @@ spent before comparing, outside the transaction). Rules in `utils/portalInvitati
 unit-tested), enforced in `patientInvitationService`:
 - **Who agrees follows the PATIENT's age, never the helper's.** Under 18: a parent or guardian
   (`guardian_of_minor`), at the patient's or the guardian's address; re-checked at accept. 18 and
-  over: their own address needs nothing more (`own_address`, no visit); a family member's address
-  needs the patient's own yes, in person or by phone, or a family member responsible for a patient
-  who cannot decide. A family manager's account holding a parent and a baby is the normal case.
+  over: their own address, to their own account (`own_address`, no visit). `[1.187.0]` A family
+  member's address only for a patient who cannot decide (`responsible_for_patient`, at the desk);
+  the patient's own yes in person or by phone for someone else's address is retired (400): an adult
+  who can say yes can have an account. A parent's account holding their children is the normal case;
+  one holding another adult is not (see "One adult per patient account" below).
 - **Unlink** (`DELETE /patients/:id/account-link`, `patients:unlink`, Admin): nothing deleted,
   access ends on the next request, the account is emailed (no name, no reason). Urgent reasons go
   through with open work and return it; planned ones wait (409). A record emailing that account must
@@ -711,8 +717,34 @@ unit-tested), enforced in `patientInvitationService`:
 - **Two-person rule:** for 30 days whoever unlinked a record may not send its next invitation
   (`patients.account_unlinked_by`). No role exempt, SuperAdmin included.
 - A staff account never receives a record; a record's own different address is told (no PHI); an
-  account with a same-name, same-birthdate profile is warned and may keep both.
+  account with a same-name, same-birthdate profile is warned and may keep both, for a CHILD only
+  `[1.187.0]`: an adult's record joins only as the account's own (`acceptProblem`).
 - Production caps: 5 invitation emails an address a day, `INVITE_DAILY_CAP` (50) per staff member.
+
+**One adult per patient account: its owner.** `[1.187.0]` An adult's health information is theirs to
+share (RA 10173). An account holds its owner's own profile (`account_relationship = 'self'`, added with
+"This is me", named as the account once) and children under 18; another adult is refused when added and
+when accepted. From a child's 18th birthday the account cannot book, pay, read results or correct the
+record for them (`accountHolderGuard.assertMayActFor`, after every ownership check: 403,
+`details.adultRecord`), and the daily job (`jobs/adultAccountScheduler.js`, `ADULT_ACCOUNTS=off`) takes
+the record out once nothing is open, emailing the account; the desk invites the new adult. The one
+exception is `responsible_for_patient`, read from `patients.account_consent_basis`. Rules in
+`utils/accountHolder.js` (pure, unit-tested). **It begins only with `accountTransition.js --confirm`**
+(`clinic_settings.one_adult_rule_since`): until then the guards return early and only "This is me" is
+checked, and `one-adult-per-account.spec.js` skips what needs the rule. A new door that acts for a
+patient from a Client token calls the guard. A spec's throwaway client adds its own profile with
+`thisIsMe: true`, and children after it.
+
+**A result given at the clinic only.** `[1.188.0]` `tests.release_in_person_only` (HIV Screening, RA
+11166): never served to a patient account, never emailed (409), released with `patientEmail: null`,
+named "Laboratory test" in every email, and for a patient under 18 booked at the desk only
+(`services/clinicOnlyGuard.js`, from `attachTests` and `attachPackages`). Every package holds it, so
+none can be booked online for a child. `clinic-only-results.spec.js`.
+
+**The portal has a guided tour.** `[1.189.0]` `PortalTour` starts by itself while `users.tour_seen_at`
+is NULL, and from "Show me around" in the account menu; its parts are found by `data-tour`. A spec's
+throwaway client is marked as having seen it (`registerClient`, `globalSetup.js`), or its dialog
+covers what the spec clicks; pass `{ tourSeen: false }` to see it. `portal-tour.spec.js`.
 
 **There is no waiting-room screen and no Call button.** `[1.165.0]` Steven took both out, as a future recommendation in the paper: [1.149.0]'s `?display=queue`, `GET /queue/now-serving`, `POST /queue/calls`, the buttons and `queue_calls`. Don't bring them back without asking; they are in git history.
 

@@ -17,6 +17,8 @@ router.post('/reset-password', authController.resetPassword);
 router.post('/google', authController.googleLogin);
 router.get('/me', verifyToken, authController.getProfile);
 router.put('/me', verifyToken, authController.updateProfile);
+// [1.189.0] The portal's guided tour, seen. Anyone's own account; it only stamps a time.
+router.post('/me/tour-seen', verifyToken, authController.markTourSeen);
 router.put('/change-password', verifyToken, authController.changePassword);
 // [1.136.0] An existing account proving its address before it accepts a patient record.
 router.post('/email-check', verifyToken, authController.startEmailCheck);

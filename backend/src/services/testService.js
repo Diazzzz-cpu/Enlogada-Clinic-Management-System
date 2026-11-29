@@ -12,8 +12,13 @@ const { assertNoProofWaiting } = require('./billLock');
 const { HMO_CARD_UPLOAD_ROOT } = require('../config/upload');
 const { assertNoRepeat, logConfirmed } = require('./repeatTestGuard');
 const { assertTestsAllowed } = require('./sexLimitGuard');
+const accountHolderGuard = require('./accountHolderGuard');
+const clinicOnlyGuard = require('./clinicOnlyGuard');
 const { parseSexLimit, mixedMessage } = require('../utils/sexLimit');
 const { DIAGNOSTIC_CATEGORIES } = require('../constants/modality');
+
+/** [1.188.0] `undefined` when not sent; '', null and false all mean "not clinic-only". */
+const parseClinicOnly = (value) => (value === undefined ? undefined : value === true || value === 'true');
 
 // Mirrors appointmentService.js's assertClientOwnsPatient exactly. POST /tests/visit-tests
 // authorizes the Client role (for self-service booking) but previously performed no ownership
@@ -34,6 +39,7 @@ async function assertClientOwnsVisit(requestingUser, patientVisitId) {
     error.statusCode = 403;
     throw error;
   }
+  await accountHolderGuard.assertMayActFor(patient, requestingUser); // [1.187.0]
 }
 
 class TestService {
@@ -100,6 +106,7 @@ class TestService {
     await this.assertOfferedDepartment(testData.categoryId, testData.isActive);
     return await testRepository.createTest({
       ...testData, name: testData.name.trim(), sexLimit: parseSexLimit(testData.sexLimit) ?? null,
+      releaseInPersonOnly: parseClinicOnly(testData.releaseInPersonOnly) ?? false,
     });
   }
 
@@ -166,6 +173,8 @@ class TestService {
         ...(typeof testData.name === 'string' ? { name: testData.name.trim() } : {}),
         preparation: testData.preparation === undefined ? existing.preparation : testData.preparation,
         sexLimit,
+        // [1.188.0] The same rule: not sent keeps it, sent empty clears it (false).
+        releaseInPersonOnly: parseClinicOnly(testData.releaseInPersonOnly) ?? existing.release_in_person_only,
         isActive,
       });
       // [1.158.0] Out of its packages when retired; a lower price can leave one dearer than its tests.
@@ -272,6 +281,8 @@ class TestService {
     await assertTestsAllowed(patientVisitId, uniqueIds.map((id) => byId.get(id)), {
       requestingUser: options.requestingUser, reason: options.sexLimitReason,
     });
+    // [1.188.0] A clinic-only result, for a child: booked at the desk.
+    await clinicOnlyGuard.assertTestsBookable(patientVisitId, uniqueIds.map((id) => byId.get(id)), options.requestingUser);
 
     for (const testId of uniqueIds) {
       await testRepository.addTestToVisit({
@@ -482,7 +493,7 @@ class TestService {
     // in both. The package's allocated share is the one to keep: a component inside a fixed-price
     // bundle must not silently revert to its list price and inflate the bundle.
     return await db.withTransaction(async () => {
-      await packageService.attachPackages(patientVisitId, packageIds);
+      await packageService.attachPackages(patientVisitId, packageIds, { requestingUser });
       await this.attachTests(patientVisitId, testIds, { requestingUser, sexLimitReason });
       await logConfirmed(repeats, { visitId: patientVisitId, requestingUser });
       // Re-read rather than returning attachTests' value: it short-circuits to [] when there are

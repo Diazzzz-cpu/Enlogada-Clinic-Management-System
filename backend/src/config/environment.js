@@ -115,6 +115,8 @@ module.exports = {
   // [1.148.0] Old notifications, Activity Log entries and HMO card photos are removed on a schedule
   // (jobs/retentionScheduler.js), as the prune scripts do by hand. Off with RETENTION=off.
   RETENTION: process.env.RETENTION !== 'off',
+  // [1.187.0] One adult per patient account, kept daily (jobs/adultAccountScheduler.js). Off with ADULT_ACCOUNTS=off.
+  ADULT_ACCOUNTS: process.env.ADULT_ACCOUNTS !== 'off',
   // [1.163.0] Tells the staff when a patient passes the turnaround with no report
   // (jobs/overdueResultScheduler.js). Off with OVERDUE_ALERTS=off.
   OVERDUE_ALERTS: process.env.OVERDUE_ALERTS !== 'off',

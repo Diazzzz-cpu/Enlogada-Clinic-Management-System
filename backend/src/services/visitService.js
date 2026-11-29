@@ -128,7 +128,7 @@ class VisitService {
         const visit = await visitRepository.createVisit({
           patientId: created.id, visitType, notes, queueNumber, createdBy, ...referral,
         });
-        await packageService.attachPackages(visit.id, packages);
+        await packageService.attachPackages(visit.id, packages, { requestingUser });
         await testService.attachTests(visit.id, tests, { requestingUser, sexLimitReason });
         return { ...visit, patient: created };
       });
@@ -212,7 +212,7 @@ class VisitService {
       });
       // Packages first, as in addTestsToVisit: a test both in a bundle and picked on its own keeps
       // the bundle's share of the price.
-      await packageService.attachPackages(visit.id, packages);
+      await packageService.attachPackages(visit.id, packages, { requestingUser });
       await testService.attachTests(visit.id, tests, { requestingUser, sexLimitReason });
       await logConfirmed(repeats, { visitId: visit.id, requestingUser });
       return visit;

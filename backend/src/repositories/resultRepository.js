@@ -200,7 +200,7 @@ class ResultRepository {
      */
     const deliveryClause =
       // `tr.id`: an exam marked done has no report to send [1.129.0], so it is never "not sent".
-      delivery === 'unsent' ? 'AND tr.id IS NOT NULL AND tr.emailed_at IS NULL'
+      delivery === 'unsent' ? 'AND tr.id IS NOT NULL AND tr.emailed_at IS NULL AND NOT t.release_in_person_only'
         : delivery === 'sent' ? 'AND tr.emailed_at IS NOT NULL'
           : '';
     const params = [categoryName];
@@ -221,7 +221,7 @@ class ResultRepository {
 
     const queryText = `
       SELECT vt.id as visit_test_id, vt.status as test_status,
-             t.name as test_name, tc.name as category_name,
+             t.name as test_name, t.release_in_person_only, tc.name as category_name,
              pv.id as visit_id, pv.queue_number,
              -- The demographics a diagnostic report has to carry. [1.54.0] Age and sex decide the
              -- reference range a clinician reads the findings against, and the visit date is the
@@ -401,7 +401,7 @@ class ResultRepository {
       // [1.130.0] The final record is every FINISHED test: its latest authorised report, or an
       // exam marked done in a department that issues no report here (X-ray), which had dropped
       // out of Patient Records altogether once [1.129.0] stopped X-ray reports. Nothing pending.
-      `SELECT vt.id AS visit_test_id, t.name AS test_name, tc.name AS category_name,
+      `SELECT vt.id AS visit_test_id, t.name AS test_name, t.release_in_person_only, tc.name AS category_name,
               pv.id AS visit_id, pv.created_at AS visit_date,
               fin.id AS result_id, fin.version, fin.authorised_at,
               COALESCE(fin.file_path IS NOT NULL, false) AS has_file,
@@ -438,7 +438,9 @@ class ResultRepository {
       -- "who accessed this patient's data?" is the question an incident asks. The names are for
       -- the audit entry's sentence, so it reads as what happened. [1.108.0]
       SELECT tc.name as category_name, p.user_id as patient_user_id, p.id as patient_id,
-             t.name AS test_name, p.first_name AS patient_first_name, p.last_name AS patient_last_name
+             t.name AS test_name, p.first_name AS patient_first_name, p.last_name AS patient_last_name,
+             -- [1.187.0] For one adult per account; [1.188.0] for a result given at the clinic only.
+             p.birthdate, p.account_relationship, p.account_consent_basis, t.release_in_person_only
       FROM visit_tests vt
       JOIN tests t ON vt.test_id = t.id
       JOIN test_categories tc ON t.category_id = tc.id
@@ -622,7 +624,7 @@ class ResultRepository {
 
     const queryText = `
       SELECT vt.id as visit_test_id, vt.price_at_time, vt.status as test_status,
-             t.name as test_name, tc.name as category_name,
+             t.name as test_name, t.release_in_person_only, tc.name as category_name,
              pv.id as visit_id, pv.created_at as visit_date, pv.queue_number,
              ${CAME_IN_AS('pv')} AS came_in_as,
              -- The report names the doctor who asked for the test, because it is a document

@@ -129,8 +129,10 @@ test('a new account adds its first patient from Profile, and the chip then shows
   // One form for adding and for correcting a profile (ProfileFormDialog). [1.82.0]
   const dialog = page.getByRole('dialog');
   await expect(dialog, 'the form, not just the tab').toBeVisible();
-  await dialog.getByLabel('First name').fill(person.firstName);
-  await dialog.getByLabel('Last name').fill(person.lastName);
+  // [1.187.0] An account's first profile is its owner's ("This is me", ticked), named as the account.
+  await expect(dialog.getByTestId('this-is-me').getByRole('radio', { name: 'This is me' })).toBeChecked();
+  await expect(dialog.getByLabel('First name')).toHaveValue(person.firstName);
+  await expect(dialog.getByLabel('Last name')).toHaveValue(person.lastName);
   await dialog.locator('#add-profile-birthdate').fill('1992-03-14');
   await expect(dialog.getByLabel('Billing category'), 'a patient is not asked [1.161.0]').toHaveCount(0);
   await dialog.getByRole('button', { name: 'Save profile' }).click();

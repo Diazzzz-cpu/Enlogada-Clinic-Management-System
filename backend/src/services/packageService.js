@@ -9,6 +9,7 @@ const { whyOffSale, describeChanges, offSaleNote } = require('../utils/packageFi
 const { pricePackages } = require('../utils/packageHmoPrice');
 const auditService = require('./auditService');
 const { assertPackagesAllowed } = require('./sexLimitGuard');
+const clinicOnlyGuard = require('./clinicOnlyGuard');
 const { packageSexLimit, mixedMessage, parseSexLimit } = require('../utils/sexLimit');
 
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -71,6 +72,7 @@ class PackageService {
           id: r.test_id, name: r.test_name, price: r.test_price,
           preparation: r.test_preparation, categoryName: r.category_name,
           sexLimit: r.test_sex_limit || null,
+          clinicOnly: Boolean(r.test_clinic_only), // [1.188.0]
         });
       }
     }
@@ -313,7 +315,8 @@ class PackageService {
    * the visit is left exactly as it is, which is what makes a re-sent booking safe. The visit's row is
    * locked first, so two requests at once cannot each find the other's package missing.
    */
-  async attachPackages(patientVisitId, packageIds) {
+  // `options.requestingUser` [1.188.0]: a clinic-only result for a child is booked at the desk.
+  async attachPackages(patientVisitId, packageIds, options = {}) {
     const uniqueIds = [...new Set((packageIds || []).map((id) => parseInt(id, 10)))]
       .filter((id) => Number.isInteger(id));
     if (uniqueIds.length === 0) return [];
@@ -327,7 +330,9 @@ class PackageService {
       if (!packages.has(r.id)) {
         packages.set(r.id, { id: r.id, code: r.code, name: r.name, price: r.price, isActive: r.is_active, ownSexLimit: r.sex_limit || null, components: [] });
       }
-      packages.get(r.id).components.push({ testId: r.test_id, name: r.test_name, price: r.test_price, sexLimit: r.test_sex_limit });
+      packages.get(r.id).components.push({
+        testId: r.test_id, name: r.test_name, price: r.test_price, sexLimit: r.test_sex_limit, clinicOnly: Boolean(r.test_clinic_only),
+      });
     }
 
     const missing = uniqueIds.filter((id) => !packages.has(id));
@@ -374,6 +379,7 @@ class PackageService {
 
     // [1.183.0] A package with a test for the other sex is refused whole, for everyone: no override.
     await assertPackagesAllowed(patientVisitId, toAttach);
+    await clinicOnlyGuard.assertPackagesBookable(patientVisitId, toAttach, options.requestingUser);
 
     for (const pkg of toAttach) {
       for (const { testId, priceAtTime } of this.allocate(pkg.price, pkg.components)) {

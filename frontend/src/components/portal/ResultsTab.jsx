@@ -83,7 +83,9 @@ export default function ResultsTab({ profiles, results, onPreviewDocument }) {
 
           <Panel className="overflow-hidden rounded-t-none max-sm:rounded-none max-sm:border-x-0">
             <PanelBody flush>
-              {results.error ? (
+              {results.adultRecord ? (
+                <div data-testid="results-adult-record"><EmptyState title="These results are theirs" description={results.adultRecord} /></div>
+              ) : results.error ? (
                 // tone="error" looks deliberately unlike empty. A patient who has just been
                 // emailed "your result is ready" and then reads "no diagnostic requests found"
                 // concludes the clinic lost it.
@@ -149,7 +151,13 @@ export default function ResultsTab({ profiles, results, onPreviewDocument }) {
                         </div>
                       </div>
 
-                      {(!issuesReports(item.category_name) || (item.test_status === 'Completed' && !item.result_id)) && !item.file_path ? (
+                      {item.release_in_person_only ? (
+                        // [1.188.0] Given at the clinic, in person: never shown here or emailed.
+                        <p data-testid="result-clinic-only" className="m-0 flex max-w-xs items-start gap-1.5 text-fine text-slate-500">
+                          <CheckCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+                          <span>{item.test_status === 'Completed' ? 'Ready. ' : ''}This result is given at the clinic, in person. It is never shown online or sent by email.</span>
+                        </p>
+                      ) : (!issuesReports(item.category_name) || (item.test_status === 'Completed' && !item.result_id)) && !item.file_path ? (
                         // An exam marked done with no report here: X-ray from [1.129.0] until
                         // [1.143.0] gave its results through its own system, so there is nothing
                         // here to open, and "not released yet" would wait forever.

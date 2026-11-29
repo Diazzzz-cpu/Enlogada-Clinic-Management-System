@@ -112,6 +112,11 @@ export default function ServicesTablePanel({ catalogue, packages = [] }) {
                         at a glance which rows are blank. */}
                     <TableCell label="Service" className="font-semibold text-xs text-slate-800">
                       {test.name}
+                      {test.release_in_person_only && (
+                        <span data-testid="service-clinic-only" className="mt-0.5 block text-fine font-medium text-slate-600">
+                          Result given at the clinic only
+                        </span>
+                      )}
                       {test.sex_limit && (
                         <span data-testid="service-sex-limit" className="mt-0.5 block text-fine font-medium text-amber-800">
                           {sexLimitLabel(test.sex_limit)} only

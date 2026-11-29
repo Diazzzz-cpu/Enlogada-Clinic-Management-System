@@ -190,7 +190,11 @@ test.describe('Emailing a released report', () => {
     // outage, when the failures are a contiguous block with no other way to identify them.
     expect(unsent.every((r) => !r.emailed_at), 'unsent means no send recorded').toBeTruthy();
     expect(sent.every((r) => Boolean(r.emailed_at)), 'sent means a send WAS recorded').toBeTruthy();
-    expect(unsent.length + sent.length, 'the two must partition the released list').toBe(all.length);
+    // [1.188.0] A report given at the clinic only is never emailed, so it is not "not sent" either:
+    // it is the third part of the list.
+    expect(unsent.some((r) => r.release_in_person_only), 'a clinic-only report is not owed an email').toBe(false);
+    const atClinic = all.filter((r) => r.release_in_person_only && !r.emailed_at);
+    expect(unsent.length + sent.length + atClinic.length, 'the three must partition the released list').toBe(all.length);
 
     // Unrecognised is dropped, not applied — an empty worklist reads as "no work", which is a
     // claim about the department rather than a result.

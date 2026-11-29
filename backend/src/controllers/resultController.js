@@ -1,5 +1,6 @@
 const fs = require('fs');
 const resultService = require('../services/resultService');
+const accountHolderGuard = require('../services/accountHolderGuard');
 const patientService = require('../services/patientService');
 const auditService = require('../services/auditService');
 const logger = require('../config/logger');
@@ -279,6 +280,8 @@ class ResultController {
         if (patient.user_id !== req.user.userId) {
           return res.status(403).json(forbidden);
         }
+        // [1.187.0] From their 18th birthday an adult's results are not the account's to read.
+        await accountHolderGuard.assertMayActFor(patient, req.user);
       }
 
       // requestingUser drives the department scoping in the service — a diagnostic role sees only

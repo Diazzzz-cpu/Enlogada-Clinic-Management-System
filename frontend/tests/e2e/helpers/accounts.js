@@ -34,7 +34,7 @@ export function setAuthCode(email, purpose, { code = TEST_CODE, readyToResend = 
  * @param {{ firstName: string, lastName: string, email: string, password: string, contactNumber?: string }} person
  * @returns {Promise<{ token: string, user: any }>}
  */
-export async function registerClient(apiContext, { firstName, lastName, email, password, contactNumber = '' }) {
+export async function registerClient(apiContext, { firstName, lastName, email, password, contactNumber = '' }, { tourSeen = true } = {}) {
   const started = await apiContext.post(`${API}/auth/register`, {
     data: { firstName, lastName, email, password, contactNumber, acceptedTerms: true },
   });
@@ -48,6 +48,12 @@ export async function registerClient(apiContext, { firstName, lastName, email, p
   });
   const verifiedBody = await verified.json().catch(() => ({}));
   expect(verified.status(), `code for ${email}: ${verifiedBody.message || ''}`).toBe(201);
+
+  // [1.189.0] A new account opens the portal with the guided tour over it. Specs about anything else
+  // start with it seen; portal-tour.spec.js passes { tourSeen: false }.
+  if (tourSeen) {
+    await apiContext.post(`${API}/auth/me/tour-seen`, { headers: { Authorization: `Bearer ${verifiedBody.data.token}` } });
+  }
 
   return { token: verifiedBody.data.token, user: verifiedBody.data.user };
 }

@@ -4,7 +4,10 @@ const patientInvitationRepository = require('../repositories/patientInvitationRe
 const auditService = require('./auditService');
 const { normalisePatientFields } = require('../validations/patientFields');
 const { isStaffUser } = require('../constants/roles');
-const { ForbiddenError } = require('../errors');
+const { ForbiddenError, ConflictError } = require('../errors');
+const userRepository = require('../repositories/userRepository');
+const accountHolderGuard = require('./accountHolderGuard');
+const { addProfileProblem, adultNeedsOwnAccount, ageOn, ADULT_AGE, RESPONSIBLE } = require('../utils/accountHolder');
 
 /** The clinic's local date, YYYY-MM-DD. */
 const localToday = () => {
@@ -138,6 +141,32 @@ class PatientService {
 
   async addPatientProfile(userId, patientData) {
     const fields = normalisePatientFields(patientData, localToday());
+    // [1.187.0] One adult per account: its owner. The desk's walk-ins (no account) are not asked.
+    const thisIsMe = userId != null && (patientData.thisIsMe === true || patientData.thisIsMe === 'true');
+    if (userId != null) {
+      const { ownerMinAge } = await accountHolderGuard.settings();
+      const existing = (await patientRepository.findPatientsByUserId(userId)).map((p) => ({
+        birthdate: accountHolderGuard.ymd(p.birthdate),
+        account_relationship: p.account_relationship,
+        account_consent_basis: p.account_consent_basis,
+      }));
+      // Before the rule has begun (accountTransition.js --confirm) only "This is me" is checked, and only
+      // against an owner already marked: an account's own unmarked profile is not "another adult" yet.
+      const begun = await accountHolderGuard.started();
+      const problem = begun || thisIsMe
+        ? addProfileProblem({
+          thisIsMe, birthdate: fields.birthdate, today: localToday(), ownerMinAge,
+          existing: begun ? existing : existing.filter((p) => p.account_relationship === 'self'),
+        })
+        : null;
+      if (problem) throw new ConflictError(problem);
+      if (thisIsMe) {
+        // The owner's own profile is named as the account is, once, when it is added; never kept in step.
+        const account = await userRepository.findById(userId);
+        fields.firstName = account.first_name;
+        fields.lastName = account.last_name;
+      }
+    }
     // [1.161.0] Patients are no longer asked: who pays is answered by each booking, and a category they
     // chose decided nothing. The desk still sets it, and it prints on the report.
     fields.patientTypeId = await patientRepository.findPatientTypeIdByName('Self Pay');
@@ -153,6 +182,7 @@ class PatientService {
       userId,
       ...fields,
       email: normaliseEmail(patientData.email),
+      accountRelationship: thisIsMe ? 'self' : null,
     });
   }
 
@@ -219,6 +249,21 @@ class PatientService {
     // record is what every screen and the verification page read them from: a patient could rewrite
     // them afterwards and the old report would then seem to belong to someone else. Ask the clinic;
     // staff can still correct them, and that is logged below. Contact details stay the patient's.
+    // [1.187.0] One adult per account. An adult's record that is not the owner's is theirs to change,
+    // not the account's; and a new birthdate must not make a child's profile a second adult, or the
+    // owner's own younger than an owner may be.
+    if (!isStaffUser(requestingUser) && await accountHolderGuard.started()) {
+      await accountHolderGuard.assertMayActFor(before, requestingUser);
+      const { ownerMinAge } = await accountHolderGuard.settings();
+      const age = ageOn(fields.birthdate, localToday());
+      if (before.account_relationship === 'self' && age !== null && age < ownerMinAge) {
+        throw new ConflictError(`Your own profile is for someone ${ownerMinAge} or over. If the date of birth is wrong, the clinic's front desk can correct it.`);
+      }
+      if (before.account_relationship !== 'self' && before.account_consent_basis !== RESPONSIBLE && age !== null && age >= ADULT_AGE) {
+        throw new ConflictError(adultNeedsOwnAccount(`${fields.firstName} ${fields.lastName}`));
+      }
+    }
+
     if (!isStaffUser(requestingUser) && await patientRepository.hasReleasedReport(id)) {
       const d = new Date(before.birthdate);
       const birthdate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

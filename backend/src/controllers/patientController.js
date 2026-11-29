@@ -60,7 +60,7 @@ const rejectBadBirthdate = (birthdate, res) => {
 class PatientController {
   async addProfile(req, res, next) {
     try {
-      const { patientTypeId, firstName, lastName, birthdate, sex, address, contactNumber, emergencyContactName, emergencyContactNumber, email } = req.body;
+      const { patientTypeId, firstName, lastName, birthdate, sex, address, contactNumber, emergencyContactName, emergencyContactNumber, email, thisIsMe } = req.body;
       const isClient = req.user?.roles?.includes('Client');
       const linkedUserId = isClient ? req.user.userId : null;
 
@@ -85,7 +85,9 @@ class PatientController {
         emergencyContactNumber,
         // Left undefined when the caller did not send it, which the service reads as "keep what
         // is there" rather than as "clear it".
-        email
+        email,
+        // [1.187.0] The account owner's own profile. A patient account only.
+        thisIsMe: isClient ? thisIsMe : undefined,
       });
 
       return res.status(201).json({

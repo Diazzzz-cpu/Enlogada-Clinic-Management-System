@@ -176,6 +176,16 @@ class AuthController {
     }
   }
 
+  // [1.189.0] The portal tour was finished or dismissed.
+  async markTourSeen(req, res, next) {
+    try {
+      await authService.markTourSeen(req.user.userId);
+      return res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async updateProfile(req, res, next) {
     try {
       const userId = req.user.userId;

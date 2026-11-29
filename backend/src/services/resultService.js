@@ -14,6 +14,20 @@ const { digitalCopy, digitalCopyName, isMarkable } = require('../utils/digitalCo
 const { generateCode, formatCode, stampFor } = require('../utils/verificationCode');
 const env = require('../config/environment');
 const { TURNAROUND_TARGET_MINUTES } = require('../config/turnaroundTargets');
+const accountHolderGuard = require('./accountHolderGuard');
+
+/**
+ * A result given at the clinic only (`tests.release_in_person_only`, HIV Screening): never served to a
+ * patient account and never emailed. [1.188.0] Staff still read and print it, to hand it over in person.
+ */
+const CLINIC_ONLY_MESSAGE = 'This result is given at the clinic, in person. It is never shown online or sent by email.';
+const assertNotClinicOnly = (ownership) => {
+  if (!ownership?.release_in_person_only) return;
+  const error = new Error(CLINIC_ONLY_MESSAGE);
+  error.statusCode = 409;
+  error.details = { clinicOnly: true };
+  throw error;
+};
 const {
   escapeHtml, wrapEmail, reportTable, findingsBlock, resolveReportAttachment,
 } = require('./resultEmailTemplate');
@@ -447,6 +461,12 @@ class ResultService {
         error.statusCode = 403;
         throw error;
       }
+      await accountHolderGuard.assertMayActFor({
+        id: ownership.patient_id, first_name: ownership.patient_first_name, last_name: ownership.patient_last_name,
+        birthdate: ownership.birthdate, account_relationship: ownership.account_relationship,
+        account_consent_basis: ownership.account_consent_basis,
+      }, requestingUser); // [1.187.0]
+      assertNotClinicOnly(ownership); // [1.188.0]
     } else {
       assertStaffAllowedCategory(requestingUser, ownership.category_name);
     }
@@ -677,6 +697,7 @@ class ResultService {
       error.statusCode = 409;
       throw error;
     }
+    assertNotClinicOnly(await resultRepository.findOwnershipInfoByVisitTestId(visitTestId)); // [1.188.0]
 
     const patientInfo = await resultRepository.findPatientEmailByVisitTestId(visitTestId);
     if (!patientInfo || !patientInfo.email) {
@@ -902,10 +923,13 @@ class ResultService {
     }
 
     // Whether there is an address to send it to, so the screen can offer the email or say why not.
+    // [1.188.0] A result given at the clinic is never offered for email.
+    const clinicOnly = Boolean((await resultRepository.findOwnershipInfoByVisitTestId(visitTestId))?.release_in_person_only);
     return {
       ...result,
       isAmendment,
-      patientEmail: patientInfo?.email || null,
+      clinicOnly,
+      patientEmail: clinicOnly ? null : (patientInfo?.email || null),
       hasPortalAccount: Boolean(patientInfo?.has_portal_account),
       verificationCode: released?.verification_code ? formatCode(released.verification_code) : null,
     };

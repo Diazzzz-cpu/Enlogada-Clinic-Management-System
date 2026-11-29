@@ -174,6 +174,12 @@ export default function ResultHistoryPanel({ worklist, entry, operations, onView
                             </span>
                           </span>
                         </span>
+                      ) : test.release_in_person_only ? (
+                        // [1.188.0] Given at the clinic only: never emailed, so not "Not sent".
+                        <span data-testid="history-clinic-only" className="inline-flex items-center gap-1.5 text-slate-600">
+                          <MailX className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+                          Given at the clinic
+                        </span>
                       ) : test.patient_email ? (
                         // Released, has an address, not emailed. Since [1.113.0] that is the
                         // normal state: releasing does not email, and the button beside this sends
@@ -202,7 +208,7 @@ export default function ResultHistoryPanel({ worklist, entry, operations, onView
                             <span>View Report</span>
                           </Button>
                         )}
-                        {canSend && reportsHere && test.result_id && (
+                        {canSend && reportsHere && test.result_id && !test.release_in_person_only && (
                           <Button
                             onClick={() => delivery.requestSend(test)}
                             variant="outline"

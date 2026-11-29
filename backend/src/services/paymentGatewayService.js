@@ -7,6 +7,7 @@ const paymentRepository = require('../repositories/paymentRepository');
 const db = require('../config/database');
 const paymentService = require('./paymentService');
 const patientService = require('./patientService');
+const accountHolderGuard = require('./accountHolderGuard');
 const visitRepository = require('../repositories/visitRepository');
 const visitService = require('./visitService');
 const notificationService = require('./notificationService');
@@ -132,6 +133,7 @@ class PaymentGatewayService {
         error.statusCode = 403;
         throw error;
       }
+      await accountHolderGuard.assertMayActFor(patient, requestingUser); // [1.187.0]
     }
 
     // Authoritative, server-computed total — the amount is never taken from the client.

@@ -16,6 +16,7 @@ const { formatCurrency } = require('../utils/money');
 const appointmentEmailService = require('./appointmentEmailService');
 const appointmentRepository = require('../repositories/appointmentRepository');
 const unpaidExpiryService = require('./unpaidExpiryService');
+const accountHolderGuard = require('./accountHolderGuard');
 const {
   toCentavos, toPesos, paymentPosition, settleOutcome, overpaidCentavos, isConfirmedShort,
 } = require('../utils/shortfall');
@@ -90,6 +91,8 @@ class PaymentSubmissionService {
     // Compared per patient, never by resolving a user to a single patient: one account owns
     // several profiles (a parent booking for dependents).
     const owns = profiles.some((p) => p.id === visit.patient_id);
+    // [1.187.0] An adult who is not the account's owner pays from their own account, or at the desk.
+    if (owns) await accountHolderGuard.assertMayActFor(profiles.find((p) => p.id === visit.patient_id), user);
     if (!owns) {
       // 404 rather than 403 — the same reason department scoping does it: a 403 confirms the
       // visit exists.

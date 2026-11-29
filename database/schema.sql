@@ -68,7 +68,9 @@ CREATE TABLE users (
     avatar_path VARCHAR(255),
     avatar_mime_type VARCHAR(100),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    -- When a patient finished or dismissed the portal's guided tour. [1.189.0]
+    tour_seen_at TIMESTAMP
 );
 
 CREATE TABLE user_roles (
@@ -228,14 +230,25 @@ CREATE TABLE patients (
     -- reads it: for 30 days, whoever unlinked may not send the record's next invitation.
     account_unlinked_at TIMESTAMP,
     account_unlinked_by INT,
+    -- [1.187.0] One adult per account: its owner (account_relationship = 'self'). The consent the
+    -- record was linked under, copied from its invitation, so the "cannot decide" exception
+    -- (responsible_for_patient) is read from the record. An adult who is not the owner is taken out
+    -- of the account on adult_unlink_due_on (their 18th birthday, or the end of the notice), once
+    -- nothing is open; adult_notice_sent_at is when the account was told.
+    account_consent_basis VARCHAR(30),
+    adult_unlink_due_on DATE,
+    adult_notice_sent_at TIMESTAMP,
     CONSTRAINT fk_patients_user FOREIGN KEY (user_id) REFERENCES users(id),
     CONSTRAINT fk_patients_type FOREIGN KEY (patient_type_id) REFERENCES patient_types(id),
     CONSTRAINT fk_patients_archived_by FOREIGN KEY (archived_by) REFERENCES users(id),
     CONSTRAINT chk_patients_sex CHECK (sex IN ('Male', 'Female')),
     CONSTRAINT chk_patients_account_relationship CHECK (account_relationship IN
       ('self', 'parent_guardian', 'child', 'grandchild', 'spouse', 'sibling', 'other_family', 'caregiver')),
-    CONSTRAINT fk_patients_account_unlinked_by FOREIGN KEY (account_unlinked_by) REFERENCES users(id) ON DELETE SET NULL
+    CONSTRAINT fk_patients_account_unlinked_by FOREIGN KEY (account_unlinked_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT chk_patients_account_consent_basis CHECK (account_consent_basis IN
+      ('own_address', 'patient_in_person', 'patient_by_phone', 'guardian_of_minor', 'responsible_for_patient'))
 );
+CREATE INDEX idx_patients_adult_unlink_due ON patients (adult_unlink_due_on) WHERE adult_unlink_due_on IS NOT NULL;
 
 -- An invitation to the patient portal, for a record the clinic holds. [1.136.0]
 --
@@ -522,6 +535,8 @@ CREATE TABLE tests (
     -- For female patients only, male patients only, or anyone (NULL). [1.183.0] Checked against
     -- patients.sex by services/sexLimitGuard.js; a package takes the limit of any test in it.
     sex_limit VARCHAR(6),
+    -- Given at the clinic only: never in the portal, never emailed. [1.188.0] HIV Screening (RA 11166).
+    release_in_person_only BOOLEAN NOT NULL DEFAULT FALSE,
     CONSTRAINT fk_tests_category FOREIGN KEY (category_id) REFERENCES test_categories(id),
     CONSTRAINT chk_tests_price CHECK (price >= 0),
     CONSTRAINT chk_tests_sex_limit CHECK (sex_limit IN ('Female', 'Male')),

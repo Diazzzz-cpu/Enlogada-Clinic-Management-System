@@ -1,5 +1,6 @@
 const visitService = require('../services/visitService');
 const patientService = require('../services/patientService');
+const accountHolderGuard = require('../services/accountHolderGuard');
 
 class VisitController {
   async registerVisit(req, res, next) {
@@ -193,6 +194,7 @@ class VisitController {
           throw err;
         }
         if (patient.user_id !== req.user.userId) return res.status(403).json(forbidden);
+        await accountHolderGuard.assertMayActFor(patient, req.user); // [1.187.0]
       }
 
       const visits = await visitService.getVisitHistory(patientId, req.user);

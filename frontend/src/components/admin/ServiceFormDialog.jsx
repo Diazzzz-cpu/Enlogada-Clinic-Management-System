@@ -122,6 +122,21 @@ export default function ServiceFormDialog({ catalogue }) {
               </p>
             </div>
 
+            {/* [1.188.0] A result given at the clinic only: never in the portal, never emailed. */}
+            <label className="flex cursor-pointer items-start gap-2 pt-1" htmlFor="servicescatalog-clinic-only">
+              <input
+                type="checkbox"
+                id="servicescatalog-clinic-only"
+                checked={Boolean(catalogue.form.releaseInPersonOnly)}
+                onChange={(e) => catalogue.setForm({ ...catalogue.form, releaseInPersonOnly: e.target.checked })}
+                className="mt-0.5 rounded text-brand-600 focus:ring-brand-500"
+              />
+              <span className="text-xs text-gray-700">
+                <span className="font-semibold">Result given at the clinic only</span>
+                <span className="block text-fine text-slate-500">Never shown in the patient portal or emailed. For a patient under 18 it is booked at the desk.</span>
+              </span>
+            </label>
+
             {catalogue.editingTest && (
               <div className="flex items-center space-x-2 pt-1">
                 <input

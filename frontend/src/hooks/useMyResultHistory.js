@@ -20,6 +20,9 @@ export function useMyResultHistory({ patientId } = {}) {
   // to say so. Telling somebody their medical results are not there when the request merely
   // failed is the worst version of the mistake failure-states.spec.js was written about.
   const [error, setError] = useState('');
+  // [1.187.0] The server's sentence when the profile is an adult who is not the account's owner: not a
+  // failure, so it is said as what it is rather than as "could not be loaded".
+  const [adultRecord, setAdultRecord] = useState('');
 
   const load = useCallback(async (id, { quiet = false } = {}) => {
     if (!id) {
@@ -30,6 +33,7 @@ export function useMyResultHistory({ patientId } = {}) {
     if (!quiet) {
       setLoading(true);
       setError('');
+      setAdultRecord('');
     }
     try {
       const response = await api.get(`/results/history/${id}`);
@@ -38,6 +42,11 @@ export function useMyResultHistory({ patientId } = {}) {
       // the day it was booked, as if a result were overdue, and Home counted it "not released yet".
       setHistory((response.data.data.results || []).filter((item) => item.queue_number || item.result_id));
     } catch (err) {
+      if (err.response?.data?.details?.adultRecord) {
+        setHistory([]);
+        setAdultRecord(err.response.data.message);
+        return;
+      }
       if (quiet) return;
       console.error('Failed to fetch diagnostic history:', err);
       setHistory([]);
@@ -105,7 +114,7 @@ export function useMyResultHistory({ patientId } = {}) {
     category, setCategory,
     search, setSearch,
     pendingCount, completedCount,
-    loading, error,
+    loading, error, adultRecord,
     reload: (options) => load(patientId, options),
   };
 }

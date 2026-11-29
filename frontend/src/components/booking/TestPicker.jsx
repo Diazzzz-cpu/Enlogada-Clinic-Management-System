@@ -61,6 +61,11 @@ const TestPicker = ({
    * and at the desk stays open, marked, because the desk may go ahead with a reason the server asks for.
    */
   patientSex = null,
+  /**
+   * [1.188.0] The patient is under 18. In the patient's own picker a result given at the clinic only
+   * (HIV Screening) is shut, and so is every package holding one: for a child it is booked at the desk.
+   */
+  patientMinor = false,
 }) => {
   const [query, setQuery] = useState('');
 
@@ -213,7 +218,9 @@ const TestPicker = ({
             const sexBlock = blocks(pkgLimit, patientSex);
             const ticked = selectedPackageIds.includes(p.id.toString());
             // Shut, but a tick made before the patient's sex was known can still be taken off.
-            const shut = Boolean(block) || (sexBlock && !ticked);
+            // [1.188.0] A clinic-only test inside, for a child, from the patient's own picker.
+            const deskOnly = patientMinor && audience === 'patient' && (p.tests || []).some((t) => t.clinicOnly);
+            const shut = Boolean(block) || ((sexBlock || deskOnly) && !ticked);
             return (
             <div
               key={p.id}
@@ -275,6 +282,11 @@ const TestPicker = ({
               {block && (
                 <p data-testid="package-blocked" className={`m-0 px-2.5 pb-2 text-meta font-medium leading-snug text-slate-600 ${phone('max-sm:px-4 max-sm:pl-[3.25rem]')}`}>
                   {block.kind === 'on-visit' ? 'Already on this visit' : `Shares tests with ${block.withName}`}
+                </p>
+              )}
+              {!block && !sexBlock && deskOnly && (
+                <p data-testid="package-desk-only" className={`m-0 px-2.5 pb-2 text-meta font-medium leading-snug text-slate-600 ${phone('max-sm:px-4 max-sm:pl-[3.25rem]')}`}>
+                  Booked at the clinic for a patient under 18: it includes {(p.tests || []).filter((t) => t.clinicOnly).map((t) => t.name).join(', ')}. Choose its other tests one at a time.
                 </p>
               )}
               {!block && sexBlock && (
@@ -360,7 +372,9 @@ const TestPicker = ({
                       // off), marked at the desk, which may go ahead with a reason.
                       const sexBlock = !onThisVisit && blocks(t.sex_limit, patientSex);
                       const sexShut = sexBlock && audience === 'patient' && !selectedIds.includes(t.id.toString());
-                      const shut = !!inPackage || onThisVisit || sexShut;
+                      // [1.188.0] Given at the clinic only, for a child: booked at the desk.
+                      const deskOnly = !onThisVisit && patientMinor && audience === 'patient' && Boolean(t.release_in_person_only);
+                      const shut = !!inPackage || onThisVisit || sexShut || (deskOnly && !selectedIds.includes(t.id.toString()));
                       return (
                       <label
                         key={t.id}
@@ -398,6 +412,11 @@ const TestPicker = ({
                             {onThisVisit && !inPackage && (
                               <span data-testid="picker-chip" className="flex-shrink-0 whitespace-nowrap rounded-md bg-brand-100 px-1.5 py-px text-micro font-bold text-brand-700 sm:ml-auto">
                                 on this visit
+                              </span>
+                            )}
+                            {deskOnly && !inPackage && (
+                              <span data-testid="picker-desk-only" className="flex-shrink-0 whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-px text-micro font-bold text-slate-700 sm:ml-auto">
+                                Booked at the clinic
                               </span>
                             )}
                             {sexBlock && !inPackage && (

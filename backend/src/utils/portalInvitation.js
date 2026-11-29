@@ -12,10 +12,14 @@
  *
  *   patient under 18      their parent or guardian agrees (`guardian_of_minor`), and the address
  *                         is the patient's own or that parent's/guardian's
- *   patient 18 or over    their own address: nothing more to agree (`own_address`); the address
- *                         of a family member: the patient says yes themselves, at the counter or
- *                         by phone, or the family member is responsible for a patient who cannot
- *                         decide
+ *   patient 18 or over    their own address: nothing more to agree (`own_address`). A family
+ *                         member's address only when the family member is responsible for a
+ *                         patient who cannot decide (`responsible_for_patient`), at the desk.
+ *
+ * [1.187.0] The patient's own yes for a family member's address (`patient_in_person`,
+ * `patient_by_phone`) is retired: an account holds one adult, its owner, so an adult who can decide
+ * has their own account. The two stay in CONSENT_BASES so past invitations still read, and the
+ * database CHECK keeps them for the same reason; RETIRED_CONSENTS are refused for anything new.
  */
 
 const INVITE_TTL_DAYS = 14;
@@ -48,7 +52,9 @@ const CONSENT_BASES = {
   responsible_for_patient: 'The patient cannot decide; this family member is responsible for them',
 };
 
-const ADULT_FAMILY_CONSENT = ['patient_in_person', 'patient_by_phone', 'responsible_for_patient'];
+const ADULT_FAMILY_CONSENT = ['responsible_for_patient'];
+/** Readable on past invitations, refused on new ones. [1.187.0] */
+const RETIRED_CONSENTS = ['patient_in_person', 'patient_by_phone'];
 
 /** Unlink reasons. Urgent ones go through even with work open; planned ones wait for it. */
 const UNLINK_REASONS = {
@@ -93,7 +99,7 @@ const isMinor = (birthdate, today) => {
  */
 function validateInvite({ relationship, recipientName, consentBasis, confirmed, patientBirthdate, today }) {
   if (!RELATIONSHIPS[relationship]) return 'Choose whose address this is.';
-  if (!CONSENT_BASES[consentBasis]) return 'Choose who agreed to this.';
+  if (!CONSENT_BASES[consentBasis] || RETIRED_CONSENTS.includes(consentBasis)) return 'Choose who agreed to this.';
   if (confirmed !== true) return 'Read the address back and confirm they agreed before sending.';
 
   const name = String(recipientName ?? '').trim();
@@ -117,7 +123,7 @@ function validateInvite({ relationship, recipientName, consentBasis, confirmed, 
     return "The patient's own address needs nothing more agreed.";
   }
   if (relationship !== 'self' && !ADULT_FAMILY_CONSENT.includes(consentBasis)) {
-    return "Another person's address needs the patient's own yes, in person or by phone.";
+    return "Someone 18 or over who can decide for themselves is invited at their own address, to their own account. A family member's address is only for a patient who cannot decide.";
   }
   return null;
 }
@@ -226,6 +232,7 @@ module.exports = {
   ADULT_AGE,
   RELATIONSHIPS,
   CONSENT_BASES,
+  RETIRED_CONSENTS,
   UNLINK_REASONS,
   MIN_NOTE_LENGTH,
   ageOn,

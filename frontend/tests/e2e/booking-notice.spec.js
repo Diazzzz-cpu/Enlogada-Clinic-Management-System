@@ -84,16 +84,18 @@ test.describe('Booking notice', () => {
     test.skip(!ownOverride, 'Today already has its own date override; left alone.');
     const now = minuteNow();
     const day = await availability();
-    // The slot that starts soonest from now without having started: the one Steven booked.
-    const soon = day.slots.find((s) => toMinutes(s.time) > now) || day.slots[day.slots.length - 1];
-    expect(toMinutes(soon.time) - now, 'a slot less than an hour away').toBeLessThan(NOTICE);
+    // [1.192.0] A window, not a slot: the latest one opening less than an hour from now (Steven booked
+    // 11:00 at 11:00). With two-hour windows the next one can be further off, so the window already
+    // open counts too: it also opens less than an hour from now, and is refused the same way.
+    const soon = [...day.slots].reverse().find((s) => toMinutes(s.time) < now + NOTICE) || day.slots[0];
+    expect(toMinutes(soon.time) - now, 'a window opening less than an hour from now').toBeLessThan(NOTICE);
 
     const res = await ctx.post(`${API}/appointments`, {
       headers: auth(client),
       multipart: appointmentForm({ patientId, scheduledDate: today, scheduledTime: soon.time, testIds: [await bookableTestId(ctx)] }),
     });
     expect(res.status(), 'booked under an hour ahead').toBe(409);
-    expect((await res.json()).message).toMatch(/at least 1 hour ahead\. (The earliest time today is \d{1,2}:\d{2} [AP]M|There are no more times today)/);
+    expect((await res.json()).message).toMatch(/closes 1 hour before a window opens\. (The next window you can book today is \d{1,2}:\d{2} [AP]M to \d{1,2}:\d{2} [AP]M|There are no more windows today)/);
   });
 
   test('the time picker says why earlier times today are missing', async ({ page }) => {
@@ -104,7 +106,8 @@ test.describe('Booking notice', () => {
     // Before 22:59 a later time is still offered and the line under the grid explains the gap;
     // after it, nothing is left today, and the grid says so rather than "already booked".
     await expect(dialog.getByTestId('slots-notice').or(dialog.getByTestId('slots-none-left'))).toBeVisible({ timeout: 15000 });
-    await expect(dialog).toContainText(/at least 1 hour ahead/i);
+    // [1.192.0] Windows: booking closes an hour before a window opens.
+    await expect(dialog).toContainText(/closes 1 hour before a window opens/i);
     await expect(dialog).not.toContainText(/already booked/i);
   });
 });

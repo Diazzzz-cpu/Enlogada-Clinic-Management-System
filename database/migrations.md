@@ -1,5 +1,60 @@
 # Database Migration & Schema History
 
+## [1.192.0] - 2026-11-29 (Arrival windows instead of appointment times)
+
+Schema with its own script, a one-time move of the bookings already made, folded into `schema.sql`:
+
+```bash
+node src/scripts/migrateArrivalWindows.js     # tests.estimated_minutes, tests.window_limit, window_booking_minutes, 5 settings (--rollback reverses it)
+node src/scripts/moveBookingsToWindows.js     # dry run: each booking from today on and the window start it moves to
+node src/scripts/moveBookingsToWindows.js --confirm   # moves them; --rollback puts each back
+```
+
+The clinic serves first come, first served, and a booking gets its ticket at check-in [1.92.0], so an exact
+time was a promise it could not keep. A booking is now for a date and a two-hour arrival window.
+
+- **Windows** (`utils/arrivalWindows.js`, pure, unit-tested; mirrored in `frontend/src/lib/arrivalWindows.js`
+  and held to it by a test): from opening, `arrival_window_minutes` (120) long, skipping the lunch gap
+  (`lunch_start` 12:00 to `lunch_end` 13:00). Weekdays 8-10, 10-12, 1-3, 3-5; Saturday 8-10, 10-12. From
+  `resolveDay`, so a date's override clips them (8:00-11:00 gives 8-10 and 10-11).
+- **`appointments.scheduled_time` stores the window's start.** Booking and moving accept only a window's
+  start (400 otherwise, naming the windows). The availability response keeps its `slots` array, one entry per
+  window, with `end`, `label`, `status` (`available`, `almost`, `full`, `not_offered`) and, given the
+  booking's tests (`testIds`, `packageIds`) or the booking being moved (`appointmentId`, its own account or
+  staff only), `minutesNeeded`, `duration` and `windowRule`.
+- **Room is minutes per department** (`services/arrivalWindowService.js`). A visit's minutes per department
+  (`utils/visitMinutes.js`): ultrasound and X-ray add up, the laboratory is its longest test plus 2 a further
+  test. A window is full for a booking when any department it needs lacks the minutes; a package draws on
+  every department it touches. Each department keeps `window_booking_minutes.minutes_per_window` of a full
+  window for bookings, or `booking_share_percent` (40) of it with no row; the rest is for walk-ins, who are
+  never measured against it. Clinic Schedule edits it (Admin, SuperAdmin; logged as
+  `schedule.booking_minutes_changed`).
+- **What happens to the old per-slot settings**: `slot_interval_minutes` is no longer read for booking;
+  `max_concurrent_bookings`, on the weekly pattern and on an override alike, means only "takes bookings" (0 is
+  walk-ins only). Clinic Schedule shows a switch and the day's number of windows in place of the two fields.
+- **`tests.estimated_minutes`** seeded from the brief by name, every name matched (HIV Screening 10, the
+  clinic's provisional answer); the three inactive tests it does not name use the department's default
+  (Laboratory 5, X-ray 8, Ultrasound 15). **`tests.window_limit`**: `morning` for FBS, Lipid Profile and
+  Cholesterol only, `first` for OGTT 75g. A package takes the strictest rule of any test in it. Both on
+  Services Catalog; not sent keeps, sent empty clears.
+- **Notice and holds**: booking closes an hour before a window opens; every hold already ends by the
+  booking's start (`UNTIL_START_SQL`), which is now the window's start, so payment and an HMO decision are due
+  by then.
+- **A second booking in the same window** still merges into the first and is refused once that one is paid
+  or its proof is waiting; the refusal names another window or a walk-in.
+- **Check-in from the window's opening** (`check_in_from_window_start`) is built and OFF: it turns a patient
+  away at the desk and would undo [1.124.0]'s check-in on another day. A patient after their window is
+  served that day, as before.
+- **The bookings already made**: 1 from today on, moved (APT-A5B07B128D93, 2026-11-30, 14:00 to 13:00), its
+  held_until and deadlines unchanged; `appointment.moved_to_window` keeps the old time (an archive action).
+- **Unchanged**: the queue wait keeps its measured rate (queueEstimateService); estimated minutes are for
+  capacity and for telling the patient how long their tests take. The missed-booking email is by date and
+  unaffected. Reminders time themselves from the window's start. The unpaid sweep releases a lapsed hold at
+  the window's start.
+- Specs: those that booked at times that are no window's start (09:00, 09:30, 14:00, 11:00) book at one
+  (08:00, 10:00, 13:00, 15:00); "seats" tests set a department's booking minutes to exactly N bookings and
+  put them back; `bookableTestId` leaves out tests with a window limit.
+
 ## [1.191.0] - 2026-11-29 (The days list counts the change handed back on an overpaid transfer)
 
 No schema. The Cash Count screen took the cash handed back over the counter on an overpaid online transfer

@@ -20,6 +20,31 @@ const { DIAGNOSTIC_CATEGORIES } = require('../constants/modality');
 /** [1.188.0] `undefined` when not sent; '', null and false all mean "not clinic-only". */
 const parseClinicOnly = (value) => (value === undefined ? undefined : value === true || value === 'true');
 
+/**
+ * [1.192.0] How long a test takes, and which arrival windows it may be booked in. The same rule as
+ * preparation: not sent (undefined) keeps it; sent empty (null or '') clears it. A value that is not
+ * one is refused with a sentence, never stored as something else.
+ */
+const parseMinutes = (value) => {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 480) {
+    const error = new Error('Give the estimated time as whole minutes, from 1 to 480.');
+    error.statusCode = 400;
+    throw error;
+  }
+  return n;
+};
+const parseWindowLimit = (value) => {
+  if (value === undefined) return undefined;
+  if (value === null || value === '' || value === 'any') return null;
+  if (value === 'morning' || value === 'first') return value;
+  const error = new Error('Choose when it can be booked: any window, morning windows only, or the first window only.');
+  error.statusCode = 400;
+  throw error;
+};
+
 // Mirrors appointmentService.js's assertClientOwnsPatient exactly. POST /tests/visit-tests
 // authorizes the Client role (for self-service booking) but previously performed no ownership
 // check at all — a client could attach tests to, and be billed against, any arbitrary
@@ -107,6 +132,8 @@ class TestService {
     return await testRepository.createTest({
       ...testData, name: testData.name.trim(), sexLimit: parseSexLimit(testData.sexLimit) ?? null,
       releaseInPersonOnly: parseClinicOnly(testData.releaseInPersonOnly) ?? false,
+      estimatedMinutes: parseMinutes(testData.estimatedMinutes) ?? null,
+      windowLimit: parseWindowLimit(testData.windowLimit) ?? null,
     });
   }
 
@@ -175,6 +202,9 @@ class TestService {
         sexLimit,
         // [1.188.0] The same rule: not sent keeps it, sent empty clears it (false).
         releaseInPersonOnly: parseClinicOnly(testData.releaseInPersonOnly) ?? existing.release_in_person_only,
+        // [1.192.0] Not sent keeps it; sent empty clears it.
+        estimatedMinutes: parseMinutes(testData.estimatedMinutes) === undefined ? existing.estimated_minutes : parseMinutes(testData.estimatedMinutes),
+        windowLimit: parseWindowLimit(testData.windowLimit) === undefined ? existing.window_limit : parseWindowLimit(testData.windowLimit),
         isActive,
       });
       // [1.158.0] Out of its packages when retired; a lower price can leave one dearer than its tests.

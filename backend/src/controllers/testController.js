@@ -29,7 +29,7 @@ class TestController {
 
   async create(req, res, next) {
     try {
-      const { categoryId, name, price, preparation, sexLimit, releaseInPersonOnly } = req.body;
+      const { categoryId, name, price, preparation, sexLimit, releaseInPersonOnly, estimatedMinutes, windowLimit } = req.body;
 
       if (!categoryId || !name || price === undefined) {
         return res.status(400).json({
@@ -40,7 +40,7 @@ class TestController {
 
       // Optional [1.24.0]. Blank and absent both mean "no preparation needed", which is the
       // common case, so they are normalised to NULL rather than to an empty instruction.
-      const test = await testService.createTest({ categoryId, name, price, preparation, sexLimit, releaseInPersonOnly });
+      const test = await testService.createTest({ categoryId, name, price, preparation, sexLimit, releaseInPersonOnly, estimatedMinutes, windowLimit });
       return res.status(201).json({
         status: 'success',
         message: 'Test created successfully.',
@@ -54,7 +54,7 @@ class TestController {
   async update(req, res, next) {
     try {
       const { id } = req.params;
-      const { categoryId, name, price, isActive, preparation, sexLimit, releaseInPersonOnly } = req.body;
+      const { categoryId, name, price, isActive, preparation, sexLimit, releaseInPersonOnly, estimatedMinutes, windowLimit } = req.body;
 
       if (!categoryId || !name || price === undefined) {
         return res.status(400).json({
@@ -72,6 +72,8 @@ class TestController {
         preparation,
         sexLimit,
         releaseInPersonOnly,
+        estimatedMinutes,
+        windowLimit,
         isActive
       }, req.user);
       return res.status(200).json({

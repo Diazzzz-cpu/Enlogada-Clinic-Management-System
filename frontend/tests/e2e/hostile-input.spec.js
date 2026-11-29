@@ -108,7 +108,7 @@ test.describe('Hostile input [1.172.0]', () => {
       headers: auth(token), data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
     const booked = await ctx.post(`${API}/appointments`, {
-      headers: auth(token), multipart: appointmentForm({ patientId: patient.id, scheduledDate: nthWorkingDay(254), scheduledTime: '09:00', testIds: [labTest.id] }),
+      headers: auth(token), multipart: appointmentForm({ patientId: patient.id, scheduledDate: nthWorkingDay(254), scheduledTime: '08:00', testIds: [labTest.id] }),
     });
     const appt = (await booked.json()).data.appointment;
     const proof = await ctx.post(`${API}/payment-submissions`, {

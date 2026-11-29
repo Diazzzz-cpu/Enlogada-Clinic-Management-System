@@ -99,7 +99,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
   test.describe('1. timing', () => {
     test('a booking moved while the desk checks it in: checked in where it stands, or moved, never both', async () => {
       const c = await client();
-      const a = await appt(await book(c, nthWorkingDay(231), '09:00'));
+      const a = await appt(await book(c, nthWorkingDay(231), '08:00'));
       const [moved, checked] = await Promise.all([move(c.token, a.id, nthWorkingDay(232), '10:00'), checkIn(a.id)]);
       const after = (await (await ctx.get(`${API}/appointments/my-bookings`, { headers: auth(c.token) })).json()).data;
       const row = after.bookings.find((x) => x.id === a.id);
@@ -109,19 +109,19 @@ test.describe('Every process, four ways [1.170.0]', () => {
 
     test('the same booking moved to two times at once: it holds one slot', async () => {
       const c = await client();
-      const a = await appt(await book(c, nthWorkingDay(233), '09:00'));
+      const a = await appt(await book(c, nthWorkingDay(233), '08:00'));
       const target = nthWorkingDay(234);
-      const codes = (await Promise.all([move(c.token, a.id, target, '10:00'), move(c.token, a.id, target, '11:00')])).map((r) => r.status());
+      const codes = (await Promise.all([move(c.token, a.id, target, '10:00'), move(c.token, a.id, target, '13:00')])).map((r) => r.status());
       expect(codes.some((s) => s >= 500), `answers: ${codes}`).toBe(false);
       const after = (await (await ctx.get(`${API}/appointments/my-bookings`, { headers: auth(c.token) })).json()).data;
       const mine = after.bookings.filter((x) => x.id === a.id);
       expect(mine).toHaveLength(1);
-      expect(['10:00', '11:00']).toContain(String(mine[0].scheduled_time).slice(0, 5));
+      expect(['10:00', '13:00']).toContain(String(mine[0].scheduled_time).slice(0, 5));
     });
 
     test('the patient releases a booking while sending its payment proof: released, or the proof stands, never both', async () => {
       const c = await client();
-      const a = await appt(await book(c, nthWorkingDay(235), '09:00'));
+      const a = await appt(await book(c, nthWorkingDay(235), '08:00'));
       const amount = Number((await billOf(a.patient_visit_id)).totalAmount);
       const [released, proof] = await Promise.all([
         ctx.post(`${API}/appointments/${a.id}/release`, { headers: auth(c.token) }),
@@ -132,7 +132,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
 
     test('a check-in undone while the department starts the work: never undone with a report on it', async () => {
       const c = await client();
-      const a = await appt(await book(c, nthWorkingDay(236), '09:00', [labTests[1].id]));
+      const a = await appt(await book(c, nthWorkingDay(236), '08:00', [labTests[1].id]));
       expect((await checkIn(a.id)).status()).toBe(200);
       expect((await pay(a.patient_visit_id)).status()).toBe(201);
       const [line] = await linesOf(a.patient_visit_id);
@@ -173,7 +173,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
       const c = await client();
       const [closed, booked] = await Promise.all([
         ctx.put(`${API}/schedule/overrides`, { headers: auth(superAdmin), data: { date, isOpen: false, note: 'Clinic closed for repairs' } }),
-        book(c, date, '09:00'),
+        book(c, date, '08:00'),
       ]);
       try {
         if (ok(closed.status()) && ok(booked.status())) {
@@ -231,9 +231,9 @@ test.describe('Every process, four ways [1.170.0]', () => {
 
     test.beforeAll(async () => {
       [owner, stranger] = [await client(), await client()];
-      // A free time, since a retried worker runs this again on the same day.
+      // A window with room, since a retried worker runs this again on the same day. [1.192.0] Windows.
       let res;
-      for (const time of ['09:00', '09:30', '10:00', '10:30', '11:00', '13:00', '13:30', '14:00']) {
+      for (const time of ['08:00', '10:00', '13:00', '15:00']) {
         res = await book(owner, nthWorkingDay(238), time);
         if (res.status() === 201) break;
       }
@@ -311,7 +311,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
 
     test('a booking checked in is not moved, and a refund is not given twice', async () => {
       const c = await client();
-      const a = await appt(await book(c, nthWorkingDay(239), '09:00'));
+      const a = await appt(await book(c, nthWorkingDay(239), '08:00'));
       expect((await checkIn(a.id)).status()).toBe(200);
       const moved = await move(c.token, a.id, nthWorkingDay(240), '10:00');
       expect(moved.status(), 'moving a checked-in booking').toBe(409);
@@ -327,7 +327,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
 
     test('a paid visit refuses a discount, a test change and a proof', async () => {
       const c = await client();
-      const a = await appt(await book(c, nthWorkingDay(241), '10:30'));
+      const a = await appt(await book(c, nthWorkingDay(241), '10:00'));
       expect((await pay(a.patient_visit_id)).status()).toBe(201);
       const { discounts } = (await (await ctx.get(`${API}/discounts`, { headers: auth(till) })).json()).data;
       const pwd = discounts.find((d) => /pwd/i.test(d.name));
@@ -375,7 +375,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
         ctx.post(`${API}/patients`, { headers: auth(desk), data: { patientTypeId: 1, firstName: 'Ana', lastName: 'Cruz', birthdate: '1990-01-01', sex: 'Robot' } }),
         ctx.post(`${API}/discounts/visit/1`, { headers: auth(till), data: { discountTypeId: 'pwd', idNumber: 'X'.repeat(10000) } }),
         ctx.post(`${API}/cash-counts`, { headers: auth(till), data: { changeFund: -500, pieces: { 1000: -2 } } }),
-        ctx.put(`${API}/appointments/abc/reschedule`, { headers: auth(c.token), data: { scheduledDate: '2027-01-01', scheduledTime: '09:00' } }),
+        ctx.put(`${API}/appointments/abc/reschedule`, { headers: auth(c.token), data: { scheduledDate: '2027-01-01', scheduledTime: '08:00' } }),
         ctx.post(`${API}/hmo/request`, { headers: auth(desk), data: { hmoProviderId: 'x', memberNumber: '', visitTestIds: 'all' } }),
       ];
       const codes = (await Promise.all(tries)).map((r) => r.status());

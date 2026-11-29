@@ -174,7 +174,14 @@ class AppointmentController {
         });
       }
 
-      const availability = await appointmentService.getAvailableSlots(date);
+      // [1.192.0] The booking's tests (testIds, packageIds: comma-separated), or the booking being moved
+      // (appointmentId), so each window is measured against what it needs.
+      const ids = (v) => String(v || '').split(',').map((x) => parseInt(x, 10)).filter(Number.isInteger);
+      const availability = await appointmentService.getAvailableSlots(date, {
+        testIds: ids(req.query.testIds), packageIds: ids(req.query.packageIds),
+        appointmentId: Number.isInteger(parseInt(req.query.appointmentId, 10)) ? parseInt(req.query.appointmentId, 10) : null,
+        requestingUser: req.user,
+      });
       return res.status(200).json({
         status: 'success',
         data: availability

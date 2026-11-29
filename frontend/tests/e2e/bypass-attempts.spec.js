@@ -101,8 +101,8 @@ test('what the screens refuse, the server refuses to anyone who skips them', asy
   await shouldRefuse('A reads B bill', ctx.get(`${API}/payments/bill/${bVisit.id}`, { headers: a }));
   await shouldRefuse('A reads B payments', ctx.get(`${API}/payments/visit/${bVisit.id}`, { headers: a }));
   await shouldRefuse('A releases B booking', ctx.post(`${API}/appointments/${bAppt.id}/release`, { headers: a }));
-  await shouldRefuse('A moves B booking', ctx.put(`${API}/appointments/${bAppt.id}/reschedule`, { headers: a, data: { scheduledDate: nthWorkingDay(247), scheduledTime: '14:00', reason: 'Schedule conflict' } }));
-  await shouldRefuse('A books for B', ctx.post(`${API}/appointments`, { headers: a, multipart: appointmentForm({ patientId: B.patient.id, scheduledDate: nthWorkingDay(248), scheduledTime: '14:00', testIds: [usTest.id] }) }));
+  await shouldRefuse('A moves B booking', ctx.put(`${API}/appointments/${bAppt.id}/reschedule`, { headers: a, data: { scheduledDate: nthWorkingDay(247), scheduledTime: '15:00', reason: 'Schedule conflict' } }));
+  await shouldRefuse('A books for B', ctx.post(`${API}/appointments`, { headers: a, multipart: appointmentForm({ patientId: B.patient.id, scheduledDate: nthWorkingDay(248), scheduledTime: '15:00', testIds: [usTest.id] }) }));
   await shouldRefuse('A sends a proof on B booking', ctx.post(`${API}/payment-submissions`, { headers: a, multipart: { patientVisitId: String(bAppt.patient_visit_id), paymentMethodId: String(method.id), referenceNumber: `SECA${Date.now()}`, proof: { name: 'p.png', mimeType: 'image/png', buffer: PNG } } }));
   await shouldRefuse('A gives feedback on B visit', ctx.post(`${API}/feedback/visits/${bVisit.id}`, { headers: a, data: { answers: {} } }));
   await shouldRefuse('A reads B portal access', ctx.get(`${API}/patients/${B.patient.id}/portal-access`, { headers: a }));
@@ -130,7 +130,7 @@ test('what the screens refuse, the server refuses to anyone who skips them', asy
   const claims = relog ? JSON.parse(Buffer.from(relog.split('.')[1], 'base64url').toString()) : {};
   if (!relog) findings.push('A cannot sign in after PUT /auth/me (email changed by a stray field?)');
   if ((claims.roles || []).some((r) => r !== 'Client')) findings.push(`A gained roles via PUT /auth/me: ${claims.roles}`);
-  const cheap = await ctx.post(`${API}/appointments`, { headers: a, multipart: appointmentForm({ patientId: A.patient.id, scheduledDate: nthWorkingDay(249), scheduledTime: '14:00', testIds: [usTest.id], price: '1', amountDue: '1', price_at_time: '1' }) });
+  const cheap = await ctx.post(`${API}/appointments`, { headers: a, multipart: appointmentForm({ patientId: A.patient.id, scheduledDate: nthWorkingDay(249), scheduledTime: '15:00', testIds: [usTest.id], price: '1', amountDue: '1', price_at_time: '1' }) });
   const cheapBody = (await cheap.json()).data;
   if (cheap.status() < 300 && Number(cheapBody.amountDue) !== Number(usTest.price)) findings.push(`A set own price: due ${cheapBody.amountDue} vs ${usTest.price}`);
 

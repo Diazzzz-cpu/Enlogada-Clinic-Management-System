@@ -227,7 +227,8 @@ test.describe('Clinic schedule', () => {
     // what it read, which is an audit entry recording nothing.
     const monday = page.locator('[data-testid="schedule-day-1"]');
     await expect(monday.getByRole('button', { name: 'Save' })).toBeDisabled();
-    await monday.getByLabel('Monday bookings per slot').fill('2');
+    // [1.192.0] A booking is for an arrival window; a weekday either takes bookings or is walk-ins only.
+    await monday.getByLabel('Monday takes bookings').uncheck();
     await expect(monday.getByRole('button', { name: 'Save' })).toBeEnabled();
 
     // Set a date aside from the screen, and see it listed with its reason.

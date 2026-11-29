@@ -56,7 +56,7 @@ test('booking, confirming, moving and adding a profile fit a phone, nothing cut 
     const grid = await slots.first().evaluate((e) => getComputedStyle(e.parentElement).overflowY);
     expect(grid, 'no scroll box inside the dialog').toBe('visible');
 
-    await dialog.locator('[data-testid="slot-08:30"]').click();
+    await dialog.locator('[data-testid="slot-08:00"]').click();
     await dialog.getByRole('checkbox').first().check();
     await attachDoctorRequest(dialog);
     await dialog.getByRole('button', { name: /submit schedule request/i }).click();

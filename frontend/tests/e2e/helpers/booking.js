@@ -36,7 +36,8 @@ let nextBookable = Date.now() % 997;
 export async function bookableTestId(ctx) {
   if (!bookableCache) {
     const tests = (await (await ctx.get(`${API_BASE}/tests`)).json()).data.tests;
-    bookableCache = tests.filter((t) => t.category_name === 'Laboratory' && t.is_active).map((t) => t.id);
+    // [1.192.0] Bookable in any arrival window: a fasting test is morning only, OGTT the first window only.
+    bookableCache = tests.filter((t) => t.category_name === 'Laboratory' && t.is_active && !t.window_limit).map((t) => t.id);
   }
   const id = bookableCache[nextBookable % bookableCache.length];
   nextBookable += 1;

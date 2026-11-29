@@ -42,7 +42,7 @@ test('on a phone, Send for verification that cannot send says why, beside the bu
   })).json()).data.patient;
   const booked = await ctx.post(`${API}/appointments`, {
     headers: auth(token),
-    multipart: appointmentForm({ patientId: patient.id, scheduledDate: nthWorkingDay(251), scheduledTime: '09:30', testIds: [usTest.id] }),
+    multipart: appointmentForm({ patientId: patient.id, scheduledDate: nthWorkingDay(251), scheduledTime: '10:00', testIds: [usTest.id] }),
   });
   expect(booked.status(), await booked.text()).toBe(201);
   const appt = (await booked.json()).data.appointment;

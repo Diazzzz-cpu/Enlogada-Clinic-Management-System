@@ -8,7 +8,8 @@ import { registerClient } from './helpers/accounts.js';
 import { fixtureEmail } from './helpers/people.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { reportPart } from './helpers/reportFile.js';
-import { openPortalTab } from './helpers/portal.js';
+import { openPortalTab, openBooking } from './helpers/portal.js';
+import { nthWorkingDay } from './helpers/dates.js';
 
 /**
  * Nothing on a phone scrolls sideways, and nothing is cut by the screen's edge. [1.174.0]
@@ -479,4 +480,40 @@ test('a result given at the clinic only reads as such on a 320 px phone at 130% 
   await openPortalTab(page, 'results');
   await expect(page.getByTestId('result-clinic-only').first()).toBeVisible({ timeout: 20000 });
   expect(await sideways(page), 'Results, with a clinic-only row').toEqual([]);
+});
+
+// [1.192.0] Arrival windows: the booking dialog's windows, the catalogue's new fields and the booking
+// minutes on Clinic Schedule, at 320 px and a phone's larger text.
+test('the arrival windows fit a 320 px phone at 130% text', async ({ page }) => {
+  const ctx = await request.newContext();
+  const person = fixturePerson();
+  const email = fixtureEmail(person);
+  const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
+  await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1986-04-12', sex: 'Female' } });
+  await ctx.dispose();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await bigText(page);
+  await signInOnPhone(page, email, PASSWORD);
+  const dialog = await openBooking(page);
+  await dialog.locator('#slotpicker-label').fill(nthWorkingDay(40));
+  await expect(dialog.locator('[data-testid^="slot-"]').first()).toBeVisible({ timeout: 15000 });
+  await expect(dialog.getByTestId('slots-arrival-note')).toContainText('order of arrival');
+  expect(await sideways(page), 'the windows').toEqual([]);
+});
+
+test('the catalogue form and the booking minutes fit a 320 px phone at 130% text', async ({ page }) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await bigText(page);
+  await signInOnPhone(page, 'clinicadmin@enlogada.com');
+  await openOnPhone(page, 'services-cat');
+  await page.getByRole('button', { name: 'Add New Service' }).first().click();
+  const form = page.getByRole('dialog');
+  await expect(form.locator('#servicescatalog-minutes')).toBeVisible();
+  await expect(form.locator('#servicescatalog-window-limit')).toBeVisible();
+  expect(await sideways(page), 'the service form').toEqual([]);
+  await page.keyboard.press('Escape');
+  await openOnPhone(page, 'clinic-schedule');
+  await expect(page.getByTestId('booking-minutes-row').first()).toBeVisible({ timeout: 15000 });
+  expect(await sideways(page), 'Clinic Schedule with the booking minutes').toEqual([]);
 });

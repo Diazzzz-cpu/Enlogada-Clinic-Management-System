@@ -81,10 +81,22 @@ test.describe('At the same moment [1.169.0]', () => {
     headers: auth(token), data: { scheduledDate: date, scheduledTime: time, reason: 'Schedule conflict' },
   });
   const override = (body) => ctx.put(`${API}/schedule/overrides`, { headers: auth(superAdmin), data: body });
-  const clearOverride = (date) => ctx.delete(`${API}/schedule/overrides/${date}`, { headers: auth(superAdmin) });
+  // [1.192.0] A booking is for an arrival window, and a window's room is minutes per department, not
+  // seats. "A slot with N seats" is a day with one window (9:00-11:00) whose ultrasound minutes for
+  // bookings hold exactly N of the ultrasound test booked here; put back to the default afterwards.
+  const usMinutes = () => Number(usTests[0].estimated_minutes) || 15;
+  const setUltrasoundMinutes = (minutes) => ctx.put(`${API}/schedule/booking-minutes/Ultrasound`, {
+    headers: auth(superAdmin), data: { minutesPerWindow: minutes },
+  });
+  const clearOverride = async (date) => {
+    await setUltrasoundMinutes(null);
+    return ctx.delete(`${API}/schedule/overrides/${date}`, { headers: auth(superAdmin) });
+  };
   const oneSlotDay = async (date, seats) => {
-    const res = await override({ date, isOpen: true, openTime: '09:00', closeTime: '10:00', slotIntervalMinutes: 30, maxConcurrentBookings: seats });
+    const res = await override({ date, isOpen: true, openTime: '09:00', closeTime: '11:00' });
     expect(res.status(), await res.text()).toBeLessThan(300);
+    const set = await setUltrasoundMinutes(seats * usMinutes());
+    expect(set.status(), await set.text()).toBe(200);
   };
 
   // ── money ──────────────────────────────────────────────────────────────────────────────────
@@ -103,7 +115,7 @@ test.describe('At the same moment [1.169.0]', () => {
 
   // ── 1. Bookings and slots ──────────────────────────────────────────────────────────────────
 
-  test('six patients for a slot with two seats: exactly two get it', async () => {
+  test('six patients for a window with room for two: exactly two get it', async () => {
     const day = nthWorkingDay(221);
     await oneSlotDay(day, 2);
     try {
@@ -111,7 +123,7 @@ test.describe('At the same moment [1.169.0]', () => {
       const codes = (await Promise.all(people.map((c) => book(c, day, '09:00')))).map((r) => r.status());
       expect(codes.filter((s) => s === 201), `answers: ${codes}`).toHaveLength(2);
       expect(codes.filter((s) => s === 409), 'everyone else is told the time is taken').toHaveLength(4);
-      const grid = (await (await ctx.get(`${API}/appointments/availability`, { headers: auth(people[0].token), params: { date: day } })).json()).data;
+      const grid = (await (await ctx.get(`${API}/appointments/availability`, { headers: auth(people[0].token), params: { date: day, testIds: String(usTests[0].id) } })).json()).data;
       const nine = (grid.slots || grid.availability?.slots || []).find((s) => String(s.time).startsWith('09:00'));
       expect(nine?.available, 'and the slot now reads full').toBe(false);
     } finally { await clearOverride(day); }
@@ -134,11 +146,12 @@ test.describe('At the same moment [1.169.0]', () => {
   test('two bookings moved into the last seat at once: one moves, one is told no', async () => {
     const from = nthWorkingDay(223);
     const to = nthWorkingDay(224);
+    // Booked before the room is narrowed: the narrowed ultrasound minutes apply to every window.
+    const [a, b] = [await client(), await client()];
+    const ba = await appointmentOf(await book(a, from, '08:00'));
+    const bb = await appointmentOf(await book(b, from, '10:00'));
     await oneSlotDay(to, 1);
     try {
-      const [a, b] = [await client(), await client()];
-      const ba = await appointmentOf(await book(a, from, '09:00'));
-      const bb = await appointmentOf(await book(b, from, '09:30'));
       const codes = (await Promise.all([move(a.token, ba.id, to, '09:00'), move(b.token, bb.id, to, '09:00')])).map((r) => r.status()).sort();
       expect(codes).toEqual([200, 409]);
     } finally { await clearOverride(to); }
@@ -147,10 +160,10 @@ test.describe('At the same moment [1.169.0]', () => {
   test('a new booking and a moved one race for the last seat: one gets it', async () => {
     const from = nthWorkingDay(225);
     const to = nthWorkingDay(226);
+    const [mover, newcomer] = [await client(), await client()];
+    const appt = await appointmentOf(await book(mover, from, '08:00'));
     await oneSlotDay(to, 1);
     try {
-      const [mover, newcomer] = [await client(), await client()];
-      const appt = await appointmentOf(await book(mover, from, '09:00'));
       const [moved, booked] = await Promise.all([move(mover.token, appt.id, to, '09:00'), book(newcomer, to, '09:00')]);
       const won = [moved.status() === 200, booked.status() === 201].filter(Boolean).length;
       expect(won, `move ${moved.status()}, book ${booked.status()}`).toBe(1);
@@ -159,7 +172,7 @@ test.describe('At the same moment [1.169.0]', () => {
 
   test('the patient releases a booking while the desk checks it in: one of the two, never both', async () => {
     const c = await client();
-    const appt = await appointmentOf(await book(c, nthWorkingDay(227), '09:00'));
+    const appt = await appointmentOf(await book(c, nthWorkingDay(227), '08:00'));
     const [released, checkedIn] = await Promise.all([
       ctx.post(`${API}/appointments/${appt.id}/release`, { headers: auth(c.token) }),
       ctx.patch(`${API}/appointments/${appt.id}/status`, { headers: auth(desk), data: { status: 'Confirmed' } }),
@@ -175,7 +188,7 @@ test.describe('At the same moment [1.169.0]', () => {
 
   test('two cashiers verify the same online payment at once: one receipt', async () => {
     const c = await client();
-    const appt = await appointmentOf(await book(c, nthWorkingDay(228), '09:00'));
+    const appt = await appointmentOf(await book(c, nthWorkingDay(228), '08:00'));
     const visitId = appt.patient_visit_id;
     const amount = Number((await billOf(visitId)).totalAmount);
     const proof = await submitProof(ctx, c.token, visitId, { amount, reference: `RACE${Date.now()}`, methodId: method.id });
@@ -191,7 +204,7 @@ test.describe('At the same moment [1.169.0]', () => {
 
   test('one cashier verifies a proof while another rejects it: the visit ends one way only', async () => {
     const c = await client();
-    const appt = await appointmentOf(await book(c, nthWorkingDay(229), '09:00'));
+    const appt = await appointmentOf(await book(c, nthWorkingDay(229), '08:00'));
     const visitId = appt.patient_visit_id;
     const amount = Number((await billOf(visitId)).totalAmount);
     const id = (await (await submitProof(ctx, c.token, visitId, { amount, reference: `RACE${Date.now()}`, methodId: method.id })).json()).data.submission.id;
@@ -206,7 +219,7 @@ test.describe('At the same moment [1.169.0]', () => {
 
   test('the patient sends a proof while the cashier takes cash at the counter: paid once', async () => {
     const c = await client();
-    const appt = await appointmentOf(await book(c, nthWorkingDay(230), '09:00'));
+    const appt = await appointmentOf(await book(c, nthWorkingDay(230), '08:00'));
     const visitId = appt.patient_visit_id;
     const amount = Number((await billOf(visitId)).totalAmount);
     const [proof, counter] = await Promise.all([

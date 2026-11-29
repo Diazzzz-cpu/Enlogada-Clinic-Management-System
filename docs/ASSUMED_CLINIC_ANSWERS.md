@@ -17,14 +17,14 @@ delete data is **built but left off**.
 |---|---|---|---|
 | Which services are for one sex only | Female: Trans-vaginal (TVS), BPS, BPS w/ NST. Male: Scrotum. All others: anyone. | `tests.sex_limit`, seeded by `migrateTestSexLimit.js`; edited on Services Catalog ("Who it is for") | In place [1.183.0] |
 | Package E is for female patients | Follows from TVS being in it; no setting of its own | Derived from its tests | In place [1.183.0] |
-| Capacity per department | One station per department; ultrasound available in every window | Clinic setting, edited on Clinic Schedule | Phase 3a |
-| Arrival windows | Two hours each: weekdays 8–10, 10–12, 1–3, 3–5; Saturday 8–10, 10–12 | Clinic settings: window length, lunch gap | Phase 3a |
-| Lunch gap | 12:00 to 1:00 PM | Clinic setting | Phase 3a |
-| Share of each window held for walk-ins | 60% walk-ins, 40% bookings, per department | Per department and window, edited on Clinic Schedule | Phase 3a |
-| HIV Screening's estimated time | 10 minutes (the brief said 20) | `tests.estimated_minutes`, seeded; edited on Services Catalog | Phase 3a |
-| All other estimated times | As in the brief's Phase 3a.1 list | `tests.estimated_minutes`, seeded | Phase 3a |
-| Morning-only tests | Fasting Blood Sugar, Lipid Profile, Cholesterol only, OGTT 75g. OGTT in the first window only. | Per-test switch, seeded; edited on Services Catalog | Phase 3a |
-| Check-in | From the window's opening onward. A patient who comes after their window is still served that day, in order of arrival. | Clinic setting | Phase 3a |
+| Capacity per department | One station per department; ultrasound available in every window | `window_booking_minutes` (none set: each department's share of every window), edited on Clinic Schedule | In place [1.192.0] |
+| Arrival windows | Two hours each: weekdays 8–10, 10–12, 1–3, 3–5; Saturday 8–10, 10–12 | `clinic_settings.arrival_window_minutes` (120), cut from the day's hours | In place [1.192.0] |
+| Lunch gap | 12:00 to 1:00 PM | `clinic_settings.lunch_start`, `lunch_end` | In place [1.192.0] |
+| Share of each window held for walk-ins | 60% walk-ins, 40% bookings, per department | `clinic_settings.booking_share_percent` (40); a department's own minutes per window on Clinic Schedule (`window_booking_minutes`) | In place [1.192.0] |
+| HIV Screening's estimated time | 10 minutes (the brief said 20) | `tests.estimated_minutes`, seeded; edited on Services Catalog | In place [1.192.0] |
+| All other estimated times | As in the brief's Phase 3a.1 list; every name matched. A test with none uses its department's usual time (Laboratory 5, X-ray 8, Ultrasound 15) | `tests.estimated_minutes`, seeded; `utils/visitMinutes.js` DEFAULT_MINUTES | In place [1.192.0] |
+| Morning-only tests | Fasting Blood Sugar, Lipid Profile, Cholesterol only, OGTT 75g. OGTT in the first window only. | `tests.window_limit` ('morning', 'first'), seeded; "When it can be booked" on Services Catalog | In place [1.192.0] |
+| Check-in | A patient who comes after their window is still served that day, in order of arrival (as before). "From the window's opening onward" is built and OFF (see below) | `clinic_settings.check_in_from_window_start` | After the window: in place. From the opening: built, off [1.192.0] |
 | Arrival wording | "Come any time from 8:00 AM to 10:00 AM. Patients are served in order of arrival." (times from the booking's window) | One template used by confirmations, the pass, emails and reminders | Phase 3b |
 | Account owner's age | 18 or over | `clinic_settings.account_owner_min_age` (no screen yet) | In place [1.187.0], once the rule has begun (below) |
 | "Responsible for a patient who cannot decide" | Kept, at the desk only; "the patient's own yes, in person or by phone" retired for a family member's address | `ADULT_FAMILY_CONSENT` / `RETIRED_CONSENTS` in `utils/portalInvitation.js` | In place [1.187.0] |
@@ -42,6 +42,7 @@ delete data is **built but left off**.
 |---|---|---|---|
 | A package may carry a sex limit of its own, besides the one its tests give it | `test_packages.sex_limit` (`migratePackageSexLimit.js`), "Who it is for" on the package form | Unset on every package. Package E is already Female-only through TVS, so its own limit would change nothing. | In place [1.185.0] |
 | One adult per account (it blocks patients: an adult on someone else's account cannot be booked, paid for or read from it) | Guards on every door that acts for a patient, the daily 18th-birthday job, `accountTransition.js` | Off until `node src/scripts/accountTransition.js --confirm` sets `clinic_settings.one_adult_rule_since`. Before then only "This is me" is checked. | Built [1.187.0], not begun |
+| Check-in from the window's opening onward (it turns a patient away at the desk until their window opens, and would undo [1.124.0]'s check-in on another day) | `appointmentService.updateStatus`, a refusal naming when the window opens | `clinic_settings.check_in_from_window_start` = 'off'; set 'on' to apply | Built [1.192.0], off |
 | Result retention | Daily purge of released report files after a period, a dry-run script, and a "no longer online" state on screen | No period set, so nothing is ever purged. The 10-year rule in CLAUDE.md stands until a period is set. | Phase 5.1 |
 
 ## Still to ask the clinic

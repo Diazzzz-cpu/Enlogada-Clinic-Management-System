@@ -33,7 +33,7 @@ export function useTestCatalogue({ onPackagesChanged } = {}) {
 
   const [showModal, setShowModal] = useState(false);
   const [editingTest, setEditingTest] = useState(null);
-  const [form, setForm] = useState({ categoryId: '', name: '', price: '', preparation: '', sexLimit: '', releaseInPersonOnly: false, isActive: true });
+  const [form, setForm] = useState({ categoryId: '', name: '', price: '', preparation: '', sexLimit: '', releaseInPersonOnly: false, estimatedMinutes: '', windowLimit: '', isActive: true });
   const [modalError, setModalError] = useState('');
   const [modalSuccess, setModalSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -82,6 +82,8 @@ export function useTestCatalogue({ onPackagesChanged } = {}) {
       preparation: '',
       sexLimit: '',
       releaseInPersonOnly: false,
+      estimatedMinutes: '',
+      windowLimit: '',
       isActive: true,
     });
     setModalError('');
@@ -98,6 +100,9 @@ export function useTestCatalogue({ onPackagesChanged } = {}) {
       preparation: test.preparation || '',
       sexLimit: test.sex_limit || '',
       releaseInPersonOnly: Boolean(test.release_in_person_only),
+      // [1.192.0] Empty is "not on file": the department's default is used.
+      estimatedMinutes: test.estimated_minutes == null ? '' : String(test.estimated_minutes),
+      windowLimit: test.window_limit || '',
       isActive: test.is_active,
     });
     setModalError('');
@@ -137,6 +142,8 @@ export function useTestCatalogue({ onPackagesChanged } = {}) {
           // [1.183.0] '' clears it; the status toggle below sends nothing, which keeps it.
           sexLimit: form.sexLimit,
           releaseInPersonOnly: form.releaseInPersonOnly,
+          estimatedMinutes: form.estimatedMinutes === '' ? null : Number(form.estimatedMinutes),
+          windowLimit: form.windowLimit || null,
           isActive: form.isActive,
         });
         heard(res.data.data.test);
@@ -149,6 +156,8 @@ export function useTestCatalogue({ onPackagesChanged } = {}) {
           preparation: form.preparation,
           sexLimit: form.sexLimit,
           releaseInPersonOnly: form.releaseInPersonOnly,
+          estimatedMinutes: form.estimatedMinutes === '' ? null : Number(form.estimatedMinutes),
+          windowLimit: form.windowLimit || null,
         });
         setModalSuccess('Service added. It is on the website and the booking form now.');
       }

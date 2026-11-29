@@ -1,6 +1,6 @@
 const { sendEmail } = require('../config/email');
 const { formatTime12 } = require('../constants/clockFormat');
-const { ARRIVAL_LEAD_MINUTES, arrivalTimeFor } = require('../constants/scheduling');
+const { windowLabel, arrivalSentence } = require('../utils/arrivalWindows');
 const logger = require('../config/logger');
 const env = require('../config/environment');
 
@@ -42,6 +42,26 @@ const readableDate = (value) => {
 // clinic quoting two different times for one appointment. [1.36.0]
 const readableTime = (value) => formatTime12(value);
 
+/**
+ * A booking's arrival window in words, worked out from its date and stored start. [1.193.0] One place,
+ * so every email says the same window the portal and the pass say: "8:00 AM to 10:00 AM", and the one
+ * sentence (utils/arrivalWindows.js arrivalSentence). A start that is no window's (a booking from
+ * before windows, left where it was) is said as "from 9:30 AM", never with a made-up end.
+ */
+async function windowText(date, time) {
+  // Required here, not at the top: appointmentService requires this file.
+  const { resolveDay } = require('./appointmentService');
+  const arrivalWindowService = require('./arrivalWindowService');
+  try {
+    const window = await arrivalWindowService.windowOf(await resolveDay(String(date).slice(0, 10)), time);
+    if (window) return { label: windowLabel(window), sentence: arrivalSentence(window) };
+  } catch { /* said from the start alone below */ }
+  return {
+    label: `from ${readableTime(time)}`,
+    sentence: `Come from ${readableTime(time)}. Patients are served in order of arrival.`,
+  };
+}
+
 /** Bare-minimum HTML escaping. Test names and instructions are clinic-authored, not user input,
  *  but they land in an email body and a stray angle bracket should not break the layout. */
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => (
@@ -56,22 +76,20 @@ const shell = (heading, inner) => `
   </div>
 `;
 
-const detailTable = ({ reference, date, time, queueNumber }) => `
+const detailTable = ({ reference, date, window, queueNumber }) => `
   <table style="border-collapse:collapse;margin:16px 0;font-size:14px;">
     <tr><td style="padding:4px 16px 4px 0;color:#64748b;">Reference</td>
         <td style="padding:4px 0;"><strong>${esc(reference)}</strong></td></tr>
     <tr><td style="padding:4px 16px 4px 0;color:#64748b;">Date</td>
         <td style="padding:4px 0;"><strong>${esc(readableDate(date))}</strong></td></tr>
-    <tr><td style="padding:4px 16px 4px 0;color:#64748b;">Scheduled service time</td>
-        <td style="padding:4px 0;"><strong>${esc(readableTime(time))}</strong></td></tr>
-    ${arrivalTimeFor(time) ? `<tr><td style="padding:4px 16px 4px 0;color:#64748b;">Recommended arrival</td>
-        <td style="padding:4px 0;"><strong>${esc(readableTime(arrivalTimeFor(time)))}</strong>
-        <span style="color:#64748b;">for front-desk check-in</span></td></tr>` : ''}
+    <tr><td style="padding:4px 16px 4px 0;color:#64748b;">Arrival window</td>
+        <td style="padding:4px 0;"><strong>${esc(window.label)}</strong></td></tr>
     <tr><td style="padding:4px 16px 4px 0;color:#64748b;">Queue</td>
         <td style="padding:4px 0;">${queueNumber
           ? `<strong>${esc(queueNumber)}</strong>`
-          : '<span style="color:#64748b;">Given at the desk when you check in</span>'}</td></tr>
+          : '<span style="color:#64748b;">Given at the front desk when you arrive, in order of arrival</span>'}</td></tr>
   </table>
+  <p style="font-size:14px;margin:0 0 12px;">${esc(window.sentence)}</p>
 `;
 // A booking has no queue ticket until the patient checks in [1.92.0], so the row says where the
 // number comes from rather than disappearing, which read as the email having left it out.
@@ -115,6 +133,7 @@ class AppointmentEmailService {
       logger.debug('Booking confirmation skipped: no email address on the patient.');
       return { skipped: true };
     }
+    const window = await windowText(date, time);
 
     return sendEmail({
       to,
@@ -122,11 +141,11 @@ class AppointmentEmailService {
       html: shell(`Hello ${patientName},`, `
         <p>Your appointment is confirmed. Please keep this email — the reference below is what our
            front desk uses to check you in.</p>
-        ${detailTable({ reference, date, time, queueNumber })}
+        ${detailTable({ reference, date, window, queueNumber })}
         ${testList(tests)}
         ${preparationBlock(tests)}
-        <p style="font-size:14px;">Please arrive about 10 minutes early. If you need to change or
-           cancel this appointment, you can do it from your account.</p>
+        <p style="font-size:14px;">If you need to move this booking to another day or window, you can
+           do it from your account.</p>
       `),
     });
   }
@@ -140,6 +159,7 @@ class AppointmentEmailService {
    */
   async sendRescheduleNotice({ to, patientName, reference, from, moved, reason, queueNumber }) {
     if (!to) return { skipped: true };
+    const [was, window] = await Promise.all([windowText(from.date, from.time), windowText(moved.date, moved.time)]);
 
     // The reason is said back to the patient. [1.105.0] When reception moved it for them over the
     // phone, this is the only written record of why.
@@ -149,10 +169,10 @@ class AppointmentEmailService {
       html: shell(`Hello ${patientName},`, `
         <p>Your appointment has been rescheduled.</p>
         <p style="font-size:14px;color:#64748b;margin:8px 0;">
-          Was: ${esc(readableDate(from.date))} at ${esc(readableTime(from.time))}
+          Was: ${esc(readableDate(from.date))}, ${esc(was.label)}
           ${reason ? `<br>Reason: ${esc(reason)}` : ''}
         </p>
-        ${detailTable({ reference, date: moved.date, time: moved.time, queueNumber })}
+        ${detailTable({ reference, date: moved.date, window, queueNumber })}
         <p style="font-size:14px;">Your reference code has <strong>not</strong> changed, so any
            booking pass you already have is still valid.</p>
       `),
@@ -170,23 +190,21 @@ class AppointmentEmailService {
    */
   async sendReminder({ to, patientName, reference, date, time, queueNumber, tests }) {
     if (!to) return { skipped: true };
+    const window = await windowText(date, time);
 
     // Names the day rather than saying "tomorrow". The job can be run at any offset, so
     // "tomorrow" would simply be wrong at --days=2 — and it is ambiguous even at one day, since
     // an email sent at 23:50 and read at 00:10 means two different dates to writer and reader.
     return sendEmail({
       to,
-      subject: `Reminder: your appointment on ${readableDate(date)} at ${readableTime(time)}`,
+      subject: `Reminder: your appointment on ${readableDate(date)}, ${window.label}`,
       html: shell(`Hello ${patientName},`, `
         <p>This is a reminder of your appointment on
-           <strong>${esc(readableDate(date))}</strong> at <strong>${esc(readableTime(time))}</strong>.</p>
-        ${detailTable({ reference, date, time, queueNumber })}
+           <strong>${esc(readableDate(date))}</strong>, <strong>${esc(window.label)}</strong>.</p>
+        ${detailTable({ reference, date, window, queueNumber })}
         ${preparationBlock(tests)}
-        <p style="font-size:14px;">Please arrive by
-           <strong>${esc(readableTime(arrivalTimeFor(time)) || readableTime(time))}</strong>
-           (${ARRIVAL_LEAD_MINUTES} minutes before your scheduled time) for front-desk check-in,
-           and bring a valid ID. If you can no longer make it, cancelling from your account frees
-           the slot for someone else.</p>
+        <p style="font-size:14px;">Please bring a valid ID. If you can no longer make it, move the booking
+           from your account to another day or window.</p>
       `),
     });
   }
@@ -198,6 +216,7 @@ class AppointmentEmailService {
    */
   async sendScheduleChangeNotice({ to, patientName, reference, date, time, closed }) {
     if (!to) return { skipped: true };
+    const window = await windowText(date, time);
 
     return sendEmail({
       to,
@@ -206,8 +225,8 @@ class AppointmentEmailService {
         <p>${closed
           ? `The clinic will be <strong>closed on ${esc(readableDate(date))}</strong>.`
           : `The clinic's hours on <strong>${esc(readableDate(date))}</strong> have changed.`}
-           Your appointment at <strong>${esc(readableTime(time))}</strong> (reference ${esc(reference)})
-           needs a new time.</p>
+           Your booking for <strong>${esc(window.label)}</strong> (reference ${esc(reference)})
+           needs a new day or window.</p>
         <p>Please choose another date in your patient portal under <strong>Visits</strong>, or
            contact the clinic and we will move it for you. Your booking, and any payment on it,
            stays as it is.</p>
@@ -221,6 +240,7 @@ class AppointmentEmailService {
    */
   async sendBookingReleased({ to, patientName, reference, date, time, why }) {
     if (!to) return { skipped: true };
+    const window = await windowText(date, time);
 
     const because = {
       payment_window: 'because it was not paid within its time to pay. Its slot is open to other patients again.',
@@ -232,8 +252,8 @@ class AppointmentEmailService {
       to,
       subject: `Your booking for ${readableDate(date)} has been released`,
       html: shell(`Hello ${patientName},`, `
-        <p>Your booking for <strong>${esc(readableDate(date))}</strong> at
-           <strong>${esc(readableTime(time))}</strong> (reference ${esc(reference)}) has been released,
+        <p>Your booking for <strong>${esc(readableDate(date))}</strong>,
+           <strong>${esc(window.label)}</strong> (reference ${esc(reference)}) has been released,
            ${because}</p>
         <p style="font-size:14px;">You are welcome to book again from your patient portal whenever
            suits you. A booking is kept once it is paid, or once your HMO approves it.</p>
@@ -249,7 +269,8 @@ class AppointmentEmailService {
   async sendHmoDecision({ to, patientName, reference, date, time, approved, refusedTests = [], reason = null, payBy = null, atOwnPrice = [] }) {
     if (!to) return { skipped: true };
 
-    const when = `<strong>${esc(readableDate(date))}</strong> at <strong>${esc(readableTime(time))}</strong>`;
+    const window = await windowText(date, time);
+    const when = `<strong>${esc(readableDate(date))}</strong>, <strong>${esc(window.label)}</strong>`;
     const why = reason ? ` The reason given: ${esc(reason)}.` : '';
     const payClock = payBy ? esc(readableTime(new Date(payBy).toTimeString().slice(0, 5))) : null;
 
@@ -266,7 +287,7 @@ class AppointmentEmailService {
           ${atOwnPrice.length ? `<p style="font-size:14px;">Your HMO covers only part of ${esc(atOwnPrice.join(', '))},
              so the package price no longer applies and each test is charged at its own price. Your
              patient portal shows what is left for you to pay.</p>` : ''}
-          <p style="font-size:14px;">Please arrive about 10 minutes early.</p>
+          <p style="font-size:14px;">${esc(window.sentence)}</p>
         `),
       });
     }
@@ -362,7 +383,7 @@ class AppointmentEmailService {
         ${toReturn ? `<p style="font-size:14px;">You sent more than the bill. The clinic recorded the bill,
            and <strong>${esc(toReturn)}</strong> will be handed back to you at the counter on your
            appointment day.</p>` : ''}
-        <p style="font-size:14px;">Please arrive about 10 minutes early.</p>
+        <p style="font-size:14px;">Come in your arrival window. Patients are served in order of arrival, and the queue number is given at the front desk.</p>
       `),
     });
   }
@@ -488,6 +509,7 @@ class AppointmentEmailService {
    */
   async sendMissedBooking({ to, patientName, reference, date, time, hasAccount }) {
     if (!to) return { skipped: true };
+    const window = await windowText(date, time);
     const how = hasAccount
       ? `<p>Choose a new time in your patient portal: <a href="${esc(env.FRONTEND_URL)}">${esc(env.FRONTEND_URL)}</a>,
            then <strong>Visits</strong> and <strong>Reschedule</strong>.</p>`
@@ -496,8 +518,8 @@ class AppointmentEmailService {
       to,
       subject: `You missed your appointment on ${readableDate(date)}`,
       html: shell(`Hello ${patientName},`, `
-        <p>We did not see you at your appointment on <strong>${esc(readableDate(date))}</strong> at
-           <strong>${esc(readableTime(time))}</strong> (reference <strong>${esc(reference)}</strong>).</p>
+        <p>We did not see you at your appointment on <strong>${esc(readableDate(date))}</strong>,
+           <strong>${esc(window.label)}</strong> (reference <strong>${esc(reference)}</strong>).</p>
         <p><strong>Your payment still stands</strong>: nothing is lost, and the booking only needs a new time.</p>
         ${how}
       `),

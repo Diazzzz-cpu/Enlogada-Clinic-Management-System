@@ -106,7 +106,9 @@ test.beforeAll(async () => {
     },
   });
   expect(created.status(), await created.text()).toBe(201);
-  walkIn = { visitId: (await created.json()).data.visit.id, person };
+  const { visit } = (await created.json()).data;
+  walkIn = { visitId: visit.id, patientId: visit.patient_id, person };
+  expect(walkIn.patientId, 'the walk-in\'s own patient record').toBeTruthy();
   await ctx.dispose();
 });
 
@@ -466,8 +468,10 @@ test('Portal access says an adult goes to their own account, and fits a 320 px p
   await bigText(page);
   await signInOnPhone(page, 'receptionist@enlogada.com');
   await openOnPhone(page, 'patient-records');
-  await page.getByLabel('Search patient records').fill(walkIn.person.lastName);
-  const row = page.getByTestId('patient-row-invite').first();
+  // Its own walk-in, by full name and then by record id: the first surname match could be a
+  // patient another run or the demo left behind.
+  await page.getByLabel('Search patient records').fill(walkIn.person.fullName);
+  const row = page.locator(`[data-testid="patient-row"][data-patient-id="${walkIn.patientId}"]`).getByTestId('patient-row-invite');
   await expect(row).toBeVisible({ timeout: 15000 });
   await row.click();
   const dialog = page.getByRole('dialog');

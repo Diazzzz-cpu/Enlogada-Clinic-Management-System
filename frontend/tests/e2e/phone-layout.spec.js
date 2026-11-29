@@ -7,6 +7,7 @@ import { removeUnpaid, appointmentForm, bookableTestId } from './helpers/booking
 import { registerClient } from './helpers/accounts.js';
 import { fixtureEmail } from './helpers/people.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
+import { billedVisit, loginAs, CREDS } from './helpers/payments.js';
 import { reportPart } from './helpers/reportFile.js';
 import { openPortalTab, openBooking } from './helpers/portal.js';
 import { nthWorkingDay } from './helpers/dates.js';
@@ -251,6 +252,13 @@ test('a filter bar that wraps fills each row it takes', async ({ page }) => {
 });
 
 test('Transaction History keeps its copy button on screen at a phone\'s larger text', async ({ page }) => {
+  // Its own receipt for today, through the payment specs' helpers, so the list is never empty
+  // because of the hour or of what ran before. The purge removes it with the rest of the run.
+  const ctx = await request.newContext();
+  const { visit } = await billedVisit(ctx, await loginAs(ctx, CREDS.receptionist));
+  const paid = await payAndReleaseWalkIn(ctx, API, visit.id, await loginAs(ctx, CREDS.cashier));
+  expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+  await ctx.dispose();
   await signInOnPhone(page, 'multirole@enlogada.com');
   await page.addStyleTag({ content: 'html{font-size:130% !important}' });
   await openOnPhone(page, 'cashier-history');

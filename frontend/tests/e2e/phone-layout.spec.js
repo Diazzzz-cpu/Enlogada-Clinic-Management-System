@@ -620,3 +620,49 @@ test('two-step sign-in: the setup screen and the recovery codes fit a 320 px pho
   await expect(page.getByTestId('two-step-recovery-codes')).toBeVisible({ timeout: 15000 });
   expect(await sideways(page), 'the recovery codes').toEqual([]);
 });
+
+test('a package name in the booking test list wraps between words, never inside one, at 320 and 360 px and 130% text', async ({ page }) => {
+  // It broke as "Pack / age": the price beside it left the name narrower than one word.
+  const ctx = await request.newContext();
+  const person = fixturePerson();
+  const email = fixtureEmail(person);
+  const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
+  await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1986-04-12', sex: 'Female' } });
+  await ctx.dispose();
+  // 130% as checkWidths.mjs applies it, a stylesheet the app's own text-size setting cannot undo
+  // (it rewrites the inline style bigText() sets: that measured 18 px, not 20.8).
+  await page.addInitScript(() => {
+    const put = () => { const st = document.createElement('style'); st.textContent = 'html{font-size:130% !important}'; document.head.appendChild(st); };
+    if (document.head) put(); else document.addEventListener('DOMContentLoaded', put);
+  });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signInOnPhone(page, email, PASSWORD);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), 'the text really is 130%').toBe('20.8px');
+  const dialog = await openBooking(page);
+  const names = dialog.getByTestId('package-name');
+  await expect(names.first()).toBeVisible({ timeout: 15000 });
+  for (const width of [320, 360]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.waitForTimeout(300);
+    const broken = await names.evaluateAll((els) => els.flatMap((el) => {
+      const text = el.firstChild;
+      if (!text || text.nodeType !== Node.TEXT_NODE) return [`no name text in "${el.innerText}"`];
+      const out = [];
+      if (el.scrollWidth > el.clientWidth + 1) out.push(`"${text.textContent}" wider than its box`);
+      if (getComputedStyle(el).textOverflow === 'ellipsis') out.push(`"${text.textContent}" truncated`);
+      // Each word is one line box: a word broken across two lines has two.
+      const re = /\S+/g;
+      let m;
+      while ((m = re.exec(text.textContent))) {
+        const range = document.createRange();
+        range.setStart(text, m.index);
+        range.setEnd(text, m.index + m[0].length);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+        if (lines.size > 1) out.push(`"${m[0]}" in "${text.textContent}" broken across lines`);
+      }
+      return out;
+    }));
+    expect(broken, `package names at ${width} px`).toEqual([]);
+    expect(await sideways(page), `the test list at ${width} px`).toEqual([]);
+  }
+});

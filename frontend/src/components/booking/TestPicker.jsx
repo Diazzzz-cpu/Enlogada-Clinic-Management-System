@@ -254,14 +254,20 @@ const TestPicker = ({
                     className="mt-0.5 rounded text-azure-600 focus:ring-azure-500"
                   />
                   <Package className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-azure-600" aria-hidden="true" />
-                  <span className={`min-w-0 flex-1 break-words text-xs font-bold leading-snug text-slate-800 ${phone('max-sm:text-sm')}`}>
-                    {p.name}
-                    <span className="block text-meta font-medium text-slate-500">
-                      {(p.tests || []).length} tests
+                  {/* The name wraps between words, never inside one (break-normal). On a 320 px phone at
+                      130% text the price beside it left the name narrower than "Package", and
+                      break-words cut it to "Pack / age"; below sm the price goes under the name, beside
+                      the test count, so the name has the row. */}
+                  <span className="flex min-w-0 flex-1 flex-col max-sm:gap-0.5 sm:flex-row sm:items-start sm:gap-3">
+                    <span data-testid="package-name" className={`min-w-0 flex-1 break-normal text-xs font-bold leading-snug text-slate-800 ${phone('max-sm:text-sm')}`}>
+                      {p.name}
+                      <span className="block text-meta font-medium text-slate-500">
+                        {(p.tests || []).length} tests
+                      </span>
                     </span>
-                  </span>
-                  <span className={`flex-shrink-0 text-xs font-extrabold tabular-nums text-azure-700 ${phone('max-sm:text-sm')}`}>
-                    {formatCurrency(p.price)}
+                    <span className={`flex-shrink-0 text-xs font-extrabold tabular-nums text-azure-700 ${phone('max-sm:text-sm')}`}>
+                      {formatCurrency(p.price)}
+                    </span>
                   </span>
                 </label>
                 <button

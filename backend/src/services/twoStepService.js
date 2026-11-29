@@ -7,7 +7,7 @@ const userRepository = require('../repositories/userRepository');
 const twoStepRepository = require('../repositories/twoStepRepository');
 const auditService = require('./auditService');
 const { recordFailure, minutesLocked, lockedError } = require('./signInFailures');
-const { generateSecret, verifyTotp, otpauthUri, generateRecoveryCodes, normaliseRecoveryCode } = require('../utils/totp');
+const { generateSecret, matchingStep, otpauthUri, generateRecoveryCodes, normaliseRecoveryCode } = require('../utils/totp');
 const { seal, open, hashRecoveryCode } = require('../utils/secretBox');
 const { CLIENT_ROLE } = require('../constants/roles');
 const { ValidationError, ConflictError, ForbiddenError, NotFoundError } = require('../errors');
@@ -29,12 +29,15 @@ const { ValidationError, ConflictError, ForbiddenError, NotFoundError } = requir
  * wrong password. Only a correct password ever reaches here, so nothing in these answers says
  * whether an address has an account.
  *
- * A code is not refused for being used twice inside its 90 seconds: the run log says why.
+ * [1.200.0] A code works once (RFC 6238 section 5.2). The step it was for is spent with the sign-in,
+ * and a code for that step or an earlier one is refused 400 with its own sentence. That refusal is NOT
+ * counted toward the lockout: the code was right once, and the person only has to wait.
  */
 const ISSUER = 'Enlogada Clinic';
 const TICKET_MINUTES = 10;
 const WRONG_CODE = "That code didn't work. Enter the 6-digit code your authenticator app shows now, or one of your recovery codes.";
 const TICKET_GONE = 'This sign-in has expired. Please sign in again.';
+const CODE_USED = 'That code was already used. Wait for the next one.';
 
 const ticketKey = () => crypto.createHmac('sha256', env.JWT_SECRET).update('enlogada-two-step-ticket-v1').digest('hex');
 
@@ -96,12 +99,18 @@ class TwoStepService {
     if (!secret) throw new ValidationError('Two-step sign-in is not set up for this account yet. Please sign in again.');
 
     let usedRecovery = false;
-    if (!verifyTotp(secret, code)) {
+    const step = matchingStep(secret, code);
+    if (step === null) {
       if (!looksLikeRecoveryCode(code)
         || !(await twoStepRepository.useRecoveryCode(user.id, hashRecoveryCode(normaliseRecoveryCode(code))))) {
         return this.refuse(user);
       }
       usedRecovery = true;
+    } else if (!(await twoStepRepository.claimStep(user.id, step))) {
+      // [1.200.0] Right, but already used (or older than one used): not a guess, so not counted.
+      const used = new ValidationError(CODE_USED);
+      used.details = { codeUsed: true };
+      throw used;
     }
     await userRepository.clearLoginFailures(user.id);
     let recoveryLeft;
@@ -137,14 +146,16 @@ class TwoStepService {
     if (secretOf(state)) throw new ConflictError('Two-step sign-in is already set up for this account. Please sign in again.');
     const pending = open(state?.two_step_pending_secret);
     if (!pending) throw new ValidationError('Start setting up again: scan the new code your screen shows.');
-    if (!verifyTotp(pending, code)) return this.refuse(user);
+    const step = matchingStep(pending, code);
+    if (step === null) return this.refuse(user);
 
     const recoveryCodes = generateRecoveryCodes();
     await db.withTransaction(async () => {
       await twoStepRepository.enable(
         user.id,
         seal(pending),
-        recoveryCodes.map((c) => hashRecoveryCode(normaliseRecoveryCode(c)))
+        recoveryCodes.map((c) => hashRecoveryCode(normaliseRecoveryCode(c))),
+        step
       );
       await userRepository.clearLoginFailures(user.id);
       await auditService.log({

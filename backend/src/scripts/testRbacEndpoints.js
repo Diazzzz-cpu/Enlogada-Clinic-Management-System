@@ -60,7 +60,12 @@ const runTests = async () => {
     const { totp } = require('../utils/totp');
     const out = execFileSync(process.execPath, [path.join(__dirname, 'e2eTwoStep.js'), '--email=admin@enlogada.com'], { encoding: 'utf8' });
     const secret = JSON.parse(out.trim().split('\n').pop())['admin@enlogada.com'];
-    const verified = await makeRequest('/api/auth/two-step/verify', 'POST', { ticket, code: totp(secret) });
+    let verified = await makeRequest('/api/auth/two-step/verify', 'POST', { ticket, code: totp(secret) });
+    // [1.200.0] A code works once: if this step was spent already, the next one.
+    if (verified.data?.details?.codeUsed) {
+      await new Promise((resolve) => setTimeout(resolve, 30000 - (Date.now() % 30000) + 300));
+      verified = await makeRequest('/api/auth/two-step/verify', 'POST', { ticket, code: totp(secret) });
+    }
     console.log('SuperAdmin Two-Step Status:', verified.status);
     adminToken = verified.data?.data?.token;
   }

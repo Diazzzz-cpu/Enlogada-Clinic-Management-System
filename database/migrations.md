@@ -1,5 +1,30 @@
 # Database Migration & Schema History
 
+## [1.200.0] - 2026-11-30 (A two-step code works once)
+
+Schema with its own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migrateTwoStepReplay.js   # users.two_step_last_step (--rollback reverses it)
+```
+
+RFC 6238 section 5.2: a code already accepted is not accepted again. [1.198.0] accepted a code for its
+whole 90 seconds as often as it was sent (run-log decision 5, now struck).
+
+- **The step is spent with the sign-in.** `utils/totp.js` `matchingStep` says which time step a code is for;
+  `twoStepRepository.claimStep` spends it in ONE statement, only when it is later than the last step the
+  account used (`isFreshStep`, unit-tested), so two sign-ins racing with one code cannot both pass, and an
+  earlier code never works after a later one. Setting up spends the confirming code's step; a reset clears it.
+- **A code for that step or an earlier one is refused 400**, "That code was already used. Wait for the next
+  one.", with `details.codeUsed`, and is **not counted toward the lockout**: the code was right once.
+  Recovery codes are unchanged (each already works once).
+- **The suite was not given a way round it.** `helpers/twoStep.js` reuses a session the run already holds
+  for a two-step account where a spec only needs to be signed in (checked with `/auth/me`, so a password
+  change or a reset ends it), waits for the next code where a spec needs a fresh sign-in (`freshCode`), and
+  waits again when another process spent the step. The route probe, `testRbacEndpoints.js` and the demo seed
+  wait for the next code the same way. A full run took 22.7 minutes, against 20.7 for the run just before it (about 2 minutes more).
+- `two-step.spec.js` gains "a code works once".
+
 ## [1.199.0] - 2026-11-30 (A test longer than a window's booking minutes can be booked online)
 
 No schema. After the run: Ultrasound's default is 48 booking minutes a window (120 × 40%) and BPS w/ NST

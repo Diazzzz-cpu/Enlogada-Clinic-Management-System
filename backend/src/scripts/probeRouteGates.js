@@ -28,8 +28,14 @@ async function signInFully(email) {
   if (!data.twoStep) return data.token;
   const out = execFileSync(process.execPath, [path.join(__dirname, 'e2eTwoStep.js'), `--email=${email}`], { cwd: B + '/..', encoding: 'utf8' });
   const secret = JSON.parse(out.trim().split('\n').pop())[email];
-  const verify = await fetch(`${API}/api/auth/two-step/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: data.twoStep.ticket, code: totp(secret) }) });
-  return (await verify.json()).data?.token;
+  // [1.200.0] A code works once: if this step was spent (the suite, a moment ago), the next one.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const verify = await fetch(`${API}/api/auth/two-step/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: data.twoStep.ticket, code: totp(secret) }) });
+    const body = await verify.json();
+    if (verify.ok || !body.details?.codeUsed) return body.data?.token;
+    await new Promise((resolve) => setTimeout(resolve, 30000 - (Date.now() % 30000) + 300));
+  }
+  return null;
 }
 const API = process.env.PROBE_API || 'http://localhost:5000';
 

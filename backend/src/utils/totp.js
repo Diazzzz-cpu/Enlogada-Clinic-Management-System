@@ -6,7 +6,8 @@ const crypto = require('crypto');
  *
  * 30-second steps, 6 digits, HMAC-SHA1 (what every authenticator app reads from an otpauth:// URI by
  * default). A code is accepted for its own step and one either side, so a phone clock a little off
- * still signs in. Reuse within those 90 seconds is not refused (the run log says why).
+ * still signs in. [1.200.0] A code works once (RFC 6238 section 5.2): `matchingStep` says which step a
+ * code is for, and a step at or before the last one the account used is refused.
  */
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -65,18 +66,31 @@ function hotp(secretBase32, counter, digits = DIGITS) {
 /** RFC 6238 TOTP at a moment (milliseconds). */
 const totp = (secretBase32, atMs = Date.now(), digits = DIGITS) => hotp(secretBase32, Math.floor(atMs / 1000 / STEP_SECONDS), digits);
 
-/** True when `code` is the code for now, or one step either side. Constant-time per comparison. */
-function verifyTotp(secretBase32, code, atMs = Date.now(), window = 1) {
+/**
+ * The time step `code` is the code for (now, or one step either side), or null. Every candidate is
+ * compared, in constant time, whichever matched. [1.200.0]
+ */
+function matchingStep(secretBase32, code, atMs = Date.now(), window = 1) {
   const given = String(code || '').replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(given)) return false;
+  if (!/^\d{6}$/.test(given)) return null;
   const step = Math.floor(atMs / 1000 / STEP_SECONDS);
-  let ok = false;
+  let found = null;
   for (let d = -window; d <= window; d += 1) {
     const expected = Buffer.from(hotp(secretBase32, step + d));
-    if (crypto.timingSafeEqual(expected, Buffer.from(given))) ok = true;
+    if (crypto.timingSafeEqual(expected, Buffer.from(given)) && found === null) found = step + d;
   }
-  return ok;
+  return found;
 }
+
+/** True when `code` is the code for now, or one step either side. */
+const verifyTotp = (secretBase32, code, atMs = Date.now(), window = 1) => matchingStep(secretBase32, code, atMs, window) !== null;
+
+/**
+ * [1.200.0] Whether a code for `step` may be accepted after `lastStep` was: only a LATER step (RFC 6238
+ * section 5.2). The rule twoStepRepository.claimStep applies in one statement.
+ */
+const isFreshStep = (lastStep, step) => step !== null && step !== undefined
+  && (lastStep === null || lastStep === undefined || Number(step) > Number(lastStep));
 
 /** The URI an authenticator app reads from the QR. */
 const otpauthUri = ({ secret, account, issuer }) =>
@@ -94,6 +108,6 @@ function generateRecoveryCodes(n = 10) {
 const normaliseRecoveryCode = (code) => String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 module.exports = {
-  base32Encode, base32Decode, generateSecret, hotp, totp, verifyTotp, otpauthUri,
+  base32Encode, base32Decode, generateSecret, hotp, totp, verifyTotp, matchingStep, isFreshStep, otpauthUri,
   generateRecoveryCodes, normaliseRecoveryCode, STEP_SECONDS, DIGITS,
 };

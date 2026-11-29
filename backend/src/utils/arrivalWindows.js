@@ -71,21 +71,45 @@ function bookingMinutes(window, { windowMinutes = 120, bookingShare = 0.4, perWi
 
 /**
  * Whether a window has room for a booking. `needed` and `used` are minutes by department; `capacity`
- * the window's booking minutes by department. Full when ANY department the booking needs lacks the
- * minutes (a package draws from every department it touches); "almost" when, once booked, a needed
- * department would have less than a quarter of its minutes left.
+ * the window's booking minutes by department; `windowLength` the window's own minutes. Full when ANY
+ * department the booking needs lacks the minutes (a package draws from every department it touches);
+ * "almost" when, once booked, a needed department would have less than a quarter of its minutes left.
  *
- * @returns {{ status: 'available'|'almost'|'full', short: string[] }}
+ * [1.199.0] A department with nothing booked in the window takes ONE booking however long, up to the
+ * window's own length: BPS w/ NST (50 minutes) never fitted Ultrasound's default 48, and every window
+ * read full to a patient looking at an empty day. A booking after that is measured as before. A
+ * department whose booking minutes are 0 takes no bookings, empty or not.
+ *
+ * A booking longer than the window itself (`too_long`, naming the departments) fits no window at all:
+ * it is booked at the clinic (`tooLongSentence`), never reported as full.
+ *
+ * @returns {{ status: 'available'|'almost'|'full'|'too_long', short: string[] }}
  */
-function windowRoom({ needed = {}, used = {}, capacity = {} }) {
+function windowRoom({ needed = {}, used = {}, capacity = {}, windowLength = null }) {
   const departments = Object.keys(needed).filter((d) => needed[d] > 0);
-  const short = departments.filter((d) => (used[d] || 0) + needed[d] > (capacity[d] || 0));
+  const length = Number.isFinite(windowLength) && windowLength > 0 ? windowLength : null;
+  const tooLong = length ? departments.filter((d) => needed[d] > length) : [];
+  if (tooLong.length) return { status: 'too_long', short: tooLong };
+  const fits = (d) => {
+    const cap = capacity[d] || 0;
+    const booked = used[d] || 0;
+    if (booked + needed[d] <= cap) return true;
+    return Boolean(length) && cap > 0 && booked === 0;
+  };
+  const short = departments.filter((d) => !fits(d));
   if (short.length) return { status: 'full', short };
   const tight = departments.some((d) => {
     const cap = capacity[d] || 0;
     return cap > 0 && cap - (used[d] || 0) - needed[d] < cap / 4;
   });
   return { status: tight ? 'almost' : 'available', short: [] };
+}
+
+/** [1.199.0] The refusal for a booking no window can hold: "BPS w/ NST is longer than ..." */
+function tooLongSentence(names = []) {
+  const list = names.length ? names.join(', ') : 'This test';
+  const many = names.length > 1;
+  return `${list} ${many ? 'are' : 'is'} longer than an arrival window, so ${many ? 'they are' : 'it is'} booked at the clinic, not online. Please call or visit the clinic to book ${many ? 'them' : 'it'}.`;
 }
 
 /**
@@ -126,6 +150,6 @@ function minuteOf(time) {
 }
 
 module.exports = {
-  windowsForDay, windowFor, isWindowStart, bookingMinutes, windowRoom, allowedByTests,
+  windowsForDay, windowFor, isWindowStart, bookingMinutes, windowRoom, tooLongSentence, allowedByTests,
   clock, windowLabel, arrivalSentence, hhmm, minuteOf,
 };

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  windowsForDay, windowFor, isWindowStart, bookingMinutes, windowRoom, allowedByTests, arrivalSentence, hhmm, minuteOf,
+  windowsForDay, windowFor, isWindowStart, bookingMinutes, windowRoom, tooLongSentence, allowedByTests, arrivalSentence, hhmm, minuteOf,
 } = require('../../src/utils/arrivalWindows');
 const { departmentMinutes, totalMinutes, durationLabel } = require('../../src/utils/visitMinutes');
 
@@ -89,4 +89,35 @@ test('how long, in words', () => {
   assert.equal(durationLabel(60), 'About 1 hour');
   assert.equal(durationLabel(70), 'About 1 hour 10 minutes');
   assert.equal(durationLabel(1), 'About 1 minute');
+});
+
+// [1.199.0] A test longer than a window's booking minutes could never be booked online.
+test('an empty department takes one booking however long, up to the window itself; the next is measured', () => {
+  const capacity = { Ultrasound: 48, Laboratory: 48, Xray: 0 };
+  const two = 120;
+  // BPS w/ NST (50) into an empty window: accepted.
+  assert.notEqual(windowRoom({ needed: { Ultrasound: 50 }, used: {}, capacity, windowLength: two }).status, 'full');
+  // A whole window's worth, still one booking into an empty department.
+  assert.notEqual(windowRoom({ needed: { Ultrasound: 120 }, used: {}, capacity, windowLength: two }).status, 'full');
+  // Something already booked: measured as before, and 50 no longer fits beside 15.
+  assert.deepEqual(windowRoom({ needed: { Ultrasound: 50 }, used: { Ultrasound: 15 }, capacity, windowLength: two }), { status: 'full', short: ['Ultrasound'] });
+  // After the long one, the window is full for the next.
+  assert.equal(windowRoom({ needed: { Ultrasound: 15 }, used: { Ultrasound: 50 }, capacity, windowLength: two }).status, 'full');
+  // A department that takes no bookings stays closed, empty or not.
+  assert.equal(windowRoom({ needed: { Xray: 200 }, used: {}, capacity, windowLength: 240 }).status, 'full');
+  // Without the window's length the old rule holds (callers that do not pass it).
+  assert.equal(windowRoom({ needed: { Ultrasound: 50 }, used: {}, capacity }).status, 'full');
+  // A package: the empty-department rule applies per department.
+  assert.notEqual(windowRoom({ needed: { Ultrasound: 50, Laboratory: 7 }, used: { Laboratory: 10 }, capacity, windowLength: two }).status, 'full');
+});
+
+test('a test longer than the window itself fits no window, and is not called full', () => {
+  const capacity = { Ultrasound: 48 };
+  assert.deepEqual(windowRoom({ needed: { Ultrasound: 130 }, used: {}, capacity, windowLength: 120 }), { status: 'too_long', short: ['Ultrasound'] });
+  // A window clipped by an override is shorter, so the same test can be too long for it alone.
+  assert.equal(windowRoom({ needed: { Ultrasound: 50 }, used: {}, capacity, windowLength: 45 }).status, 'too_long');
+  const one = tooLongSentence(['BPS w/ NST']);
+  assert.match(one, /^BPS w\/ NST is longer than an arrival window, so it is booked at the clinic, not online\./);
+  assert.doesNotMatch(one, /full/i);
+  assert.match(tooLongSentence(['A', 'B']), /^A, B are longer .* they are booked at the clinic/);
 });

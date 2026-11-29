@@ -77,6 +77,26 @@ export function windowStatusLabel(slot) {
     case 'almost': return 'Almost full';
     case 'full': return 'Full';
     case 'not_offered': return slot.reason === 'first_window_only' ? 'First window only' : 'Morning only';
+    // [1.199.0] Longer than a window: booked at the clinic, never "Full".
+    case 'too_long': return 'Booked at the clinic';
     default: return 'Available';
   }
+}
+
+/**
+ * [1.199.0] Services Catalog's note beside a test that is longer than its department's booking minutes
+ * per window, or null. Such a test is booked online only into a window where nothing else is booked
+ * for that department; longer than the window itself, it is booked at the clinic only. A department
+ * whose booking minutes are 0 takes no online bookings at all (Clinic Schedule says so), so no note.
+ */
+export function windowFitNote(minutes, { department, perWindow, windowMinutes }) {
+  const m = Number(minutes);
+  if (!Number.isFinite(m) || m <= 0 || !Number.isFinite(perWindow) || perWindow <= 0) return null;
+  if (Number.isFinite(windowMinutes) && m > windowMinutes) {
+    return `Takes ${m} minutes, longer than an arrival window (${windowMinutes} minutes): patients book it at the clinic, not online.`;
+  }
+  if (m > perWindow) {
+    return `Takes ${m} minutes, more than ${department}'s ${perWindow} booking minutes per window: it is booked online only into a window with nothing else booked for ${department}.`;
+  }
+  return null;
 }

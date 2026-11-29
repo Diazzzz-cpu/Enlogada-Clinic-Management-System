@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import LoadingState from '../ui/loading-state';
 import { Edit2, Info, Layers, Plus } from 'lucide-react';
 import { Panel, PanelBody } from '../ui/panel';
@@ -8,6 +8,8 @@ import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { formatCurrency } from '../../lib/currency';
 import { sexLimitLabel } from '../../lib/sexLimit';
+import { windowFitNote } from '../../lib/arrivalWindows';
+import api from '../../config/api';
 import EmptyState from '../ui/empty-state';
 import Pagination from '../ui/pagination';
 
@@ -21,7 +23,33 @@ import Pagination from '../ui/pagination';
  * many Ultrasound services do we offer" and "show me the Ultrasound services" are the same
  * question, so they belong on the same element.
  */
+/**
+ * [1.199.0] Each department's booking minutes per full window, from Clinic Schedule's own read, for
+ * the note beside a test too long for them. A failed read shows no note rather than a wrong one.
+ */
+function useBookingMinutes() {
+  const [view, setView] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api.get('/schedule/booking-minutes')
+      .then((res) => { if (live) setView(res.data.data); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+  return view;
+}
+
 export default function ServicesTablePanel({ catalogue, packages = [] }) {
+  const bookingMinutes = useBookingMinutes();
+  const fitNote = (test) => {
+    const dept = bookingMinutes?.departments?.find((d) => d.department === test.category_name);
+    if (!dept) return null;
+    return windowFitNote(test.estimated_minutes, {
+      department: test.category_name === 'Xray' ? 'X-Ray' : test.category_name,
+      perWindow: dept.minutesPerWindow ?? dept.defaultMinutes,
+      windowMinutes: bookingMinutes.windowMinutes,
+    });
+  };
   return (
       <div>
         {/* Category filter. The counts live in the control rather than in a separate KPI row:
@@ -129,6 +157,11 @@ export default function ServicesTablePanel({ catalogue, packages = [] }) {
                         >
                           <Info className="mt-px h-3 w-3 flex-shrink-0 text-brand-600" />
                           <span className="xl:line-clamp-1">{test.preparation}</span>
+                        </span>
+                      )}
+                      {fitNote(test) && (
+                        <span data-testid="test-window-note" className="mt-0.5 block text-fine font-normal text-amber-700">
+                          {fitNote(test)}
                         </span>
                       )}
                       {/* [1.159.0] Which packages this test's retirement left waiting to be fixed. */}

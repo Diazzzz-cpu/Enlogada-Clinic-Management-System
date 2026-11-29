@@ -25,6 +25,7 @@ const STATUS_TONE = {
   almost: 'text-amber-700',
   full: 'text-slate-500',
   not_offered: 'text-slate-500',
+  too_long: 'text-slate-500',
 };
 
 /**
@@ -198,6 +199,12 @@ const SlotPicker = ({
           ) : slots.length === 0 ? (
             <div className="py-2 text-fine font-semibold text-slate-400">
               No arrival windows are set for this date.
+            </div>
+          ) : slots.every((s) => !s.available) && slots.some((s) => s.reason === 'too_long') ? (
+            // [1.199.0] A test longer than an arrival window: said as it is, never "full".
+            <div className="alert alert-warning" data-testid="slots-too-long">
+              <CalendarX2 />
+              <span>{slots.find((s) => s.reason === 'too_long').message}</span>
             </div>
           ) : slots.every((s) => !s.available && !(date === currentDate && s.time === currentTime)) ? (
             <div className="alert alert-warning" data-testid="slots-none-left">

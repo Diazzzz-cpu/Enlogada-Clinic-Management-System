@@ -1,5 +1,24 @@
 # Database Migration & Schema History
 
+## [1.199.0] - 2026-11-30 (A test longer than a window's booking minutes can be booked online)
+
+No schema. After the run: Ultrasound's default is 48 booking minutes a window (120 × 40%) and BPS w/ NST
+takes 50, so `windowRoom` reported every window full for it and the patient was told a window was full
+when it was empty.
+
+- **A department with nothing booked in a window takes ONE booking however long, up to the window's own
+  length** (`utils/arrivalWindows.js` `windowRoom`, which now takes `windowLength`). A booking after that
+  is measured as before, so the long one fills the window for more of that department. A department whose
+  booking minutes are 0 still takes none.
+- **A test longer than the window itself fits no window**: availability marks each window `too_long` with
+  the sentence (`tooLongSentence`: "… is longer than an arrival window, so it is booked at the clinic, not
+  online"), booking and moving refuse it 409 with that sentence and `details.tooLong`, and the slot picker
+  says it (`slots-too-long`) instead of "every window is full". Never "full".
+- **Services Catalog says so** beside a test whose time is more than its department's booking minutes per
+  window (`test-window-note`, `lib/arrivalWindows.js` `windowFitNote`, from `GET /schedule/booking-minutes`).
+- Unit tests in both `arrivalWindows` tests; `long-tests-online.spec.js` books BPS w/ NST as a patient into
+  an empty window.
+
 ## [1.198.0] - 2026-11-30 (Two-step sign-in for staff)
 
 Schema with its own script, folded into `schema.sql`:

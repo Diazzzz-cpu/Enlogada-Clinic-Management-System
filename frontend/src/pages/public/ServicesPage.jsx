@@ -10,7 +10,10 @@ import DecorBlobs from '../../components/public/DecorBlobs';
 import Reveal from '../../components/public/Reveal';
 import api from '../../config/api';
 import { formatCurrency } from '../../lib/currency';
-import { Search, Info, Phone, CalendarCheck, X, Package, Check } from 'lucide-react';
+import { Search, Info, Phone, CalendarCheck, X, Package } from 'lucide-react';
+import { Table, TableBody, TableHead, TableHeader, TableRow, TableCell } from '../../components/ui/table';
+import PackageComparison from '../../components/public/PackageComparison';
+import { sexLimitLabel } from '../../lib/sexLimit';
 import { categoryIcon, categoryKey, categoryLabel, categoryTint } from '../../lib/categories';
 import { useClinic } from '../../lib/clinic';
 import { cn } from '../../lib/utils';
@@ -26,9 +29,9 @@ import { cn } from '../../lib/utils';
  * Column height was decided by whichever department happened to have the most tests, which is
  * not a design decision anybody made.
  *
- * Each department is a full-width section now, and its tests flow in a responsive grid inside it.
- * A one-test department is one tidy row; a twenty-test department is a block. Neither distorts
- * the other, at any width.
+ * Each department is a full-width section now. [1.182.0] Its tests are a price list table (name,
+ * price, preparation), stacked cards below 1280px like every list in the app, and the packages are
+ * one comparison table (PackageComparison) rather than a card each.
  *
  * ── The search box ────────────────────────────────────────────────────────────────────────────
  *
@@ -220,42 +223,12 @@ const ServicesPage = ({ onNavigate }) => {
                     count={packages.length}
                   />
 
-                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-                    {packages.map((pkg, i) => {
-                      // What the same tests cost bought one at a time. Shown only when it is a
-                      // real saving — a "save ₱0" badge, or a negative one, advertises the
-                      // opposite of what it is trying to say.
-                      const listTotal = pkg.tests.reduce((sum, t) => sum + Number(t.price || 0), 0);
-                      const saving = listTotal - Number(pkg.price);
-                      return (
-                        <Reveal key={pkg.id} variant="rise" index={i % 3} className="h-full">
-                          <article className="edge-gradient flex h-full flex-col rounded-2xl p-6 transition duration-200 hover:-translate-y-0.5 hover:shadow-raised">
-                            <div className="flex items-start justify-between gap-3">
-                              <h3 className="m-0 text-lead font-bold tracking-tight text-ink">{pkg.name}</h3>
-                              <span className="flex-shrink-0 whitespace-nowrap text-xl font-extrabold tabular-nums text-azure-700">
-                                {formatCurrency(pkg.price)}
-                              </span>
-                            </div>
-
-                            {saving > 0 && (
-                              <p className="m-0 mt-2 w-fit rounded-full bg-brand-50 px-2.5 py-0.5 text-fine font-semibold text-brand-700">
-                                Save {formatCurrency(saving)} against booking these separately
-                              </p>
-                            )}
-
-                            <ul className="m-0 mt-4 list-none space-y-1.5 p-0">
-                              {pkg.tests.map((t) => (
-                                <li key={t.id} className="flex items-start gap-2 text-fine leading-relaxed text-ink-soft">
-                                  <Check className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-brand-700" aria-hidden="true" />
-                                  <span>{t.name}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </article>
-                        </Reveal>
-                      );
-                    })}
-                  </div>
+                  {/* [1.182.0] One comparison instead of five cards: nine of the ten tests are in
+                      more than one package, so the cards were read line against line. "Save" is
+                      against booking the same tests separately. */}
+                  <Reveal index={1}>
+                    <PackageComparison packages={packages} />
+                  </Reveal>
                 </section>
               )}
 
@@ -271,35 +244,55 @@ const ServicesPage = ({ onNavigate }) => {
                       count={cat.items.length}
                     />
 
-                    {/* The grid that fixes the old layout: tests flow, so a one-test department is
-                        one row and a twenty-test one is a block. */}
-                    <Reveal index={1} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                      {cat.items.map((item) => (
-                        <article
-                          key={item.id}
-                          className="edge-gradient flex flex-col rounded-2xl p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-raised sm:p-5"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <h3 className="m-0 text-note font-semibold leading-snug text-ink">{item.name}</h3>
-                            <span className="flex-shrink-0 whitespace-nowrap text-lead font-bold tabular-nums text-azure-700">
-                              {formatCurrency(item.price)}
-                            </span>
-                          </div>
-
-                          {/* What the patient has to do beforehand, on the page they read BEFORE
-                              booking. [1.24.0] put this on the booking picker, the confirmation
-                              and the day-before reminder — all of which happen after somebody has
-                              already decided. "Nothing to eat for 8 hours" is the kind of thing
-                              that decides whether you book a morning slot, and this is the only
-                              screen a person reads while they are still deciding. */}
-                          {item.preparation && (
-                            <p className="m-0 mt-3 flex items-start gap-1.5 border-t border-line pt-3 text-fine leading-relaxed text-ink-soft">
-                              <Info className="mt-px h-3.5 w-3.5 flex-shrink-0 text-amber-500" aria-hidden="true" />
-                              <span>{item.preparation}</span>
-                            </p>
-                          )}
-                        </article>
-                      ))}
+                    {/* [1.182.0] A price list, so a table: name, price, preparation. Below 1280px it
+                        is the app's stacked cards (`<Table stack>`), and the frame is drawn only
+                        where it is a table, so a phone never has a box around its boxes. */}
+                    <Reveal index={1} className="xl:overflow-hidden xl:rounded-2xl xl:border xl:border-line xl:bg-surface">
+                      <Table stack>
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead scope="col">Test</TableHead>
+                            <TableHead scope="col" className="text-right">Price</TableHead>
+                            <TableHead scope="col">Preparation</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {cat.items.map((item) => (
+                            <TableRow key={item.id}>
+                              <TableCell label="Test" className="font-semibold text-ink">
+                                <span className="flex flex-col">
+                                  <span>{item.name}</span>
+                                  {item.sex_limit && (
+                                    <span className="text-meta font-medium text-ink-soft">{sexLimitLabel(item.sex_limit)}</span>
+                                  )}
+                                </span>
+                              </TableCell>
+                              <TableCell label="Price" className="whitespace-nowrap text-right font-bold tabular-nums text-azure-700">
+                                {formatCurrency(item.price)}
+                              </TableCell>
+                              {/* What the patient has to do beforehand, on the page they read
+                                  BEFORE booking. [1.24.0] put it on the booking picker, the
+                                  confirmation and the reminder, all after somebody has decided;
+                                  "nothing to eat for 8 hours" decides what time you book. */}
+                              {item.preparation ? (
+                                <TableCell label="Preparation" wide className="text-fine leading-relaxed text-ink-soft">
+                                  {/* A stacked card wraps a flex value (unlayered CSS in index.css), which
+                                      put the icon alone above a long instruction. flex-1 on the text
+                                      gives it a zero basis, so it shares the icon's line and wraps inside. */}
+                                  <span className="flex items-start gap-1.5">
+                                    <Info className="mt-px h-3.5 w-3.5 flex-shrink-0 text-amber-500" aria-hidden="true" />
+                                    <span className="min-w-0 flex-1">{item.preparation}</span>
+                                  </span>
+                                </TableCell>
+                              ) : (
+                                <TableCell label="Preparation" deskOnly className="text-fine text-ink-soft">
+                                  None needed
+                                </TableCell>
+                              )}
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
                     </Reveal>
                   </section>
                 );

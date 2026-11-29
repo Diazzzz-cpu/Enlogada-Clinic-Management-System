@@ -17,11 +17,12 @@ class PackageRepository {
    */
   async findActiveWithItems() {
     const queryText = `
-      SELECT p.id, p.code, p.name, p.price, p.description,
+      SELECT p.id, p.code, p.name, p.price, p.description, p.sex_limit,
              t.id           AS test_id,
              t.name         AS test_name,
              t.price        AS test_price,
              t.preparation  AS test_preparation,
+             t.sex_limit    AS test_sex_limit,
              tc.name        AS category_name
         FROM test_packages p
         JOIN test_package_items pi ON pi.package_id = p.id
@@ -37,13 +38,14 @@ class PackageRepository {
   /** Every package including retired ones, for the management screen. */
   async findAllWithItems() {
     const queryText = `
-      SELECT p.id, p.code, p.name, p.price, p.description, p.is_active,
+      SELECT p.id, p.code, p.name, p.price, p.description, p.is_active, p.sex_limit,
              (SELECT COALESCE(json_agg(json_build_object('id', r.id, 'name', r.name, 'isActive', r.is_active) ORDER BY r.name), '[]'::json)
                 FROM tests r WHERE r.id = ANY(p.retired_test_ids)) AS retired_tests,
              t.id           AS test_id,
              t.name         AS test_name,
              t.price        AS test_price,
              t.preparation  AS test_preparation,
+             t.sex_limit    AS test_sex_limit,
              tc.name        AS category_name
         FROM test_packages p
         LEFT JOIN test_package_items pi ON pi.package_id = p.id
@@ -55,11 +57,11 @@ class PackageRepository {
     return result.rows;
   }
 
-  async create({ code, name, price, description }) {
+  async create({ code, name, price, description, sexLimit = null }) {
     const result = await db.query(
-      `INSERT INTO test_packages (code, name, price, description, is_active)
-       VALUES ($1, $2, $3, $4, TRUE) RETURNING *`,
-      [code, name, price, description || null]
+      `INSERT INTO test_packages (code, name, price, description, is_active, sex_limit)
+       VALUES ($1, $2, $3, $4, TRUE, $5) RETURNING *`,
+      [code, name, price, description || null, sexLimit]
     );
     return result.rows[0];
   }
@@ -71,7 +73,8 @@ class PackageRepository {
    * every column unconditionally, and the Services Catalogue's status toggle therefore wiped each
    * test's patient preparation on every activate/deactivate. See CLAUDE.md.
    */
-  async update(id, { code, name, price, description, isActive }) {
+  // [1.185.0] sex_limit cannot be COALESCEd, because NULL is a value it may be set to: $7 says whether it was sent.
+  async update(id, { code, name, price, description, isActive, sexLimit }) {
     const result = await db.query(
       `UPDATE test_packages
           SET code        = COALESCE($2, code),
@@ -81,10 +84,11 @@ class PackageRepository {
               is_active   = COALESCE($6, is_active),
               -- Offered again, so the note about what came out of it has done its work. [1.159.0]
               retired_test_ids = CASE WHEN $6::boolean IS TRUE THEN '{}' ELSE retired_test_ids END,
+              sex_limit   = CASE WHEN $7::boolean THEN $8 ELSE sex_limit END,
               updated_at  = CURRENT_TIMESTAMP
         WHERE id = $1
       RETURNING *`,
-      [id, code ?? null, name ?? null, price ?? null, description ?? null, isActive ?? null]
+      [id, code ?? null, name ?? null, price ?? null, description ?? null, isActive ?? null, sexLimit !== undefined, sexLimit ?? null]
     );
     return result.rows[0];
   }
@@ -149,6 +153,27 @@ class PackageRepository {
     return rows;
   }
 
+  /**
+   * The limits of the OTHER tests in each package holding this one, so a change to its limit can be
+   * refused when it would leave a package nobody could book. [1.183.0] And the package's own. [1.185.0]
+   */
+  async findOtherLimitsInPackagesHolding(testId) {
+    const { rows } = await db.query(
+      `SELECT p.id, p.name, p.sex_limit AS own_limit,
+              COALESCE(array_agg(DISTINCT t.sex_limit) FILTER (WHERE t.sex_limit IS NOT NULL), '{}') AS limits,
+              COALESCE(array_agg(t.name ORDER BY t.name) FILTER (WHERE t.sex_limit = 'Female'), '{}') AS female,
+              COALESCE(array_agg(t.name ORDER BY t.name) FILTER (WHERE t.sex_limit = 'Male'), '{}') AS male
+         FROM test_packages p
+         JOIN test_package_items pi ON pi.package_id = p.id
+         JOIN tests t ON t.id = pi.test_id AND t.id <> $1
+        WHERE p.id IN (SELECT package_id FROM test_package_items WHERE test_id = $1)
+        GROUP BY p.id
+        ORDER BY p.code`,
+      [testId]
+    );
+    return rows;
+  }
+
   async removeTestFromPackages(testId) {
     await db.query('DELETE FROM test_package_items WHERE test_id = $1', [testId]);
   }
@@ -157,10 +182,11 @@ class PackageRepository {
   async findByIdsWithItems(packageIds) {
     if (!packageIds || packageIds.length === 0) return [];
     const queryText = `
-      SELECT p.id, p.code, p.name, p.price, p.is_active,
+      SELECT p.id, p.code, p.name, p.price, p.is_active, p.sex_limit,
              t.id    AS test_id,
              t.name  AS test_name,
-             t.price AS test_price
+             t.price AS test_price,
+             t.sex_limit AS test_sex_limit
         FROM test_packages p
         JOIN test_package_items pi ON pi.package_id = p.id
         JOIN tests t               ON t.id = pi.test_id AND t.is_active

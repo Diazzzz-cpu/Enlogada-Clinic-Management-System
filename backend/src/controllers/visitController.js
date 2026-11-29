@@ -6,7 +6,7 @@ class VisitController {
     try {
       const {
         patientId, patient, confirmNewPatient, visitType, notes, referringPhysician, referringPhysicianPrc,
-        testIds, packageIds, confirmRepeatTests,
+        testIds, packageIds, confirmRepeatTests, sexLimitReason,
       } = req.body;
       const createdBy = req.user.userId;
 
@@ -32,6 +32,7 @@ class VisitController {
         testIds,
         packageIds,
         confirmRepeatTests: confirmRepeatTests === true,
+        sexLimitReason,
         requestingUser: req.user,
       });
 

@@ -45,7 +45,7 @@ class PackageController {
 
   async create(req, res, next) {
     try {
-      const { code, name, price, description, testIds } = req.body;
+      const { code, name, price, description, testIds, sexLimit } = req.body;
 
       if (!code || !name || price === undefined || !Array.isArray(testIds)) {
         return res.status(400).json({
@@ -57,7 +57,7 @@ class PackageController {
         return res.status(400).json({ status: 'error', message: 'Price must be a positive amount.' });
       }
 
-      const pkg = await packageService.save(null, { code, name, price, description, testIds });
+      const pkg = await packageService.save(null, { code, name, price, description, testIds, sexLimit });
       return res.status(201).json({
         status: 'success',
         message: `${pkg.name} created.`,
@@ -78,7 +78,7 @@ class PackageController {
   async update(req, res, next) {
     try {
       const { id } = req.params;
-      const { code, name, price, description, isActive, testIds } = req.body;
+      const { code, name, price, description, isActive, testIds, sexLimit } = req.body;
 
       if (price !== undefined && (Number(price) < 0 || Number.isNaN(Number(price)))) {
         return res.status(400).json({ status: 'error', message: 'Price must be a positive amount.' });
@@ -87,7 +87,7 @@ class PackageController {
         return res.status(400).json({ status: 'error', message: 'testIds must be an array.' });
       }
 
-      const pkg = await packageService.save(id, { code, name, price, description, isActive, testIds });
+      const pkg = await packageService.save(id, { code, name, price, description, isActive, testIds, sexLimit });
       return res.status(200).json({
         status: 'success',
         message: `${pkg.name} updated.`,

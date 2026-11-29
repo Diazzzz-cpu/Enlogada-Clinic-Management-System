@@ -105,11 +105,13 @@ TableHead.displayName = "TableHead"
 // Ignored entirely at desk width, where the real <th> is doing that job.
 // `wide` puts a stacked cell's value under its label, across the card, for a value that is a list
 // (a visit's tests). Ignored at desk width too. [1.174.0]
-const TableCell = React.forwardRef(({ className, label, wide = false, ...props }, ref) => (
+// `deskOnly` leaves the cell out of a stacked card: a "none" that fills a table column. [1.182.0]
+const TableCell = React.forwardRef(({ className, label, wide = false, deskOnly = false, ...props }, ref) => (
   <td
     ref={ref}
     data-label={label}
     data-wide={wide && label ? "true" : undefined}
+    data-desk-only={deskOnly ? "true" : undefined}
     className={cn("px-4 py-3 align-middle text-note text-slate-700 [&:has([role=checkbox])]:pr-0", className)}
     {...props} />
 ))

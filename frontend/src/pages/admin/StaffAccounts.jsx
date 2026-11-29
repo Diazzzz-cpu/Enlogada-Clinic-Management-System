@@ -13,6 +13,8 @@ import { ConfirmDialog } from '../../components/ui/confirm-dialog';
 import { SearchInput } from '../../components/ui/search-input';
 import { SkeletonRows } from '../../components/ui/skeleton';
 import Pagination from '../../components/ui/pagination';
+import LicencesPanel from '../../components/admin/LicencesPanel';
+import { useStaffLicences } from '../../hooks/useStaffLicences';
 import api from '../../config/api';
 import { toastSuccess } from '../../lib/toast';
 import { UserPlus, AlertCircle, KeyRound, CheckCircle2, Pencil, Users, UserX, ShieldCheck } from 'lucide-react';
@@ -259,6 +261,7 @@ const StaffAccounts = () => {
   // Two admins onboarding staff at once is the ordinary case at the start of a term, and the
   // second one needs to see the first one's work without reloading the whole application.
   const updatedAt = useFreshness(loading, loadError);
+  const licences = useStaffLicences();
 
   return (
     <div className="space-y-5">
@@ -268,7 +271,7 @@ const StaffAccounts = () => {
         description="Logins for the front desk, the cashiers and the departments. Admin and Super Admin logins are under Super Admin, Elevated Accounts."
         actions={
         <>
-        <RefreshButton onRefresh={fetchStaff} loading={loading} updatedAt={updatedAt} />
+        <RefreshButton onRefresh={() => { fetchStaff(); licences.reload(); }} loading={loading} updatedAt={updatedAt} />
         <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
           <DialogTrigger asChild>
             <Button onClick={handleOpenAdd}>
@@ -454,6 +457,9 @@ const StaffAccounts = () => {
           />
         </PanelBody>
       </Panel>
+
+      {/* [1.184.0] The PRC licences each department's reports rest on. */}
+      <LicencesPanel lic={licences} />
 
       <Dialog open={!!resetPwdTarget} onOpenChange={(open) => !resettingPwd && !open && setResetPwdTarget(null)}>
         <DialogContent className="max-w-sm">

@@ -1,5 +1,6 @@
 const express = require('express');
 const resultController = require('../controllers/resultController');
+const staffLicenseController = require('../controllers/staffLicenseController');
 const { verifyToken, authorizeStaff, authorizeRoles, authorizePermissions } = require('../middlewares/auth');
 const { uploadResultFileMiddleware } = require('../config/upload');
 
@@ -16,6 +17,8 @@ const router = express.Router();
 // [1.163.0] The banner: patients past the turnaround with no report, in this person's own departments.
 router.get('/overdue', verifyToken, authorizeStaff, authorizePermissions('results:read'), resultController.getOverdue);
 router.get('/pending/:category', verifyToken, authorizeStaff, authorizePermissions('results:read'), resultController.getPending);
+// [1.184.0] Before a release: the department's signatories' licences and the releaser's own, if due. Warns only.
+router.get('/licence-check/:category', verifyToken, authorizeStaff, authorizePermissions('results:release'), staffLicenseController.forRelease);
 
 // UI/UX Phase 1: department staff review results they've already released, by category
 router.get('/released/:category', verifyToken, authorizeStaff, authorizePermissions('results:read'), resultController.getReleased);

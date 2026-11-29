@@ -1,6 +1,7 @@
 const express = require('express');
 const adminController = require('../controllers/adminController');
 const cashCountController = require('../controllers/cashCountController');
+const staffLicenseController = require('../controllers/staffLicenseController');
 const { verifyToken, authorizeStaff, authorizePermissions, authorizeRoles } = require('../middlewares/auth');
 
 const router = express.Router();
@@ -24,6 +25,12 @@ router.patch('/staff/:id', verifyToken, authorizeStaff, authorizePermissions('st
 // Feature Gap Plan Phase A: Admin sets a temporary password for a locked-out staff member —
 // previously the only recourse was deactivating and recreating the account.
 router.patch('/staff/:id/password', verifyToken, authorizeStaff, authorizePermissions('staff:manage'), adminController.resetStaffPassword);
+
+// [1.184.0] PRC licences, on Staff Accounts. Each change audited.
+router.get('/licenses', verifyToken, authorizeStaff, authorizePermissions('staff:manage'), staffLicenseController.list);
+router.post('/licenses', verifyToken, authorizeStaff, authorizePermissions('staff:manage'), staffLicenseController.create);
+router.put('/licenses/:id', verifyToken, authorizeStaff, authorizePermissions('staff:manage'), staffLicenseController.update);
+router.delete('/licenses/:id', verifyToken, authorizeStaff, authorizePermissions('staff:manage'), staffLicenseController.remove);
 
 // Feature Gap Plan Phase D: recent activity across the sensitive actions this session's phases
 // added logging for (payments, staff accounts, HMO providers, result corrections).

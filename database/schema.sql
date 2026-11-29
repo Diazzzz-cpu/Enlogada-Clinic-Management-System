@@ -2,6 +2,8 @@
 -- Database: PostgreSQL (Local/Supabase hosted)
 
 -- Drop existing tables to allow clean recreation
+DROP TABLE IF EXISTS staff_license_departments CASCADE;
+DROP TABLE IF EXISTS staff_licenses CASCADE;
 DROP TABLE IF EXISTS clinic_settings CASCADE;
 DROP TABLE IF EXISTS cash_counts CASCADE;
 DROP TABLE IF EXISTS daily_counters CASCADE;
@@ -468,6 +470,42 @@ CREATE TABLE user_departments (
 
 CREATE INDEX idx_user_departments_user ON user_departments(user_id);
 
+-- The PRC licence each report rests on. [1.184.0] The expiry date is typed from the card, never
+-- computed. user_id is NULL for a signatory with no account here (the pathologist, the radiologist).
+-- Admin's Today warns 90 and 30 days ahead and once expired; releasing a report shows the same
+-- warning for the department's signatories and the releasing account. It warns; it never blocks.
+CREATE TABLE staff_licenses (
+    id SERIAL PRIMARY KEY,
+    user_id INT,
+    holder_name VARCHAR(150) NOT NULL,
+    profession VARCHAR(100) NOT NULL,
+    license_number VARCHAR(30) NOT NULL,
+    expires_on DATE NOT NULL,
+    checked_by INT,
+    checked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_staff_licenses_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_staff_licenses_checked_by FOREIGN KEY (checked_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT chk_staff_licenses_holder CHECK (BTRIM(holder_name) <> ''),
+    CONSTRAINT chk_staff_licenses_profession CHECK (BTRIM(profession) <> ''),
+    CONSTRAINT chk_staff_licenses_number CHECK (BTRIM(license_number) <> ''),
+    CONSTRAINT uq_staff_licenses_number UNIQUE (profession, license_number)
+);
+CREATE INDEX idx_staff_licenses_user ON staff_licenses (user_id);
+CREATE INDEX idx_staff_licenses_checked_by ON staff_licenses (checked_by);
+CREATE INDEX idx_staff_licenses_expires ON staff_licenses (expires_on);
+
+-- Whose reports a licence holder signs: a signatory of the department. [1.184.0]
+CREATE TABLE staff_license_departments (
+    license_id INT NOT NULL,
+    category_id INT NOT NULL,
+    CONSTRAINT pk_staff_license_departments PRIMARY KEY (license_id, category_id),
+    CONSTRAINT fk_staff_license_departments_license FOREIGN KEY (license_id) REFERENCES staff_licenses(id) ON DELETE CASCADE,
+    CONSTRAINT fk_staff_license_departments_category FOREIGN KEY (category_id) REFERENCES test_categories(id)
+);
+CREATE INDEX idx_staff_license_departments_category ON staff_license_departments (category_id);
+
 CREATE TABLE tests (
     id SERIAL PRIMARY KEY,
     category_id INT NOT NULL,
@@ -481,8 +519,12 @@ CREATE TABLE tests (
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    -- For female patients only, male patients only, or anyone (NULL). [1.183.0] Checked against
+    -- patients.sex by services/sexLimitGuard.js; a package takes the limit of any test in it.
+    sex_limit VARCHAR(6),
     CONSTRAINT fk_tests_category FOREIGN KEY (category_id) REFERENCES test_categories(id),
     CONSTRAINT chk_tests_price CHECK (price >= 0),
+    CONSTRAINT chk_tests_sex_limit CHECK (sex_limit IN ('Female', 'Male')),
     CONSTRAINT uq_tests_category_name UNIQUE (category_id, name)
 );
 
@@ -510,7 +552,10 @@ CREATE TABLE test_packages (
     retired_test_ids INT[] NOT NULL DEFAULT '{}',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_test_packages_price CHECK (price >= 0)
+    -- Its own limit, besides the one it takes from its tests ([1.183.0]). NULL adds nothing. [1.185.0]
+    sex_limit VARCHAR(6),
+    CONSTRAINT chk_test_packages_price CHECK (price >= 0),
+    CONSTRAINT chk_test_packages_sex_limit CHECK (sex_limit IN ('Female', 'Male'))
 );
 
 CREATE TABLE test_package_items (

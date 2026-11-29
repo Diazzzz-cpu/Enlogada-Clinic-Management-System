@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   greeting, minutesBetween, listWords, waitingToPay, bookingState, todaysBookings,
-  deskNeeds, NO_TESTS_SHOWN, tillNeeds, departmentNeeds, decisionNeed, failedNeed, backupNeed, paymentAccountNeed, timeLeft, drawerNeed,
+  deskNeeds, NO_TESTS_SHOWN, tillNeeds, departmentNeeds, decisionNeed, failedNeed, backupNeed, licenceNeed, paymentAccountNeed, timeLeft, drawerNeed,
   topServices, hoursSoFar, departmentRows, nextSevenDays,
 } from '../../src/lib/today.js';
 import { formatTime12 } from '../../src/lib/date.js';
@@ -259,6 +259,43 @@ describe('paymentAccountNeed', () => {
     const [need] = paymentAccountNeed({ open: false });
     expect(need.action).toBeUndefined();
     expect(need.detail).toMatch(/only the superadmin/i);
+  });
+});
+
+describe('licenceNeed', () => {
+  const lic = (holderName, state, daysLeft, expiresOn) => ({ holderName, state, daysLeft, expiresOn });
+
+  it('says nothing while every licence is valid, or before the read is back', () => {
+    expect(licenceNeed(null)).toEqual([]);
+    expect(licenceNeed({ licenses: [lic('A', 'ok', 400, '2028-01-01')] })).toEqual([]);
+  });
+
+  it('is one row for all of them, most urgent first, coloured by the worst', () => {
+    const [need] = licenceNeed({ licenses: [
+      lic('Renato', 'within_90', 60, '2027-01-28'),
+      lic('Florence', 'expired', -2, '2026-11-27'),
+      lic('Gerard', 'within_30', 10, '2026-12-09'),
+    ] });
+    expect(need.id).toBe('licences');
+    expect(need.tone).toBe('rose');
+    expect(need.title).toBe('1 PRC licence has expired, 2 to renew');
+    expect(need.detail).toMatch(/^Florence \(expired 2026-11-27\); Gerard \(expires 2026-12-09\); Renato \(expires 2027-01-28\)\./);
+    expect(need.action).toEqual({ label: 'Open Staff Accounts', go: 'staff' });
+  });
+
+  it('amber at 30 days, blue at 90', () => {
+    expect(licenceNeed({ licenses: [lic('A', 'within_30', 3, '2026-12-02')] })[0]).toMatchObject({ tone: 'amber', title: '1 PRC licence to renew' });
+    expect(licenceNeed({ licenses: [lic('A', 'within_90', 80, '2027-02-17')] })[0].tone).toBe('blue');
+  });
+
+  it('names three and counts the rest', () => {
+    const many = ['A', 'B', 'C', 'D', 'E'].map((n, i) => lic(n, 'within_90', 40 + i, '2027-01-10'));
+    expect(licenceNeed({ licenses: many })[0].detail).toMatch(/; and 2 more\./);
+  });
+
+  it('every one expired reads as such', () => {
+    expect(licenceNeed({ licenses: [lic('A', 'expired', -1, '2026-11-28'), lic('B', 'expired', -5, '2026-11-24')] })[0].title)
+      .toBe('2 PRC licences have expired');
   });
 });
 

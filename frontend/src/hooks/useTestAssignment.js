@@ -38,6 +38,10 @@ export function useTestAssignment({ onAssigned } = {}) {
   const [submitting, setSubmitting] = useState(false);
   // [1.157.0] The server's question when a test is already on another of today's visits.
   const [repeatMessage, setRepeatMessage] = useState('');
+  // [1.183.0] The patient's recorded sex (for the picker), and the server's question when a test is
+  // for the other sex: `{ message, confirmRepeat }`, so a repeat already confirmed stays confirmed.
+  const [patientSex, setPatientSex] = useState(null);
+  const [sexLimitAsk, setSexLimitAsk] = useState(null);
 
   /** A line the server will refuse to remove, and the reason to show beside it. */
   const lockReason = (line) => {
@@ -67,8 +71,10 @@ export function useTestAssignment({ onAssigned } = {}) {
   };
 
   /** Open for a visit. The basket starts empty — it holds what is being ADDED, not what exists. */
-  const openFor = (id) => {
+  const openFor = (id, { patientSex: sex = null } = {}) => {
     setVisitId(id);
+    setPatientSex(sex);
+    setSexLimitAsk(null);
     setSelectedTestIds([]);
     // Packages clear here for the same reason. A bundle left in state would be attached to the
     // NEXT patient opened, and a package is ₱1,450 of tests they never asked for.
@@ -86,6 +92,7 @@ export function useTestAssignment({ onAssigned } = {}) {
 
   const togglePackage = (packageId) => {
     setRepeatMessage('');
+    setSexLimitAsk(null);
     setSelectedPackageIds((prev) => (
       prev.includes(packageId) ? prev.filter((id) => id !== packageId) : [...prev, packageId]
     ));
@@ -93,6 +100,7 @@ export function useTestAssignment({ onAssigned } = {}) {
 
   const toggleTest = (testId) => {
     setRepeatMessage('');
+    setSexLimitAsk(null);
     setSelectedTestIds((current) =>
       current.includes(testId) ? current.filter((id) => id !== testId) : [...current, testId]
     );
@@ -122,7 +130,7 @@ export function useTestAssignment({ onAssigned } = {}) {
     }
   };
 
-  const submit = async (e, { confirmRepeat = false } = {}) => {
+  const submit = async (e, { confirmRepeat = false, sexLimitReason = null } = {}) => {
     e?.preventDefault();
     if (!visitId || (selectedTestIds.length === 0 && selectedPackageIds.length === 0)) return;
     if (submitting) return; // the guard that keeps a slow connection from billing twice
@@ -134,12 +142,17 @@ export function useTestAssignment({ onAssigned } = {}) {
         testIds: selectedTestIds.map((id) => parseInt(id, 10)),
         packageIds: selectedPackageIds.map((id) => parseInt(id, 10)),
         ...(confirmRepeat ? { confirmRepeatTests: true } : {}),
+        ...(sexLimitReason ? { sexLimitReason } : {}),
       });
       setRepeatMessage('');
+      setSexLimitAsk(null);
       setOpen(false);
     } catch (err) {
-      if (err.response?.data?.details?.repeatTests) {
+      const details = err.response?.data?.details;
+      if (details?.repeatTests) {
         setRepeatMessage(err.response.data.message);
+      } else if (details?.sexLimitedTests && details.reasonRequired) {
+        setSexLimitAsk({ message: err.response.data.message, confirmRepeat });
       } else {
         toastError(err.response?.data?.message || 'Couldn’t assign tests to visit');
       }
@@ -153,10 +166,13 @@ export function useTestAssignment({ onAssigned } = {}) {
 
   const confirmRepeat = () => submit(null, { confirmRepeat: true });
   const dismissRepeat = () => setRepeatMessage('');
+  const confirmSexLimit = (reason) => submit(null, { confirmRepeat: Boolean(sexLimitAsk?.confirmRepeat), sexLimitReason: reason });
+  const dismissSexLimit = () => setSexLimitAsk(null);
 
   return {
     visitId, open, submitting, openFor, close, submit,
     repeatMessage, confirmRepeat, dismissRepeat,
+    patientSex, sexLimitMessage: sexLimitAsk?.message || '', confirmSexLimit, dismissSexLimit,
     existing, loading, remove, removing, lockReason,
     selectedTestIds, toggleTest,
     selectedPackageIds, togglePackage,

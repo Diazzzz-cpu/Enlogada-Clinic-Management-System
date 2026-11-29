@@ -33,7 +33,7 @@ export function useTestCatalogue({ onPackagesChanged } = {}) {
 
   const [showModal, setShowModal] = useState(false);
   const [editingTest, setEditingTest] = useState(null);
-  const [form, setForm] = useState({ categoryId: '', name: '', price: '', preparation: '', isActive: true });
+  const [form, setForm] = useState({ categoryId: '', name: '', price: '', preparation: '', sexLimit: '', isActive: true });
   const [modalError, setModalError] = useState('');
   const [modalSuccess, setModalSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -80,6 +80,7 @@ export function useTestCatalogue({ onPackagesChanged } = {}) {
       name: '',
       price: '',
       preparation: '',
+      sexLimit: '',
       isActive: true,
     });
     setModalError('');
@@ -94,6 +95,7 @@ export function useTestCatalogue({ onPackagesChanged } = {}) {
       name: test.name,
       price: test.price,
       preparation: test.preparation || '',
+      sexLimit: test.sex_limit || '',
       isActive: test.is_active,
     });
     setModalError('');
@@ -130,6 +132,8 @@ export function useTestCatalogue({ onPackagesChanged } = {}) {
           name: form.name,
           price: numericPrice,
           preparation: form.preparation,
+          // [1.183.0] '' clears it; the status toggle below sends nothing, which keeps it.
+          sexLimit: form.sexLimit,
           isActive: form.isActive,
         });
         heard(res.data.data.test);
@@ -140,6 +144,7 @@ export function useTestCatalogue({ onPackagesChanged } = {}) {
           name: form.name,
           price: numericPrice,
           preparation: form.preparation,
+          sexLimit: form.sexLimit,
         });
         setModalSuccess('Service added. It is on the website and the booking form now.');
       }

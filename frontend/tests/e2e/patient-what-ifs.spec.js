@@ -41,7 +41,7 @@ test.describe('What a patient found [1.151.0]', () => {
     method = await ensureMethod(ctx, await loginAs(ctx, CREDS.superadmin));
     labTestId = await bookableTestId(ctx);
     const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
-    otherTestId = tests.find((t) => t.category_name === 'Ultrasound' && t.is_active).id;
+    otherTestId = tests.find((t) => t.category_name === 'Ultrasound' && t.is_active && !t.sex_limit).id;
   });
   test.afterAll(async () => { await ctx?.dispose(); });
 

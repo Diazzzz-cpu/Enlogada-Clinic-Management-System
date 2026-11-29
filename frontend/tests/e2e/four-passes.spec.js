@@ -39,7 +39,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
       'receptionist@enlogada.com', 'multirole@enlogada.com', 'clinicadmin@enlogada.com', 'admin@enlogada.com', 'lab@enlogada.com',
     ].map(login));
     const all = (await (await ctx.get(`${API}/tests`)).json()).data.tests || [];
-    usTests = all.filter((t) => t.category_name === 'Ultrasound' && t.is_active && Number(t.price) > 0);
+    usTests = all.filter((t) => t.category_name === 'Ultrasound' && t.is_active && Number(t.price) > 0 && !t.sex_limit);
     labTests = all.filter((t) => t.category_name === 'Laboratory' && t.is_active && Number(t.price) > 0);
     method = await ensureMethod(ctx, superAdmin);
   });

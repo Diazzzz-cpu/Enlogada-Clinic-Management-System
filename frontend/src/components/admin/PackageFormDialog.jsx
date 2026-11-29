@@ -3,6 +3,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { SEX_LIMIT_OPTIONS } from '../../lib/sexLimit';
 import { AlertCircle } from 'lucide-react';
 import { formatCurrency } from '../../lib/currency';
 
@@ -99,6 +101,27 @@ export default function PackageFormDialog({ packageAdmin }) {
               placeholder="Who this package is for, if it needs saying."
               disabled={submitting}
             />
+          </div>
+
+          {/* [1.185.0] Its own limit, besides the one it takes from its tests. Left at Anyone unless
+              the clinic says otherwise (docs/ASSUMED_CLINIC_ANSWERS.md). */}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="pkg-sex-limit" className="field-label">Who it is for</label>
+            <Select
+              value={form.sexLimit || 'any'}
+              onValueChange={(v) => packageAdmin.setField('sexLimit', v === 'any' ? '' : v)}
+              disabled={submitting}
+            >
+              <SelectTrigger id="pkg-sex-limit"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {SEX_LIMIT_OPTIONS.map((o) => (
+                  <SelectItem key={o.value || 'any'} value={o.value || 'any'}>{o.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="m-0 text-fine text-slate-500">
+              A package is also for one sex whenever one of its tests is; this sets it for the package itself.
+            </p>
           </div>
 
           <div>

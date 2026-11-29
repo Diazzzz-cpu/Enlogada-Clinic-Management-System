@@ -5,6 +5,7 @@ import { Input } from '../ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../ui/dialog';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { REPORT_FILE_ACCEPT, REPORT_FILE_HINT } from '../../lib/reportFileTypes';
+import { useLicenceWarnings } from '../../hooks/useLicenceWarnings';
 
 /**
  * Recording findings, and authorising the release that sends them to the patient.
@@ -27,7 +28,7 @@ import { REPORT_FILE_ACCEPT, REPORT_FILE_HINT } from '../../lib/reportFileTypes'
  * because parking a ticket in 'Waiting for Release' while the report is being produced is what
  * that state has always been for.
  */
-export default function ResultEntryDialog({ entry, patientHistory }) {
+export default function ResultEntryDialog({ entry, patientHistory, category }) {
   return (
     <>
       <Dialog
@@ -251,7 +252,38 @@ export default function ResultEntryDialog({ entry, patientHistory }) {
         onConfirm={entry.release}
         loading={entry.releasing}
         error={entry.error}
-      />
+      >
+        <LicenceWarnings category={category} active={entry.confirmingRelease} />
+      </ConfirmDialog>
     </>
+  );
+}
+
+/**
+ * [1.184.0] A PRC licence this release rests on that is due or has expired: said to whoever releases,
+ * before they confirm. It warns; the release still goes ahead.
+ */
+function LicenceWarnings({ category, active }) {
+  const { warnings, failed } = useLicenceWarnings(category, active);
+  if (failed) {
+    return (
+      <p data-testid="licence-warning-unknown" className="m-0 text-fine text-slate-500">
+        The PRC licences could not be checked just now. The release is not affected.
+      </p>
+    );
+  }
+  if (warnings.length === 0) return null;
+  const expired = warnings.some((w) => w.state === 'expired');
+  return (
+    <div data-testid="licence-warning" role="status" className={`flex flex-col gap-1.5 rounded-xl border p-3 ${expired ? 'border-rose-200 bg-rose-50' : 'border-amber-200 bg-amber-50'}`}>
+      <p className={`m-0 flex items-center gap-1.5 text-fine font-semibold ${expired ? 'text-rose-800' : 'text-amber-900'}`}>
+        <AlertCircle className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+        {expired ? 'A licence on this report has expired' : 'A licence on this report is due for renewal'}
+      </p>
+      <ul className={`m-0 flex list-disc flex-col gap-0.5 pl-5 text-fine leading-relaxed ${expired ? 'text-rose-800' : 'text-amber-900'}`}>
+        {warnings.map((w) => <li key={w.id}>{w.isReleaser ? `Yours. ${w.warning}` : w.warning}</li>)}
+      </ul>
+      <p className="m-0 text-fine text-slate-600">You can still release it. Tell the Admin, who records the renewed card on Staff Accounts.</p>
+    </div>
   );
 }

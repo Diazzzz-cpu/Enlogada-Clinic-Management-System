@@ -372,7 +372,7 @@ class AppointmentService {
   async createAppointment({
     patientId, scheduledDate, scheduledTime, notes, createdBy, requestingUser,
     testIds = [], packageIds = [], hmo = null, hmoCardFile = null, doctorRequestFile = null, referral = null,
-    payNow = null, discountClaim = null, discountIdFile = null
+    payNow = null, discountClaim = null, discountIdFile = null, sexLimitReason = null
   }) {
     // db.withTransaction rather than a hand-managed db.pool.connect(). Everything underneath —
     // testService.attachTests, hmoService.createRequest and the auditService.log inside it — runs
@@ -520,7 +520,7 @@ class AppointmentService {
             await packageService.attachPackages(existing.patient_visit_id, packageIds);
           }
           if (testIds.length) {
-            visitTests = await testService.attachTests(existing.patient_visit_id, testIds);
+            visitTests = await testService.attachTests(existing.patient_visit_id, testIds, { requestingUser, sexLimitReason });
           } else {
             visitTests = await testRepository.findTestsByVisitId(existing.patient_visit_id);
           }
@@ -649,7 +649,7 @@ class AppointmentService {
           await packageService.attachPackages(visit.id, packageIds);
         }
         const visitTests = testIds.length
-          ? await testService.attachTests(visit.id, testIds)
+          ? await testService.attachTests(visit.id, testIds, { requestingUser, sexLimitReason })
           : (packageIds.length ? await testRepository.findTestsByVisitId(visit.id) : []);
 
         let hmoRequest = null;

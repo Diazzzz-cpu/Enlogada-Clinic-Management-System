@@ -6,6 +6,7 @@ import { Input } from '../ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { OFFERED_CATEGORIES } from '../../lib/categories';
+import { SEX_LIMIT_OPTIONS } from '../../lib/sexLimit';
 
 /**
  * Adding or editing a service.
@@ -99,6 +100,27 @@ export default function ServiceFormDialog({ catalogue }) {
               value={catalogue.form.preparation}
               onChange={(next) => catalogue.setForm({ ...catalogue.form, preparation: next })}
             />
+
+            {/* [1.183.0] Who it can be done for. A package holding it takes the same limit. */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-gray-700" htmlFor="servicescatalog-sex-limit">Who it is for</label>
+              <Select
+                value={catalogue.form.sexLimit || 'any'}
+                onValueChange={(val) => catalogue.setForm({ ...catalogue.form, sexLimit: val === 'any' ? '' : val })}
+              >
+                <SelectTrigger className="rounded-xl" id="servicescatalog-sex-limit">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEX_LIMIT_OPTIONS.map((o) => (
+                    <SelectItem key={o.value || 'any'} value={o.value || 'any'}>{o.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="m-0 text-fine text-slate-500">
+                A patient cannot book it for the other sex; the desk can, with a reason. A package holding it is for the same patients only.
+              </p>
+            </div>
 
             {catalogue.editingTest && (
               <div className="flex items-center space-x-2 pt-1">

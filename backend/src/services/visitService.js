@@ -76,7 +76,7 @@ class VisitService {
   async registerVisit({
     patientId, patient: newPatient, confirmNewPatient = false, visitType, notes, createdBy,
     referringPhysician, referringPhysicianPrc, testIds = [], packageIds = [], requestingUser = null,
-    confirmRepeatTests = false,
+    confirmRepeatTests = false, sexLimitReason,
   }) {
     const referral = normaliseReferral({ referringPhysician, referringPhysicianPrc });
     const ids = (list) => [...new Set((Array.isArray(list) ? list : [list]).filter((v) => v !== undefined && v !== null && v !== '').map((v) => parseInt(v, 10)))];
@@ -129,7 +129,7 @@ class VisitService {
           patientId: created.id, visitType, notes, queueNumber, createdBy, ...referral,
         });
         await packageService.attachPackages(visit.id, packages);
-        await testService.attachTests(visit.id, tests);
+        await testService.attachTests(visit.id, tests, { requestingUser, sexLimitReason });
         return { ...visit, patient: created };
       });
     }
@@ -213,7 +213,7 @@ class VisitService {
       // Packages first, as in addTestsToVisit: a test both in a bundle and picked on its own keeps
       // the bundle's share of the price.
       await packageService.attachPackages(visit.id, packages);
-      await testService.attachTests(visit.id, tests);
+      await testService.attachTests(visit.id, tests, { requestingUser, sexLimitReason });
       await logConfirmed(repeats, { visitId: visit.id, requestingUser });
       return visit;
     });

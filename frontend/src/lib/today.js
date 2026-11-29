@@ -336,6 +336,41 @@ export function drawerNeed(status, { hours = null, now = new Date() } = {}) {
   }];
 }
 
+const licences = (n) => `${n} PRC licence${n === 1 ? '' : 's'}`;
+/** "1 PRC licence has expired", "2 PRC licences have expired, 1 to renew", "3 PRC licences to renew". */
+function licenceTitle(expired, renew) {
+  if (expired === 0) return `${licences(renew)} to renew`;
+  const gone = `${licences(expired)} ${expired === 1 ? 'has' : 'have'} expired`;
+  return renew === 0 ? gone : `${gone}, ${renew} to renew`;
+}
+
+/**
+ * PRC licences due for renewal. [1.184.0] At 90 and 30 days before the date on the card, and once it
+ * has passed: one row for all of them, its colour the most urgent. Nothing while every licence is
+ * valid, or before the read has come back. Warns only: an expired licence blocks nothing.
+ *
+ * @param {{licenses: Array<{holderName:string, expiresOn:string, state:string, daysLeft:number}>}|null} data
+ */
+export function licenceNeed(data) {
+  const due = (data?.licenses || []).filter((l) => ['expired', 'within_30', 'within_90'].includes(l.state));
+  if (due.length === 0) return [];
+  const rank = { expired: 0, within_30: 1, within_90: 2 };
+  due.sort((a, b) => rank[a.state] - rank[b.state] || a.daysLeft - b.daysLeft);
+  const expired = due.filter((l) => l.state === 'expired').length;
+  const tone = expired ? 'rose' : due.some((l) => l.state === 'within_30') ? 'amber' : 'blue';
+  const when = (l) => (l.state === 'expired' ? `expired ${l.expiresOn}` : l.daysLeft === 0 ? 'expires today' : `expires ${l.expiresOn}`);
+  const named = due.slice(0, 3).map((l) => `${l.holderName} (${when(l)})`).join('; ');
+  const more = due.length > 3 ? `; and ${due.length - 3} more` : '';
+  return [{
+    id: 'licences',
+    tone,
+    icon: 'badge',
+    title: licenceTitle(expired, due.length - expired),
+    detail: `${named}${more}. Type the new expiry date from the renewed card.`,
+    action: { label: 'Open Staff Accounts', go: 'staff' },
+  }];
+}
+
 /** A backup older than this reads as missed: a day, and half a day's grace for a late start. */
 export const BACKUP_STALE_HOURS = 36;
 

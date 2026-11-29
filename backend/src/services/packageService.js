@@ -8,6 +8,8 @@ const paymentRepository = require('../repositories/paymentRepository');
 const { whyOffSale, describeChanges, offSaleNote } = require('../utils/packageFit');
 const { pricePackages } = require('../utils/packageHmoPrice');
 const auditService = require('./auditService');
+const { assertPackagesAllowed } = require('./sexLimitGuard');
+const { packageSexLimit, mixedMessage, parseSexLimit } = require('../utils/sexLimit');
 
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
@@ -56,6 +58,8 @@ class PackageService {
         byId.set(r.id, {
           id: r.id, code: r.code, name: r.name, price: r.price,
           description: r.description,
+          // [1.185.0] Its own limit, as set on the form; `sexLimit` below is what it is for in the end.
+          ownSexLimit: r.sex_limit || null,
           ...(includeInactive ? { isActive: r.is_active, retiredTests: r.retired_tests || [] } : {}),
           tests: [],
         });
@@ -66,10 +70,13 @@ class PackageService {
         byId.get(r.id).tests.push({
           id: r.test_id, name: r.test_name, price: r.test_price,
           preparation: r.test_preparation, categoryName: r.category_name,
+          sexLimit: r.test_sex_limit || null,
         });
       }
     }
-    const packages = [...byId.values()];
+    // [1.183.0] A package is for one sex when any of its tests is, so the picker can say so before a
+    // tick and the server is never the first to tell a patient.
+    const packages = [...byId.values()].map((pkg) => ({ ...pkg, sexLimit: packageSexLimit(pkg.tests, pkg.ownSexLimit).limit }));
     if (!includeInactive) return packages;
     return packages.map((pkg) => ({
       ...pkg,
@@ -90,7 +97,9 @@ class PackageService {
    * leaves a bundle that charges for work it no longer contains, or contains work it does not
    * charge for. Both are wrong in a way that reaches a patient's bill.
    */
-  async save(id, { code, name, price, description, isActive, testIds }) {
+  async save(id, { code, name, price, description, isActive, testIds, sexLimit: sentLimit }) {
+    // [1.185.0] The package's own limit: not sent keeps it, sent empty clears it.
+    const sexLimit = parseSexLimit(sentLimit);
     let chosenTests = null;
     if (testIds !== undefined) {
       if (!Array.isArray(testIds)) {
@@ -122,20 +131,21 @@ class PackageService {
       chosenTests = found;
     }
 
+    await this.assertSexLimitFits(id, { name, sexLimit, chosenTests });
     await this.assertWorthBuying(id, { price, isActive, chosenTests });
     await this.assertNameFree(id, { name, isActive });
 
     return await db.withTransaction(async () => {
       let pkg;
       if (id) {
-        pkg = await packageRepository.update(id, { code, name, price, description, isActive });
+        pkg = await packageRepository.update(id, { code, name, price, description, isActive, sexLimit });
         if (!pkg) {
           const error = new Error(`Package ${id} not found`);
           error.statusCode = 404;
           throw error;
         }
       } else {
-        pkg = await packageRepository.create({ code, name, price, description });
+        pkg = await packageRepository.create({ code, name, price, description, sexLimit: sexLimit ?? null });
       }
       if (testIds !== undefined) {
         await packageRepository.setItems(pkg.id, [...new Set(testIds.map((t) => parseInt(t, 10)))]);
@@ -186,6 +196,25 @@ class PackageService {
     // A retired package losing a test is on its record; the person acting need only hear about sales.
     const told = changes.filter((c) => c.wasOffered);
     return { changes: told, notice: describeChanges({ testName, retired, changes: told }) };
+  }
+
+  /**
+   * Nobody could book a package whose tests, or whose own limit, are for both sexes. [1.183.0] [1.185.0]
+   * Asked with the tests being saved, or the ones it holds now when only the limit changes.
+   */
+  async assertSexLimitFits(id, { name, sexLimit, chosenTests }) {
+    if (sexLimit === undefined && !chosenTests) return;
+    const current = id ? await packageRepository.findByIdsWithItems([id]) : [];
+    const tests = chosenTests
+      ? chosenTests.map((t) => ({ name: t.name, sexLimit: t.sex_limit }))
+      : current.map((r) => ({ name: r.test_name, sexLimit: r.test_sex_limit }));
+    const own = sexLimit !== undefined ? sexLimit : (current[0]?.sex_limit ?? null);
+    if (!packageSexLimit(tests, own).mixed) return;
+    const label = `${name || current[0]?.name || 'This package'} itself`;
+    throw new ValidationError(mixedMessage({
+      female: [...tests.filter((t) => t.sexLimit === 'Female').map((t) => t.name), ...(own === 'Female' ? [label] : [])],
+      male: [...tests.filter((t) => t.sexLimit === 'Male').map((t) => t.name), ...(own === 'Male' ? [label] : [])],
+    }));
   }
 
   /**
@@ -296,9 +325,9 @@ class PackageService {
     const packages = new Map();
     for (const r of rows) {
       if (!packages.has(r.id)) {
-        packages.set(r.id, { id: r.id, code: r.code, name: r.name, price: r.price, isActive: r.is_active, components: [] });
+        packages.set(r.id, { id: r.id, code: r.code, name: r.name, price: r.price, isActive: r.is_active, ownSexLimit: r.sex_limit || null, components: [] });
       }
-      packages.get(r.id).components.push({ testId: r.test_id, name: r.test_name, price: r.test_price });
+      packages.get(r.id).components.push({ testId: r.test_id, name: r.test_name, price: r.test_price, sexLimit: r.test_sex_limit });
     }
 
     const missing = uniqueIds.filter((id) => !packages.has(id));
@@ -342,6 +371,9 @@ class PackageService {
         }
       }
     }
+
+    // [1.183.0] A package with a test for the other sex is refused whole, for everyone: no override.
+    await assertPackagesAllowed(patientVisitId, toAttach);
 
     for (const pkg of toAttach) {
       for (const { testId, priceAtTime } of this.allocate(pkg.price, pkg.components)) {

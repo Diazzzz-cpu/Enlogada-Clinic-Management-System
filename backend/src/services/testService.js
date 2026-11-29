@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const db = require('../config/database');
 const testRepository = require('../repositories/testRepository');
+const packageRepository = require('../repositories/packageRepository');
 const packageService = require('./packageService');
 const visitRepository = require('../repositories/visitRepository');
 const patientService = require('./patientService');
@@ -10,6 +11,8 @@ const paymentRepository = require('../repositories/paymentRepository');
 const { assertNoProofWaiting } = require('./billLock');
 const { HMO_CARD_UPLOAD_ROOT } = require('../config/upload');
 const { assertNoRepeat, logConfirmed } = require('./repeatTestGuard');
+const { assertTestsAllowed } = require('./sexLimitGuard');
+const { parseSexLimit, mixedMessage } = require('../utils/sexLimit');
 const { DIAGNOSTIC_CATEGORIES } = require('../constants/modality');
 
 // Mirrors appointmentService.js's assertClientOwnsPatient exactly. POST /tests/visit-tests
@@ -95,7 +98,30 @@ class TestService {
   async createTest(testData) {
     this.checkTestFields(testData, { required: true });
     await this.assertOfferedDepartment(testData.categoryId, testData.isActive);
-    return await testRepository.createTest({ ...testData, name: testData.name.trim() });
+    return await testRepository.createTest({
+      ...testData, name: testData.name.trim(), sexLimit: parseSexLimit(testData.sexLimit) ?? null,
+    });
+  }
+
+  /**
+   * A new limit on a test must not leave a package holding it that nobody could book: one with a
+   * Female-only and a Male-only test. [1.183.0] Refused, naming the package, rather than the package
+   * quietly becoming unbookable.
+   */
+  async assertLimitFitsPackages(testId, testName, sexLimit) {
+    if (!sexLimit) return;
+    for (const pkg of await packageRepository.findOtherLimitsInPackagesHolding(testId)) {
+      // [1.185.0] The package's own limit counts as much as another test's.
+      const others = [...(pkg.limits || []), pkg.own_limit].filter(Boolean);
+      if (others.some((l) => l !== sexLimit)) {
+        const own = (limit) => (pkg.own_limit === limit ? [`${pkg.name} itself`] : []);
+        const female = [...(sexLimit === 'Female' ? [testName] : []), ...pkg.female, ...own('Female')];
+        const male = [...(sexLimit === 'Male' ? [testName] : []), ...pkg.male, ...own('Male')];
+        const error = new Error(`${pkg.name}: ${mixedMessage({ female, male })} Take one of them out of the package first.`);
+        error.statusCode = 409;
+        throw error;
+      }
+    }
   }
 
   /**
@@ -130,11 +156,16 @@ class TestService {
       testData.isActive === undefined ? existing.is_active : testData.isActive
     );
     const isActive = testData.isActive === undefined ? existing.is_active : testData.isActive;
+    // [1.183.0] The same rule as preparation: not sent keeps it, sent empty clears it.
+    const sentLimit = parseSexLimit(testData.sexLimit);
+    const sexLimit = sentLimit === undefined ? existing.sex_limit : sentLimit;
+    if (sexLimit !== existing.sex_limit) await this.assertLimitFitsPackages(existing.id, testData.name?.trim() || existing.name, sexLimit);
     return await db.withTransaction(async () => {
       const test = await testRepository.updateTest(id, {
         ...testData,
         ...(typeof testData.name === 'string' ? { name: testData.name.trim() } : {}),
         preparation: testData.preparation === undefined ? existing.preparation : testData.preparation,
+        sexLimit,
         isActive,
       });
       // [1.158.0] Out of its packages when retired; a lower price can leave one dearer than its tests.
@@ -197,8 +228,11 @@ class TestService {
    * different pooled connection and a guaranteed 404, and even now that every query joins the
    * ambient transaction it is redundant: appointmentService asserts ownership on the patient
    * before it opens the transaction, and then mints the visit itself.
+   *
+   * `options` [1.183.0]: `requestingUser` and `sexLimitReason`, for sexLimitGuard. A caller that
+   * passes neither is treated as a patient: a test for the other sex is refused.
    */
-  async attachTests(patientVisitId, testIds) {
+  async attachTests(patientVisitId, testIds, options = {}) {
     // Normalised to numbers up front: JSON callers send numbers, multipart sends strings, and the
     // catalogue Map below is keyed on the integer id Postgres returns. A string id would miss
     // every lookup and report a perfectly real test as "not found".
@@ -233,6 +267,11 @@ class TestService {
       error.statusCode = 400;
       throw error;
     }
+
+    // [1.183.0] A service for the other sex: refused, or at the desk let through with a reason.
+    await assertTestsAllowed(patientVisitId, uniqueIds.map((id) => byId.get(id)), {
+      requestingUser: options.requestingUser, reason: options.sexLimitReason,
+    });
 
     for (const testId of uniqueIds) {
       await testRepository.addTestToVisit({
@@ -373,7 +412,7 @@ class TestService {
     return { removed: removed.length, packageName: removedPackage, testName: line.test_name };
   }
 
-  async addTestsToVisit(patientVisitId, testIds, requestingUser, packageIds = [], { confirmRepeatTests = false } = {}) {
+  async addTestsToVisit(patientVisitId, testIds, requestingUser, packageIds = [], { confirmRepeatTests = false, sexLimitReason } = {}) {
     await assertClientOwnsVisit(requestingUser, patientVisitId);
 
     // [1.169.0] Checked and written in one transaction, behind the visit's lock, which taking payment
@@ -444,7 +483,7 @@ class TestService {
     // bundle must not silently revert to its list price and inflate the bundle.
     return await db.withTransaction(async () => {
       await packageService.attachPackages(patientVisitId, packageIds);
-      await this.attachTests(patientVisitId, testIds);
+      await this.attachTests(patientVisitId, testIds, { requestingUser, sexLimitReason });
       await logConfirmed(repeats, { visitId: patientVisitId, requestingUser });
       // Re-read rather than returning attachTests' value: it short-circuits to [] when there are
       // no loose tests, which for a package-only booking discarded the rows the line above had

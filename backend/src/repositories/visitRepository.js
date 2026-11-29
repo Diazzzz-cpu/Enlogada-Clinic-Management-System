@@ -363,7 +363,7 @@ class VisitRepository {
           FROM patient_visits pv
          WHERE ${inTodaysQueue('pv')}
       )
-      SELECT pv.*, p.first_name, p.last_name, p.contact_number,
+      SELECT pv.*, p.first_name, p.last_name, p.contact_number, p.sex AS patient_sex,
              pt.name as patient_type_name,
              u.first_name as created_by_first_name, u.last_name as created_by_last_name,
              pv.status as visit_status,
@@ -535,7 +535,7 @@ class VisitRepository {
 
   async findVisitById(id) {
     const queryText = `
-      SELECT pv.*, p.first_name, p.last_name, p.contact_number,
+      SELECT pv.*, p.first_name, p.last_name, p.contact_number, p.sex AS patient_sex,
              pt.name as patient_type_name
       FROM patient_visits pv
       JOIN patients p ON pv.patient_id = p.id

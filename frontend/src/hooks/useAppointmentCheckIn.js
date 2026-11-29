@@ -43,8 +43,11 @@ export function useAppointmentCheckIn({ onCheckedIn } = {}) {
   const [walkInPackageIds, setWalkInPackageIds] = useState([]);
   // [1.157.0] The server's question when a chosen test is already on another of today's visits.
   const [repeatMessage, setRepeatMessage] = useState('');
+  // [1.183.0] And when one is for the other sex: `{ message, repeatOk }`.
+  const [sexLimitAsk, setSexLimitAsk] = useState(null);
   const toggleIn = (setter) => (id) => {
     setRepeatMessage('');
+    setSexLimitAsk(null);
     setter((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
   const toggleWalkInTest = toggleIn(setWalkInTestIds);
@@ -86,6 +89,7 @@ export function useAppointmentCheckIn({ onCheckedIn } = {}) {
     setWalkInTestIds([]);
     setWalkInPackageIds([]);
     setRepeatMessage('');
+    setSexLimitAsk(null);
     setTarget({ type, data });
   };
 
@@ -95,7 +99,7 @@ export function useAppointmentCheckIn({ onCheckedIn } = {}) {
   };
 
   // `repeatOk` is compared with true: the dialog's button passes its click event here.
-  const confirm = async (repeatOk) => {
+  const confirm = async (repeatOk, sexLimitReason = null) => {
     if (!target) return;
     setSubmitting(true);
     setError('');
@@ -135,14 +139,19 @@ export function useAppointmentCheckIn({ onCheckedIn } = {}) {
           testIds: walkInTestIds.map((id) => parseInt(id, 10)),
           packageIds: walkInPackageIds.map((id) => parseInt(id, 10)),
           ...(repeatOk === true ? { confirmRepeatTests: true } : {}),
+          ...(sexLimitReason ? { sexLimitReason } : {}),
         });
         outcome = { type: 'walkin', patient, visit: vRes.data.data.visit };
       }
       setRepeatMessage('');
+      setSexLimitAsk(null);
       setTarget(null);
     } catch (err) {
-      if (err.response?.data?.details?.repeatTests) {
+      const details = err.response?.data?.details;
+      if (details?.repeatTests) {
         setRepeatMessage(err.response.data.message);
+      } else if (details?.sexLimitedTests && details.reasonRequired) {
+        setSexLimitAsk({ message: err.response.data.message, repeatOk: repeatOk === true });
       } else {
         setError(err.response?.data?.message || 'Couldn’t check in patient');
       }
@@ -180,6 +189,9 @@ export function useAppointmentCheckIn({ onCheckedIn } = {}) {
     result, verifyError, scanMode, guidance,
     target, submitting, error, notice,
     repeatMessage, confirmRepeat: () => confirm(true), dismissRepeat: () => setRepeatMessage(''),
+    sexLimitMessage: sexLimitAsk?.message || '',
+    confirmSexLimit: (reason) => confirm(Boolean(sexLimitAsk?.repeatOk), reason),
+    dismissSexLimit: () => setSexLimitAsk(null),
     walkInTestIds, walkInPackageIds, toggleWalkInTest, toggleWalkInPackage, walkInChosen,
     verify, scanned, toggleScanMode, request, cancel, confirm,
     clearResult, reportError, applyToResult,

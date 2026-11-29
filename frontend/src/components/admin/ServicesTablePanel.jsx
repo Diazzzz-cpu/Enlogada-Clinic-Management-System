@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { formatCurrency } from '../../lib/currency';
+import { sexLimitLabel } from '../../lib/sexLimit';
 import EmptyState from '../ui/empty-state';
 import Pagination from '../ui/pagination';
 
@@ -111,6 +112,11 @@ export default function ServicesTablePanel({ catalogue, packages = [] }) {
                         at a glance which rows are blank. */}
                     <TableCell label="Service" className="font-semibold text-xs text-slate-800">
                       {test.name}
+                      {test.sex_limit && (
+                        <span data-testid="service-sex-limit" className="mt-0.5 block text-fine font-medium text-amber-800">
+                          {sexLimitLabel(test.sex_limit)} only
+                        </span>
+                      )}
                       {test.preparation && (
                         <span
                           className="mt-0.5 flex items-start gap-1 text-fine font-normal text-slate-500"

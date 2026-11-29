@@ -134,7 +134,7 @@ const DiagnosticDashboard = ({ activeNav = 'lab-ops', onSelectNav, intent }) => 
           onPreviewDocument={setPreviewDoc}
         />
 
-        <ResultEntryDialog entry={entry} patientHistory={patientHistory} />
+        <ResultEntryDialog entry={entry} patientHistory={patientHistory} category={worklist.category} />
 
       </div>
       <ResultDocument

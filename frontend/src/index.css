@@ -1375,6 +1375,12 @@ body.printing-report {
   table[data-stack='true'] td:empty {
     display: none;
   }
+  /* [1.182.0] A cell that says "none" fills a table column and is noise on a card ("Preparation:
+     None needed" on most of a price list). This CSS is unlayered, so a Tailwind `max-xl:hidden`
+     cannot reach it: `<TableCell deskOnly>`. */
+  table[data-stack='true'] td[data-desk-only] {
+    display: none;
+  }
 
   /* A row that belongs to the row above it — a test under its patient on a worklist [1.115.0] —
      is indented under that row's card, so it reads as part of it rather than as the next person. */

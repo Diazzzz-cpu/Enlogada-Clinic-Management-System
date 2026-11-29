@@ -7,6 +7,7 @@ import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import EmptyState from '../ui/empty-state';
 import { formatCurrency } from '../../lib/currency';
+import { sexLimitLabel } from '../../lib/sexLimit';
 
 /**
  * The clinic's package deals, and what is in them.
@@ -76,6 +77,12 @@ export default function PackagesPanel({ packageAdmin }) {
                         <span className="block text-meta uppercase tracking-[0.08em] text-slate-400">
                           {pkg.code}
                         </span>
+                        {/* [1.183.0] From its tests: a package is for one sex when any of them is. */}
+                        {pkg.sexLimit && (
+                          <span data-testid="package-sex-limit-note" className="mt-0.5 block text-fine font-medium text-amber-800">
+                            {sexLimitLabel(pkg.sexLimit)} only
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell label="Includes" className="max-w-[22rem]">
                         <span className="block text-fine leading-relaxed text-slate-600">

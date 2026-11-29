@@ -202,6 +202,10 @@ async function purgeNameScopedFixtures() {
     // [1.176.0] Announcements a spec posted, by the reference every one carries. The spec ends its
     // own as it finishes, so none stays on the public home page; this keeps them off Ended too.
     await db.query(`DELETE FROM announcements WHERE message LIKE '%E2E-ANN-%'`);
+
+    // [1.184.0] PRC licences a spec recorded, by the reserved number prefix every one carries. A
+    // fixture licence left behind would warn every department about a signatory who does not exist.
+    await db.query(`DELETE FROM staff_licenses WHERE license_number LIKE 'E2E-%'`);
 }
 
 async function main() {

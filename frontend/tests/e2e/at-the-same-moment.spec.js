@@ -47,7 +47,7 @@ test.describe('At the same moment [1.169.0]', () => {
     labTests = ((await (await ctx.get(`${API}/tests`)).json()).data.tests || [])
       .filter((t) => t.category_name === 'Laboratory' && t.is_active && Number(t.price) > 0);
     usTests = ((await (await ctx.get(`${API}/tests`)).json()).data.tests || [])
-      .filter((t) => t.category_name === 'Ultrasound' && t.is_active && Number(t.price) > 0);
+      .filter((t) => t.category_name === 'Ultrasound' && t.is_active && Number(t.price) > 0 && !t.sex_limit);
     method = await ensureMethod(ctx, superAdmin);
   });
   test.afterAll(async () => { await ctx?.dispose(); });

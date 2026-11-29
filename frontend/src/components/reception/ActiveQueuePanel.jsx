@@ -289,7 +289,7 @@ export default function ActiveQueuePanel({ queue, hmo, testAssignment, showSearc
                                 the desk needs is to CHANGE it. "Attach" described a dialog that
                                 could only ever add. */}
                             {canAttachTests && (
-                              <Button onClick={() => testAssignment.openFor(visit.id)} variant="outline" size="xs">
+                              <Button onClick={() => testAssignment.openFor(visit.id, { patientSex: visit.patient_sex })} variant="outline" size="xs">
                                 Edit Tests
                               </Button>
                             )}

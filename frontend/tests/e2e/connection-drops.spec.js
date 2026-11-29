@@ -49,7 +49,7 @@ test.describe('When the connection drops [1.171.0]', () => {
     );
     method = await ensureMethod(ctx, superAdmin);
     const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
-    usTest = tests.find((t) => t.category_name === 'Ultrasound' && t.is_active);
+    usTest = tests.find((t) => t.category_name === 'Ultrasound' && t.is_active && !t.sex_limit);
     labTest = tests.find((t) => t.category_name === 'Laboratory' && t.is_active);
   });
   test.afterAll(async () => { await ctx?.dispose(); });

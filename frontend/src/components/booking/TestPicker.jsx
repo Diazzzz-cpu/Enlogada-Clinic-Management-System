@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SearchInput } from '../ui/search-input';
 import { formatCurrency } from '../../lib/currency';
 import { blockedPackages, claimedByPackages } from '../../lib/packageOverlap';
+import { blocks, packageSexLimit, sexLimitLabel } from '../../lib/sexLimit';
 import { AlertTriangle, ChevronRight, Package } from 'lucide-react';
 
 /**
@@ -54,6 +55,12 @@ const TestPicker = ({
    * as on it rather than offered again, and the total says what the bill would actually gain.
    */
   onVisit = [],
+  /**
+   * The patient's recorded sex, when known. [1.183.0] A package with a test for the other sex is
+   * offered to nobody (it is taken whole or not at all). A single such test is shut for a patient,
+   * and at the desk stays open, marked, because the desk may go ahead with a reason the server asks for.
+   */
+  patientSex = null,
 }) => {
   const [query, setQuery] = useState('');
 
@@ -201,12 +208,19 @@ const TestPicker = ({
           <div className={phone('space-y-1.5 max-sm:-mx-4 max-sm:space-y-0 max-sm:divide-y max-sm:divide-line-soft max-sm:border-y max-sm:border-line-soft') || 'space-y-1.5'}>
           {packages.map((p) => {
             const block = blocked.get(p.id.toString());
+            const pkgLimit = p.sexLimit ?? packageSexLimit(p.tests, p.ownSexLimit).limit;
+            const limitedTests = (p.tests || []).filter((t) => blocks(t.sexLimit, patientSex));
+            const sexBlock = blocks(pkgLimit, patientSex);
+            const ticked = selectedPackageIds.includes(p.id.toString());
+            // Shut, but a tick made before the patient's sex was known can still be taken off.
+            const shut = Boolean(block) || (sexBlock && !ticked);
             return (
             <div
               key={p.id}
               data-testid="picker-package"
               data-package-code={p.code}
-              className={`overflow-hidden rounded-lg border border-azure-200 transition-colors ${block ? 'bg-slate-50' : 'bg-azure-50/50 hover:border-azure-300'} ${phone('max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent')}`}
+              data-sex-limit={pkgLimit || undefined}
+              className={`overflow-hidden rounded-lg border border-azure-200 transition-colors ${block || sexBlock ? 'bg-slate-50' : 'bg-azure-50/50 hover:border-azure-300'} ${phone('max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent')}`}
             >
               {/* ONE row per bundle. [1.54.0] Spelling out every component inline, five packages
                   of six-to-nine tests each filled the picker before the individual list began —
@@ -224,12 +238,12 @@ const TestPicker = ({
                   takes its own line under the name; `items-start` keeps the checkbox, price and
                   chevron level with the first line when the name runs to two. */}
               <div className={`flex items-start gap-2 pr-2 ${phone('max-sm:pr-3')}`}>
-                <label className={`flex min-w-0 flex-1 items-start gap-2 p-2.5 sm:gap-3 ${phone('max-sm:gap-3 max-sm:px-4 max-sm:py-3')} ${block ? 'cursor-default opacity-60' : 'cursor-pointer'}`}>
+                <label className={`flex min-w-0 flex-1 items-start gap-2 p-2.5 sm:gap-3 ${phone('max-sm:gap-3 max-sm:px-4 max-sm:py-3')} ${shut ? 'cursor-default opacity-60' : 'cursor-pointer'}`}>
                   <input
                     type="checkbox"
-                    checked={selectedPackageIds.includes(p.id.toString()) || block?.kind === 'on-visit'}
+                    checked={ticked || block?.kind === 'on-visit'}
                     onChange={() => onTogglePackage?.(p.id.toString())}
-                    disabled={disabled || Boolean(block)}
+                    disabled={disabled || shut}
                     className="mt-0.5 rounded text-azure-600 focus:ring-azure-500"
                   />
                   <Package className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-azure-600" aria-hidden="true" />
@@ -261,6 +275,11 @@ const TestPicker = ({
               {block && (
                 <p data-testid="package-blocked" className={`m-0 px-2.5 pb-2 text-meta font-medium leading-snug text-slate-600 ${phone('max-sm:px-4 max-sm:pl-[3.25rem]')}`}>
                   {block.kind === 'on-visit' ? 'Already on this visit' : `Shares tests with ${block.withName}`}
+                </p>
+              )}
+              {!block && sexBlock && (
+                <p data-testid="package-sex-limit" className={`m-0 px-2.5 pb-2 text-meta font-medium leading-snug text-slate-600 ${phone('max-sm:px-4 max-sm:pl-[3.25rem]')}`}>
+                  {sexLimitLabel(pkgLimit)} only{limitedTests.length ? `: it includes ${limitedTests.map((t) => t.name).join(', ')}` : ''}. A package is taken whole, so choose its tests one at a time.
                 </p>
               )}
               <div className="disclosure" data-open={openPackages.has(p.id.toString())}>
@@ -337,11 +356,17 @@ const TestPicker = ({
                       // the control is inert.
                       const inPackage = coveredBy.get(t.id.toString());
                       const onThisVisit = alreadyOnVisit.has(t.id.toString());
+                      // [1.183.0] For the other sex: shut for a patient (a tick already made can come
+                      // off), marked at the desk, which may go ahead with a reason.
+                      const sexBlock = !onThisVisit && blocks(t.sex_limit, patientSex);
+                      const sexShut = sexBlock && audience === 'patient' && !selectedIds.includes(t.id.toString());
+                      const shut = !!inPackage || onThisVisit || sexShut;
                       return (
                       <label
                         key={t.id}
+                        data-sex-limit={t.sex_limit || undefined}
                         className={`flex items-center gap-3 rounded-lg border border-line bg-surface p-2 text-xs transition-colors ${phone('max-sm:rounded-none max-sm:border-0 max-sm:px-4 max-sm:py-3 max-sm:text-sm')} ${
-                          inPackage || onThisVisit
+                          shut
                             ? 'cursor-default opacity-60'
                             : 'cursor-pointer hover:border-brand-300 hover:bg-brand-50/40'
                         }`}
@@ -353,7 +378,7 @@ const TestPicker = ({
                           // back, rather than the bundle silently discarding an earlier choice.
                           checked={!!inPackage || onThisVisit || selectedIds.includes(t.id.toString())}
                           onChange={() => onToggle(t.id.toString())}
-                          disabled={disabled || !!inPackage || onThisVisit}
+                          disabled={disabled || shut}
                           className="rounded text-brand-600 focus:ring-brand-500"
                         />
                         {/* [1.174.0] The name wraps; the chip and the price never shrink or break. A
@@ -373,6 +398,11 @@ const TestPicker = ({
                             {onThisVisit && !inPackage && (
                               <span data-testid="picker-chip" className="flex-shrink-0 whitespace-nowrap rounded-md bg-brand-100 px-1.5 py-px text-micro font-bold text-brand-700 sm:ml-auto">
                                 on this visit
+                              </span>
+                            )}
+                            {sexBlock && !inPackage && (
+                              <span data-testid="picker-sex-limit" className="flex-shrink-0 whitespace-nowrap rounded-md bg-amber-100 px-1.5 py-px text-micro font-bold text-amber-900 sm:ml-auto">
+                                {sexLimitLabel(t.sex_limit)}{audience === 'patient' ? '' : ': needs a reason'}
                               </span>
                             )}
                           </span>

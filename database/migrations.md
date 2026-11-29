@@ -1,5 +1,57 @@
 # Database Migration & Schema History
 
+## [1.185.0] - 2026-11-29 (A package's own sex limit, built and left unset)
+
+One column and a CHECK, with their own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migratePackageSexLimit.js   # test_packages.sex_limit (--rollback drops it)
+```
+
+- **`test_packages.sex_limit`** (NULL, 'Female' or 'Male', `chk_test_packages_sex_limit`): a package's own limit, besides the one it takes from its tests [1.183.0]. `packageSexLimit(tests, own)` counts both, so one guard still decides; a package's own limit that disagrees with one of its tests is refused when saved, and so is a test's new limit that disagrees with a package's own.
+- **Left unset on every package**, an assumption to confirm with the clinic (`docs/ASSUMED_CLINIC_ANSWERS.md`, which lists every assumed value and where it lives). Package E is already Female-only through TVS.
+- "Who it is for" on the package form (`tests:manage`); not sent keeps it, sent empty clears it. The list carries `ownSexLimit` (as set) and `sexLimit` (what it is for in the end).
+- `sex-limits.spec.js` gains the package's own limit.
+
+## [1.184.0] - 2026-11-29 (PRC licences, and a warning when one is due)
+
+Two new tables, with their own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migrateStaffLicenses.js   # staff_licenses + staff_license_departments (--rollback drops both)
+```
+
+From the capstone defense: the clinic's reports rest on its staff's PRC licences, and nothing recorded when one runs out.
+
+- **`staff_licenses`**: the name, profession and number on the card, the expiry date as typed from it (never computed), who checked it and when. `user_id` is NULL for a signatory with no account here: the pathologist and the radiologist. One number per profession (`uq_staff_licenses_number`). **`staff_license_departments`** says whose reports a signatory signs; a join table because the radiologist signs X-ray and ultrasound.
+- **Staff Accounts → PRC licences** (`staff:manage`, `GET/POST/PUT/DELETE /admin/licenses`): add, edit and remove, each an Activity Log line (`staff_license.recorded` / `.updated` / `.removed`). Only Laboratory, X-ray and Ultrasound staff accounts may hold one, and those with none are listed at the top of the panel, each with its own Add. The page's one Refresh reloads it too. Nothing is seeded; the signatories on file in `constants/labResultForms.js` are Florence Mea D. Enlogada, RMT (PRC 0142853), Dr. Gerard L. Lamayra, Pathologist (PRC 0083764) and Renato M. Rivera Jr., M.D., Radiologist/Sonologist (no number on file).
+- **When to warn** (`utils/licenseExpiry.js`, unit-tested): within 90 days, within 30 days, and once expired. A licence is valid through its expiry date. Admin's Today has one row for them all (`licenceNeed`, `data-need="licences"`, coloured by the worst), with Open Staff Accounts.
+- **At release**, the confirmation shows the same warning for the department's signatories and the releasing account's own licence (`GET /results/licence-check/:category`, `results:release`). Warn only, the clinic's choice: the release goes ahead. A failed check says it could not check, and does not stop the release.
+- `staff-licences.spec.js`. Fixture licences carry an `E2E-` number, which `purgeE2eData.js` deletes by.
+
+## [1.183.0] - 2026-11-29 (Services for one sex only)
+
+One column and a CHECK, with their own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migrateTestSexLimit.js   # tests.sex_limit, seeded for four ultrasound services (--rollback drops it)
+```
+
+- **`tests.sex_limit`**: NULL (anyone), 'Female' or 'Male' (`chk_tests_sex_limit`). Seeded Female for Trans-vaginal (TVS), BPS and BPS w/ NST, Male for Scrotum; everything else NULL. A package takes the limit of any test in it, so **Package E (it holds TVS) is for female patients only**. Edited on Services Catalog ("Who it is for", `tests:manage`) under `testService.updateTest`'s rule: not sent keeps it, sent empty clears it, so the status toggle keeps it.
+- **One guard** (`services/sexLimitGuard.js`, rules in `utils/sexLimit.js`, unit-tested and mirrored in `lib/sexLimit.js`), called by both ways onto a visit: `testService.attachTests` and `packageService.attachPackages`. Every door that puts a test on a visit goes through one of them: booking, the same-slot merge, a walk-in, Edit Tests, a patient's own add.
+- **A package is absolute**: one with a test for the other sex is refused for everyone, with no override (`details.sexLimitedPackages`). The patient orders the tests they need one at a time. A package holding a Female-only AND a Male-only test cannot be saved, and a test's new limit that would make one is refused, naming the package.
+- **A single test**: a patient is refused and sent to the desk. The desk is asked (`details.sexLimitedTests`, `reasonRequired: true`) and may go ahead with a typed reason (`sexLimitReason`, 10 to 300 characters), written to the Activity Log as `visit_test.sex_limit_overridden` under its name. A test already on the visit is not asked again.
+- **On screen**: `TestPicker` takes `patientSex`. For a patient a blocked test is shut with "For female patients"; at the desk it stays open, marked "needs a reason", and the server's refusal opens `SexLimitPrompt` (Edit Tests, the walk-in check-in, the walk-in sheet). A blocked package is shut for both and says why. Services Catalog, the package list and the public Services page say who a service or package is for. The Desk's queue rows carry `patient_sex`.
+- `sex-limits.spec.js`.
+
+## [1.182.0] - 2026-11-29 (The Services page as tables)
+
+No schema. From the capstone defense: the package cards were read line against line, since nine of the ten tests are in more than one package.
+
+- **Packages are one comparison** (`components/public/PackageComparison.jsx`, built by `lib/packageMatrix.js`, unit-tested): a row per test (10 across the five), a column per package, a tick where the package has it, and each package's price and saving at the head of its column. Below `sm` it is one package at a time from a Select, as "Who sees what" shows one staff column. A package's description shows when set (none is, yet).
+- **Each department's tests are a `<Table stack>`**: test, price, preparation. "None needed" is a desk-table cell only (`<TableCell deskOnly>`, a new attribute rule in `index.css`, because the stacked-table CSS is unlayered and a Tailwind `max-xl:hidden` cannot reach it).
+- `section[aria-labelledby="cat-<Key>"]` per department is unchanged (`services-fold.spec.js`).
+
 ## [1.181.0] - 2026-11-24 (Nothing on a phone scrolls sideways)
 
 No schema. A phone QA of every screen at 320 and 360 px, in both themes and at 130% text, opened what `check:widths` never opens (the cashier's bill, the notification tray) and measured, beside overflow, what a page-level check cannot see: text and controls cut by their own card, a calendar button over a date, and boxes that scroll sideways on purpose. Every fix is phone- or card-only (`max-sm:`, below `lg`, or inside the stacked-table rules), so the desktop is unchanged; before-and-after screenshots at 1280 px match but for three shorter search hints.

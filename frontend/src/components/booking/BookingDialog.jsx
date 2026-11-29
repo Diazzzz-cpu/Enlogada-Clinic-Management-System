@@ -461,6 +461,7 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
                                 onTogglePackage={handlePackageSelection}
                                 disabled={isBooking}
                                 audience="patient"
+                                patientSex={selectedProfile?.sex}
                                 footerAction={(
                                   <Button type="button" onClick={() => setBookingStep(2)}>
                                     Next: HMO &amp; Doctor&apos;s Notes &rarr;

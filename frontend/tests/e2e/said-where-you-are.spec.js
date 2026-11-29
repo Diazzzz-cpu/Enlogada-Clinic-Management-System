@@ -31,7 +31,7 @@ test('on a phone, Send for verification that cannot send says why, beside the bu
   const ctx = await request.newContext();
   const superAdmin = (await (await ctx.post(`${API}/auth/login`, { data: { email: 'admin@enlogada.com', password: PASSWORD } })).json()).data.token;
   await ensureMethod(ctx, superAdmin);
-  const usTest = (await (await ctx.get(`${API}/tests`)).json()).data.tests.find((t) => t.category_name === 'Ultrasound' && t.is_active);
+  const usTest = (await (await ctx.get(`${API}/tests`)).json()).data.tests.find((t) => t.category_name === 'Ultrasound' && t.is_active && !t.sex_limit);
 
   const person = fixturePerson();
   const email = fixtureEmail(person);

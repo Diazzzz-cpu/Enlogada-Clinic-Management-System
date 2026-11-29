@@ -325,3 +325,90 @@ test('a folding phone\'s outer screen (280 px): nothing scrolls sideways', async
   }
   expect(found, found.join('\n')).toEqual([]);
 });
+
+// ── [1.182.0] – [1.184.0] ──────────────────────────────────────────────────────────────────
+
+test('the Services page at 320 and 360 px: one package at a time, the price lists as cards', async ({ page }) => {
+  test.setTimeout(120000);
+  for (const width of [320, 360]) {
+    await page.setViewportSize({ width, height: 760 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await page.getByTestId('public-menu').getByRole('button', { name: 'Services', exact: true }).click();
+    const comparison = page.getByTestId('package-comparison');
+    await expect(comparison).toBeVisible({ timeout: 20000 });
+    await comparison.scrollIntoViewIfNeeded();
+    // The table shows the test column and one package; the Select picks which.
+    const shown = await comparison.locator('th[data-package]:visible').count();
+    expect(shown, `${width} px: one package column`).toBe(1);
+    await comparison.getByRole('combobox', { name: 'Package to show' }).click();
+    await page.getByRole('option', { name: /^Package E/ }).click();
+    await expect(comparison.locator('th[data-package]:visible')).toContainText('Package E');
+    // Scroll through, so every section's Reveal has run before it is measured.
+    await page.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += 400) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); }
+    });
+    await page.waitForTimeout(600);
+    const found = await sideways(page);
+    expect(found, `${width} px\n${found.join('\n')}`).toEqual([]);
+  }
+});
+
+test('the licence form and its removal fit a 320 px phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signInOnPhone(page, 'clinicadmin@enlogada.com');
+  await openOnPhone(page, 'staff');
+  await page.getByTestId('licence-add').click();
+  const form = page.getByTestId('licence-form');
+  await expect(form).toBeVisible();
+  expect(await sideways(page), 'the licence form').toEqual([]);
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  const row = page.getByTestId('licence-row').first();
+  if (await row.count()) {
+    await row.getByRole('button', { name: /^Remove/ }).click();
+    await expect(page.getByRole('dialog')).toContainText('Remove');
+    expect(await sideways(page), 'the removal confirmation').toEqual([]);
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  }
+});
+
+test('the desk\'s reason for a test meant for the other sex fits a 320 px phone', async ({ page }) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signInOnPhone(page, 'receptionist@enlogada.com');
+  await openOnPhone(page, 'reception-queue');
+  await page.getByRole('button', { name: 'Register Walk-In', exact: true }).first().click();
+  const sheet = page.getByRole('dialog');
+  const person = fixturePerson();
+  await sheet.getByPlaceholder('Juan', { exact: true }).fill(person.firstName);
+  await sheet.getByPlaceholder('Dela Cruz', { exact: true }).fill(person.lastName);
+  await sheet.locator('input[type="date"]:visible').first().fill('1979-11-02');
+  await sheet.getByRole('combobox').filter({ hasText: /patient type/i }).first().click();
+  await page.getByRole('option', { name: 'Self Pay', exact: true }).click();
+  await sheet.locator('button[aria-expanded]').filter({ hasText: /^Ultrasound/i }).click();
+  await sheet.locator('label[data-sex-limit="Female"]').filter({ hasText: 'Trans-vaginal (TVS)' }).locator('input').check();
+  expect(await sideways(page), 'the picker with its chips').toEqual([]);
+  await sheet.getByRole('button', { name: 'Register Walk-In & Issue Queue Ticket' }).click();
+  await expect(sheet.getByTestId('sex-limit-prompt')).toBeVisible({ timeout: 15000 });
+  expect(await sideways(page), 'the reason prompt').toEqual([]);
+  const go = sheet.getByTestId('sex-limit-prompt').getByRole('button', { name: 'Add with this reason' });
+  const g = await go.boundingBox();
+  expect(Math.min(g.width, g.height), 'at least 24 px').toBeGreaterThanOrEqual(24);
+});
+
+test('a patient\'s picker says which tests are for the other sex, at 320 px', async ({ page }) => {
+  const ctx = await request.newContext();
+  const person = fixturePerson();
+  const email = fixtureEmail(person);
+  const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
+  await ctx.post(`${API}/patients`, { headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1990-07-21', sex: 'Male' } });
+  await ctx.dispose();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signInOnPhone(page, email, PASSWORD);
+  await page.getByRole('button', { name: 'Book a visit' }).first().click({ timeout: 20000 });
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('button[aria-expanded]').filter({ hasText: /^Ultrasound/i }).click();
+  await expect(dialog.getByTestId('picker-sex-limit').first()).toBeVisible();
+  await expect(dialog.getByTestId('package-sex-limit')).toBeVisible();
+  expect(await sideways(page)).toEqual([]);
+});

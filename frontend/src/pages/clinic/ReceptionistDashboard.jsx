@@ -12,6 +12,7 @@ import { toastSuccess } from '../../lib/toast';
 import RescheduleDialog from '../../components/booking/RescheduleDialog';
 import TestPicker from '../../components/booking/TestPicker';
 import RepeatTestPrompt from '../../components/reception/RepeatTestPrompt';
+import SexLimitPrompt from '../../components/reception/SexLimitPrompt';
 import useOperationsReport from '../../hooks/useOperationsReport';
 import ActiveQueuePanel from '../../components/reception/ActiveQueuePanel';
 import VisitHistoryPanel from '../../components/reception/VisitHistoryPanel';
@@ -353,6 +354,7 @@ const ReceptionistDashboard = ({ activeNav = 'reception-queue', onSelectNav, int
                 onTogglePackage={testAssignment.togglePackage}
                 disabled={testAssignment.submitting}
                 onVisit={testAssignment.existing}
+                patientSex={testAssignment.patientSex}
               />
 
               {testAssignment.repeatMessage && (
@@ -363,6 +365,14 @@ const ReceptionistDashboard = ({ activeNav = 'reception-queue', onSelectNav, int
                   onBack={testAssignment.dismissRepeat}
                 />
               )}
+              {testAssignment.sexLimitMessage && (
+                <SexLimitPrompt
+                  message={testAssignment.sexLimitMessage}
+                  loading={testAssignment.submitting}
+                  onConfirm={testAssignment.confirmSexLimit}
+                  onBack={testAssignment.dismissSexLimit}
+                />
+              )}
 
               <div className="flex justify-end space-x-2 pt-2 border-t border-line">
                 <Button type="button" variant="outline" onClick={testAssignment.close}>Cancel</Button>
@@ -370,7 +380,7 @@ const ReceptionistDashboard = ({ activeNav = 'reception-queue', onSelectNav, int
                   type="submit"
                   loading={testAssignment.submitting}
                   disabled={
-                    Boolean(testAssignment.repeatMessage)
+                    Boolean(testAssignment.repeatMessage) || Boolean(testAssignment.sexLimitMessage)
                     || (testAssignment.selectedTestIds.length === 0
                     && testAssignment.selectedPackageIds.length === 0)
                   }
@@ -520,7 +530,7 @@ const ReceptionistDashboard = ({ activeNav = 'reception-queue', onSelectNav, int
           error={checkIn.error}
           // A walk-in visit is for something [1.129.0]: it is never opened empty.
           wide={checkIn.target?.type === 'walkin'}
-          confirmDisabled={checkIn.target?.type === 'walkin' && (!checkIn.walkInChosen || Boolean(checkIn.repeatMessage))}
+          confirmDisabled={checkIn.target?.type === 'walkin' && (!checkIn.walkInChosen || Boolean(checkIn.repeatMessage) || Boolean(checkIn.sexLimitMessage))}
         >
           {checkIn.target?.type === 'walkin' && (
             <div className="space-y-1.5">
@@ -536,6 +546,7 @@ const ReceptionistDashboard = ({ activeNav = 'reception-queue', onSelectNav, int
                 onTogglePackage={checkIn.toggleWalkInPackage}
                 disabled={checkIn.submitting}
                 maxHeight="max-h-56"
+                patientSex={checkIn.target?.data?.sex}
               />
               {checkIn.repeatMessage && (
                 <RepeatTestPrompt
@@ -543,6 +554,14 @@ const ReceptionistDashboard = ({ activeNav = 'reception-queue', onSelectNav, int
                   loading={checkIn.submitting}
                   onConfirm={checkIn.confirmRepeat}
                   onBack={checkIn.dismissRepeat}
+                />
+              )}
+              {checkIn.sexLimitMessage && (
+                <SexLimitPrompt
+                  message={checkIn.sexLimitMessage}
+                  loading={checkIn.submitting}
+                  onConfirm={checkIn.confirmSexLimit}
+                  onBack={checkIn.dismissSexLimit}
                 />
               )}
             </div>

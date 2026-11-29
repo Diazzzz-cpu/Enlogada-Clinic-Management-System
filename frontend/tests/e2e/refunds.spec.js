@@ -52,7 +52,7 @@ test.describe('Refunds [1.155.0]', () => {
     tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
     const labs = tests.filter((t) => t.category_name === 'Laboratory' && t.is_active);
     [labA, labB] = labs;
-    ultrasound = tests.find((t) => t.category_name === 'Ultrasound' && t.is_active);
+    ultrasound = tests.find((t) => t.category_name === 'Ultrasound' && t.is_active && !t.sex_limit);
   });
   test.afterAll(async () => { await ctx?.dispose(); });
 

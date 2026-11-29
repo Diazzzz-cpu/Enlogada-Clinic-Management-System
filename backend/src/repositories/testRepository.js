@@ -47,25 +47,26 @@ class TestRepository {
 
   // `preparation` is normalised to NULL when blank [1.24.0]: an empty string and "no preparation
   // needed" mean the same thing, and only one of them renders as nothing at all.
-  async createTest({ categoryId, name, price, preparation = null }) {
+  async createTest({ categoryId, name, price, preparation = null, sexLimit = null }) {
     const queryText = `
-      INSERT INTO tests (category_id, name, price, preparation)
-      VALUES ($1, $2, $3, NULLIF(TRIM($4), ''))
+      INSERT INTO tests (category_id, name, price, preparation, sex_limit)
+      VALUES ($1, $2, $3, NULLIF(TRIM($4), ''), $5)
       RETURNING *
     `;
-    const result = await db.query(queryText, [categoryId, name, price, preparation]);
+    const result = await db.query(queryText, [categoryId, name, price, preparation, sexLimit]);
     return result.rows[0];
   }
 
-  async updateTest(id, { categoryId, name, price, isActive, preparation = null }) {
+  // Writes every column. testService.updateTest decides what an omitted field keeps. [1.183.0] sex_limit too.
+  async updateTest(id, { categoryId, name, price, isActive, preparation = null, sexLimit = null }) {
     const queryText = `
       UPDATE tests
       SET category_id = $1, name = $2, price = $3, is_active = $4,
-          preparation = NULLIF(TRIM($5), ''), updated_at = CURRENT_TIMESTAMP
-      WHERE id = $6
+          preparation = NULLIF(TRIM($5), ''), sex_limit = $6, updated_at = CURRENT_TIMESTAMP
+      WHERE id = $7
       RETURNING *
     `;
-    const result = await db.query(queryText, [categoryId, name, price, isActive, preparation, id]);
+    const result = await db.query(queryText, [categoryId, name, price, isActive, preparation, sexLimit, id]);
     return result.rows[0];
   }
 

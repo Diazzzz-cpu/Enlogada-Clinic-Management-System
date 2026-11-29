@@ -137,6 +137,8 @@ class AppointmentController {
         // [1.146.0] A Senior Citizen or PWD discount declared with the booking ('senior' | 'pwd').
         discountClaim: req.body.discountKind ? { kind: String(req.body.discountKind), idNumber: req.body.discountIdNumber } : null,
         discountIdFile: discountId,
+        // [1.183.0] Staff only, for a single test limited to the other sex; the guard ignores it for a patient.
+        sexLimitReason: req.body.sexLimitReason,
       });
 
       const { appointment, visitTests, hmoRequest, payment, alreadyBooked, amountDue = null, hmoPending = false, testsAdded = false } = result;

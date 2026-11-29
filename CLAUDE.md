@@ -130,6 +130,9 @@ node src/scripts/migrateEmergencyContact.js      # [1.174.0] emergency contact â
 node src/scripts/migrateAccountContactNumber.js  # [1.174.0] users.contact_number normalised, then one account per number; STOPS and lists any duplicates (--rollback drops the index)
 node src/scripts/migrateShortPayments.js         # [1.175.0] chk_paysub_status admits 'Short': short payments, top-ups, overpayments (--rollback REFUSES while a Short row exists)
 node src/scripts/migrateAnnouncements.js         # [1.176.0] announcements on the home page (--rollback archives each into the Activity Log, then drops the table)
+node src/scripts/migrateTestSexLimit.js          # [1.183.0] tests.sex_limit, seeded for TVS, BPS, BPS w/ NST (Female) and Scrotum (Male) (--rollback drops it)
+node src/scripts/migrateStaffLicenses.js         # [1.184.0] staff_licenses + staff_license_departments: PRC licences on Staff Accounts (--rollback drops both)
+node src/scripts/migratePackageSexLimit.js       # [1.185.0] test_packages.sex_limit, a package's own limit, left unset (--rollback drops it)
 
 # Clear accumulated E2E/fixture traffic, keeping reference data and seeded accounts.
 # Dry-run by default; --confirm actually deletes. Refuses to run under NODE_ENV=production.
@@ -363,6 +366,27 @@ then, and it goes by itself. Editable until it ends, endable early, every change
 `GET /api/announcements/showing` is public. A spec's announcement carries `E2E-ANN-` and is ended by
 the spec and deleted by the purge, so nothing a test posts stays on the clinic's public page.
 `announcements.spec.js`.
+
+**A service may be for one sex only, and a package takes its tests' limit.** `[1.183.0]` `tests.sex_limit`
+(NULL, 'Female', 'Male'); Package E is Female-only because it holds TVS. ONE guard, `services/sexLimitGuard.js`,
+called by both `testService.attachTests` and `packageService.attachPackages`, so a new way onto a visit
+gets it by going through either. A package is absolute: refused whole for the other sex, no override. A
+single test: a patient is refused; the desk may go ahead with `sexLimitReason` (Activity Log,
+`visit_test.sex_limit_overridden`). A caller of `attachTests` passes `{ requestingUser, sexLimitReason }`, or
+is treated as a patient. `[1.185.0]` A package may also carry a limit of its own (`test_packages.sex_limit`,
+left unset): `packageSexLimit(tests, own)` counts both. `sex-limits.spec.js`.
+
+**Assumed clinic answers live in one list.** `docs/ASSUMED_CLINIC_ANSWERS.md` names each value we assumed
+for the clinic and where it lives (a setting or a seed, never code). An assumption that tunes a number is
+applied; one that would block a patient or delete data is built and left off. Add to it whenever a
+value is assumed rather than given.
+
+**PRC licences warn; they never block.** `[1.184.0]` Staff Accounts records each licence, its expiry typed from
+the card (`staff_licenses`; a signatory with no account has `user_id` NULL, and `staff_license_departments`
+says whose reports they sign). Admin's Today (`data-need="licences"`) and the release confirmation
+(`GET /results/licence-check/:category`: the department's signatories and the releaser's own) warn at 90
+and 30 days and once expired. Fixture licences carry an `E2E-` number, which the purge deletes by.
+`staff-licences.spec.js`.
 
 **No payment account published, no online booking.** `[1.153.0]` Steven's call. With no active
 `payment_methods` row and the gateway off, a patient's booking is refused 409 (HMO too; a desk booking
@@ -1560,7 +1584,7 @@ with a link to the printable document.
   - **Money comes from the summary**, never the receipt list, so "yesterday" is the whole of
     yesterday rather than "yesterday by now".
   - **Test contracts:** `data-testid="today-needs"`, each row `today-need` with `data-need`
-    (`no-tests-<visitId>`, `till`, `online`, `cash-count`, `backup`, `payment-account`, `worklist-<Category>`,
+    (`no-tests-<visitId>`, `till`, `online`, `cash-count`, `backup`, `licences`, `payment-account`, `worklist-<Category>`,
     `hmo-decisions`, `failed`), plus `today-booking`, `today-takings`,
     `today-departments`. A spec about any other screen opens it first: `helpers/auth.js`
     `openScreen` / `signInTo`.

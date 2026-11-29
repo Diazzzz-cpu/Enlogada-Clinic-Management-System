@@ -28,7 +28,7 @@ export function usePackageAdmin() {
 
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({ code: '', name: '', price: '', description: '', testIds: [] });
+  const [form, setForm] = useState({ code: '', name: '', price: '', description: '', sexLimit: '', testIds: [] });
   const [modalError, setModalError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -66,7 +66,7 @@ export function usePackageAdmin() {
 
   const openAdd = () => {
     setEditing(null);
-    setForm({ code: '', name: '', price: '', description: '', testIds: [] });
+    setForm({ code: '', name: '', price: '', description: '', sexLimit: '', testIds: [] });
     setModalError('');
     setShowModal(true);
   };
@@ -78,6 +78,7 @@ export function usePackageAdmin() {
       name: pkg.name || '',
       price: String(pkg.price ?? ''),
       description: pkg.description || '',
+      sexLimit: pkg.ownSexLimit || '',
       testIds: (pkg.tests || []).map((t) => String(t.id)),
     });
     setModalError('');
@@ -129,6 +130,8 @@ export function usePackageAdmin() {
         name: form.name.trim(),
         price: Number(form.price),
         description: form.description.trim() || null,
+        // [1.185.0] Its own limit; '' clears it.
+        sexLimit: form.sexLimit,
         testIds: form.testIds.map((id) => parseInt(id, 10)),
       };
       if (editing) await api.patch(`/packages/${editing.id}`, payload);

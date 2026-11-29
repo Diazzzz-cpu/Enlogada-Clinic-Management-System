@@ -20,7 +20,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { PNG, ensureMethod } from './helpers/payments.js';
 import { reportPart } from './helpers/reportFile.js';
 
-const API = 'http://localhost:5000/api';
+const API = `${process.env.E2E_API_URL || 'http://localhost:5000'}/api`;
 const PASSWORD = 'Password123!';
 const auth = (t) => ({ Authorization: `Bearer ${t}` });
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -34,7 +34,7 @@ test('what the screens refuse, the server refuses to anyone who skips them', asy
   const method = await ensureMethod(ctx, superAdmin);
   const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
   const labTest = tests.find((t) => t.category_name === 'Laboratory' && t.is_active);
-  const usTest = tests.find((t) => t.category_name === 'Ultrasound' && t.is_active);
+  const usTest = tests.find((t) => t.category_name === 'Ultrasound' && t.is_active && !t.sex_limit);
 
   const newPatient = async () => {
     const person = fixturePerson();

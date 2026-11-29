@@ -29,7 +29,7 @@ class TestController {
 
   async create(req, res, next) {
     try {
-      const { categoryId, name, price, preparation } = req.body;
+      const { categoryId, name, price, preparation, sexLimit } = req.body;
 
       if (!categoryId || !name || price === undefined) {
         return res.status(400).json({
@@ -40,7 +40,7 @@ class TestController {
 
       // Optional [1.24.0]. Blank and absent both mean "no preparation needed", which is the
       // common case, so they are normalised to NULL rather than to an empty instruction.
-      const test = await testService.createTest({ categoryId, name, price, preparation });
+      const test = await testService.createTest({ categoryId, name, price, preparation, sexLimit });
       return res.status(201).json({
         status: 'success',
         message: 'Test created successfully.',
@@ -54,7 +54,7 @@ class TestController {
   async update(req, res, next) {
     try {
       const { id } = req.params;
-      const { categoryId, name, price, isActive, preparation } = req.body;
+      const { categoryId, name, price, isActive, preparation, sexLimit } = req.body;
 
       if (!categoryId || !name || price === undefined) {
         return res.status(400).json({
@@ -70,6 +70,7 @@ class TestController {
         name,
         price,
         preparation,
+        sexLimit,
         isActive
       }, req.user);
       return res.status(200).json({
@@ -119,7 +120,7 @@ class TestController {
 
   async addTestsToVisit(req, res, next) {
     try {
-      const { patientVisitId, testIds, packageIds, confirmRepeatTests } = req.body;
+      const { patientVisitId, testIds, packageIds, confirmRepeatTests, sexLimitReason } = req.body;
 
       const tests = Array.isArray(testIds) ? testIds : [];
       const packages = Array.isArray(packageIds) ? packageIds : [];
@@ -134,6 +135,7 @@ class TestController {
 
       const visitTests = await testService.addTestsToVisit(patientVisitId, tests, req.user, packages, {
         confirmRepeatTests: confirmRepeatTests === true,
+        sexLimitReason,
       });
       return res.status(201).json({
         status: 'success',

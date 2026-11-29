@@ -30,7 +30,7 @@ test.describe('Survives a reload [1.173.0]', () => {
     ctx = await request.newContext();
     superAdmin = (await (await ctx.post(`${API}/auth/login`, { data: { email: 'admin@enlogada.com', password: PASSWORD } })).json()).data.token;
     await ensureMethod(ctx, superAdmin);
-    usTest = (await (await ctx.get(`${API}/tests`)).json()).data.tests.find((t) => t.category_name === 'Ultrasound' && t.is_active);
+    usTest = (await (await ctx.get(`${API}/tests`)).json()).data.tests.find((t) => t.category_name === 'Ultrasound' && t.is_active && !t.sex_limit);
   });
   test.afterAll(async () => { await ctx?.dispose(); });
 

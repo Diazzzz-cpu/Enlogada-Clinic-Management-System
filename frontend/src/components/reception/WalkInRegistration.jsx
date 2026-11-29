@@ -5,6 +5,7 @@ import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import TestPicker from '../booking/TestPicker';
 import RepeatTestPrompt from './RepeatTestPrompt';
+import SexLimitPrompt from './SexLimitPrompt';
 import ReferringPhysicianFields from '../booking/ReferringPhysicianFields';
 import api from '../../config/api';
 import { useScrollIntoViewOnSet } from '../../hooks/useScrollIntoViewOnSet';
@@ -82,6 +83,7 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
   // reply was lost before it arrived.
   const [alreadyWaiting, setAlreadyWaiting] = useState(null);
   const [repeatAsked, setRepeatAsked] = useState(null);
+  const [sexLimitAsked, setSexLimitAsked] = useState(null);
 
   const resetForm = () => {
     setNewPatient({
@@ -115,11 +117,12 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
    * between the requests also left a patient record with no visit. `asRecord` starts the visit on
    * a record already on file instead; `confirmNew` says the match on file is someone else.
    */
-  const register = async ({ asRecord = null, confirmNew = false, confirmRepeat = false } = {}) => {
+  const register = async ({ asRecord = null, confirmNew = false, confirmRepeat = false, sexLimitReason = null } = {}) => {
     setRegistrationSuccess('');
     setRegistrationError('');
     setRegistered(null);
     setRepeatAsked(null);
+    setSexLimitAsked(null);
     setIsRegistering(true);
     try {
       const vRes = await api.post('/visits', {
@@ -133,6 +136,7 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
           ? { patientId: asRecord.id }
           : { patient: newPatient, confirmNewPatient: confirmNew }),
         ...(confirmRepeat ? { confirmRepeatTests: true } : {}),
+        ...(sexLimitReason ? { sexLimitReason } : {}),
       });
       const visit = vRes.data.data.visit;
       const parts = [
@@ -159,6 +163,11 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
         // The record on file already has one of these tests today. [1.157.0]
         setPossibleDuplicate(null);
         setRepeatAsked({ message: err.response.data.message, asRecord });
+      } else if (err.response?.data?.details?.sexLimitedTests && err.response.data.details.reasonRequired) {
+        // [1.183.0] A test for the other sex: the desk may go ahead with a reason. Everything already
+        // answered (the record, a repeat) is kept for the second try.
+        setPossibleDuplicate(null);
+        setSexLimitAsked({ message: err.response.data.message, asRecord, confirmNew, confirmRepeat });
       } else if (!err.response) {
         // [1.171.0] No reply: the clinic may have registered them before the connection dropped.
         setRegistrationError('The connection dropped before the clinic answered, so this patient may already be registered. Check the connection and press Register again: if it went through, you will be told, and nothing is registered twice.');
@@ -234,6 +243,21 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
                       loading={isRegistering}
                       onConfirm={() => register({ asRecord: repeatAsked.asRecord, confirmRepeat: true })}
                       onBack={() => setRepeatAsked(null)}
+                    />
+                  </div>
+                )}
+                {sexLimitAsked && (
+                  <div className="mb-4">
+                    <SexLimitPrompt
+                      message={sexLimitAsked.message}
+                      loading={isRegistering}
+                      onConfirm={(reason) => register({
+                        asRecord: sexLimitAsked.asRecord,
+                        confirmNew: sexLimitAsked.confirmNew,
+                        confirmRepeat: sexLimitAsked.confirmRepeat,
+                        sexLimitReason: reason,
+                      })}
+                      onBack={() => setSexLimitAsked(null)}
                     />
                   </div>
                 )}
@@ -464,6 +488,7 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
                       ))}
                       disabled={isRegistering}
                       maxHeight="max-h-44"
+                      patientSex={newPatient.sex}
                     />
                   </div>
 

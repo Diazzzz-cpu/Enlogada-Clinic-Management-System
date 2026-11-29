@@ -72,7 +72,7 @@ test.describe('HMO decision trail', () => {
     const tests = (await (await apiContext.get(`${API}/tests`)).json()).data.tests;
     const pair = [
       tests.find((t) => t.category_name === 'Laboratory' && parseFloat(t.price) > 0),
-      tests.find((t) => t.category_name === 'Ultrasound' && parseFloat(t.price) > 0),
+      tests.find((t) => t.category_name === 'Ultrasound' && parseFloat(t.price) > 0 && !t.sex_limit),
     ];
 
     // An HMO claim requires the referring physician — the LOA names them. See referralService.

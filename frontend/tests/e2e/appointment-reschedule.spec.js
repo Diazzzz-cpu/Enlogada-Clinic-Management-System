@@ -23,6 +23,7 @@ const PASSWORD = 'Password123!';
 const CLIENT = { email: 'client@enlogada.com', password: PASSWORD };
 const RECEPTION = { email: 'receptionist@enlogada.com', password: PASSWORD };
 const LAB = { email: 'lab@enlogada.com', password: PASSWORD };
+const SUPER = { email: 'admin@enlogada.com', password: PASSWORD };
 
 /**
  * Two days far enough out that no other spec and no seeded demo booking competes for them.
@@ -42,9 +43,23 @@ test.describe('Appointment reschedule (API)', () => {
   let recToken;
   let labToken;
   let patientId;
+  let superToken;
+  // [1.192.0] A booking takes minutes from its window, not a seat. For "the slot is taken" to mean what
+  // it meant, this spec books 5-minute lab tests and the laboratory keeps 5 minutes per window for the
+  // spec's run: one booking fills a window. Put back to the default after.
+  let fiveMinuteLab = [];
+  let nextLab = 0;
 
-  const DAY_A = nthWorkingDay(150);
-  const DAY_B = nthWorkingDay(151);
+  // [1.192.0] A fresh pair of days for each test: a day has four arrival windows, not eighteen slots,
+  // and the tests between them claimed more than four on one day. Still two different days each time.
+  let DAY_A = nthWorkingDay(150);
+  let DAY_B = nthWorkingDay(151);
+  let dayPair = 0;
+  test.beforeEach(() => {
+    DAY_A = nthWorkingDay(150 + dayPair * 2);
+    DAY_B = nthWorkingDay(151 + dayPair * 2);
+    dayPair += 1;
+  });
 
   // Distinct slots per test, for the reason spelled out in booking-atomicity.spec.js: a dev
   // database with the cap lifted reports every slot as available however many bookings it holds,
@@ -54,7 +69,7 @@ test.describe('Appointment reschedule (API)', () => {
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
 
   const slots = async (date, token = clientToken) => {
-    const res = await ctx.get(`${API}/appointments/availability?date=${date}`, { headers: auth(token) });
+    const res = await ctx.get(`${API}/appointments/availability?date=${date}&testIds=${fiveMinuteLab[0]}`, { headers: auth(token) });
     return (await res.json()).data.slots.filter((s) => s.available);
   };
 
@@ -69,7 +84,7 @@ test.describe('Appointment reschedule (API)', () => {
   const book = async (date, time) => {
     const res = await ctx.post(`${API}/appointments`, {
       headers: auth(clientToken),
-      multipart: appointmentForm({ patientId, scheduledDate: date, scheduledTime: time, testIds: [await bookableTestId(ctx)] }),
+      multipart: appointmentForm({ patientId, scheduledDate: date, scheduledTime: time, testIds: [fiveMinuteLab[nextLab++ % fiveMinuteLab.length]] }),
     });
     expect(res.status(), 'booking setup').toBe(201);
     return (await res.json()).data.appointment;
@@ -89,9 +104,20 @@ test.describe('Appointment reschedule (API)', () => {
     labToken = await loginAs(ctx, API, LAB);
     const profiles = await ctx.get(`${API}/patients/my-profiles`, { headers: auth(clientToken) });
     patientId = selfPayProfile((await profiles.json()).data.patients).id;
+    superToken = await loginAs(ctx, API, SUPER);
+    fiveMinuteLab = (await (await ctx.get(`${API}/tests`)).json()).data.tests
+      .filter((t) => t.category_name === 'Laboratory' && t.is_active && !t.window_limit && Number(t.estimated_minutes) === 5
+        && !t.release_in_person_only)
+      .map((t) => t.id);
+    expect(fiveMinuteLab.length).toBeGreaterThan(3);
+    const room = await ctx.put(`${API}/schedule/booking-minutes/Laboratory`, { headers: auth(superToken), data: { minutesPerWindow: 5 } });
+    expect(room.status(), await room.text()).toBe(200);
   });
 
-  test.afterAll(async () => ctx.dispose());
+  test.afterAll(async () => {
+    await ctx.put(`${API}/schedule/booking-minutes/Laboratory`, { headers: auth(superToken), data: { minutesPerWindow: null } });
+    await ctx.dispose();
+  });
 
   test('a patient moves their own booking, and the reference survives', async () => {
     const from = await claimSlot(DAY_A);
@@ -146,7 +172,7 @@ test.describe('Appointment reschedule (API)', () => {
 
     const res = await move(appt.id, DAY_A, from);
     expect(res.status()).toBe(409);
-    expect((await res.json()).message).toMatch(/already at that time/i);
+    expect((await res.json()).message).toMatch(/already in that window/i);
   });
 
   test('a slot the patient already holds is refused rather than merged', async () => {

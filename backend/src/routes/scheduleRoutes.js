@@ -29,4 +29,9 @@ router.delete('/overrides/:date', verifyToken, authorizeRoles('SuperAdmin', 'Adm
 // [1.123.0] The bookings a closed or shortened day leaves without a slot, so each can be moved.
 router.get('/overrides/:date/bookings', verifyToken, authorizeRoles('SuperAdmin', 'Admin'), scheduleController.listAffectedBookings);
 
+// [1.192.0] Arrival windows: each department's minutes per window open to bookings, the rest held for
+// walk-ins. Read by staff, set by Admin and SuperAdmin, as the rest of Clinic Schedule.
+router.get('/booking-minutes', verifyToken, authorizeStaff, scheduleController.getBookingMinutes);
+router.put('/booking-minutes/:department', verifyToken, authorizeRoles('SuperAdmin', 'Admin'), scheduleController.setBookingMinutes);
+
 module.exports = router;

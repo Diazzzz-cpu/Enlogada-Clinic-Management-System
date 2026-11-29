@@ -51,7 +51,8 @@ test.describe('Booking atomicity (API)', () => {
     patientId = selfPayProfile((await profilesRes.json()).data.patients).id;
 
     const testsRes = await apiContext.get(`${API}/tests`);
-    testIds = (await testsRes.json()).data.tests.slice(0, 2).map((t) => t.id);
+    // [1.192.0] Two tests bookable in any window: a fasting test is morning only.
+    testIds = (await testsRes.json()).data.tests.filter((t) => !t.window_limit).slice(0, 2).map((t) => t.id);
 
   });
 
@@ -68,8 +69,9 @@ test.describe('Booking atomicity (API)', () => {
     await apiContext.dispose();
   });
 
-  async function freeSlot(date) {
-    const res = await apiContext.get(`${API}/appointments/availability?date=${date}`, {
+  // [1.192.0] Measured by tests when given: a window's room is minutes per department.
+  async function freeSlot(date, forTests = null) {
+    const res = await apiContext.get(`${API}/appointments/availability?date=${date}${forTests ? `&testIds=${forTests.join(',')}` : ''}`, {
       headers: { Authorization: `Bearer ${clientToken}` }
     });
     return (await res.json()).data.slots.filter((s) => s.available);
@@ -110,9 +112,10 @@ test.describe('Booking atomicity (API)', () => {
 
   async function claimSlot() {
     const [slots, held] = await Promise.all([freeSlot(BOOKING_DATE), heldTimes()]);
-    const slot = slots.find((s) => !claimed.has(s.time) && !held.has(String(s.time).slice(0, 5)));
+    // [1.192.0] Keyed by date and time: with four windows a day, a run claimed every time on every day.
+    const slot = slots.find((s) => !claimed.has(`${BOOKING_DATE} ${s.time}`) && !held.has(String(s.time).slice(0, 5)));
     expect(slot, `no slot left on ${BOOKING_DATE} that this run has not used and this patient does not already hold`).toBeTruthy();
-    claimed.add(slot.time);
+    claimed.add(`${BOOKING_DATE} ${slot.time}`);
     return slot.time;
   }
 
@@ -376,7 +379,7 @@ test.describe('Booking atomicity (API)', () => {
 
     const res = await apiContext.post(`${API}/appointments`, {
       headers: { Authorization: `Bearer ${clientToken}` },
-      multipart: appointmentForm({ patientId, scheduledDate: yesterday, scheduledTime: '09:00', testIds }),
+      multipart: appointmentForm({ patientId, scheduledDate: yesterday, scheduledTime: '08:00', testIds }),
     });
     expect(res.status()).toBe(400);
     expect((await res.json()).message).toMatch(/already passed|from today onwards/i);
@@ -421,6 +424,13 @@ test.describe('Booking atomicity (API)', () => {
    */
   test('an unpaid self-pay booking holds its slot, then releases it when the hold lapses', async () => {
     const target = await claimSlot();
+    // [1.192.0] One booking fills a window only when the window holds just that: each department
+    // this booking needs keeps exactly its minutes for the test, and is put back afterwards.
+    const superToken = (await (await apiContext.post(`${API}/auth/login`, { data: { email: 'admin@enlogada.com', password: 'Password123!' } })).json()).data.token;
+    const needed = (await (await apiContext.get(`${API}/appointments/availability?date=${BOOKING_DATE}&testIds=${testIds.join(',')}`, { headers: { Authorization: `Bearer ${clientToken}` } })).json()).data.minutesNeeded;
+    const setRoom = (dept, minutes) => apiContext.put(`${API}/schedule/booking-minutes/${dept}`, { headers: { Authorization: `Bearer ${superToken}` }, data: { minutesPerWindow: minutes } });
+    for (const [dept, m] of Object.entries(needed)) expect((await setRoom(dept, m)).status()).toBe(200);
+    try {
 
     const booked = await book({ scheduledTime: target, testIds });
     expect(booked.status()).toBe(201);
@@ -432,7 +442,7 @@ test.describe('Booking atomicity (API)', () => {
     holdSlot(appointment.id);
 
     // Client 2's view: the slot is taken while Client 1 is paying. This half worked before.
-    const whileHeld = await freeSlot(BOOKING_DATE);
+    const whileHeld = await freeSlot(BOOKING_DATE, testIds);
     expect(whileHeld.some((s) => s.time === target),
       'the slot must be held while the patient is paying').toBe(false);
 
@@ -441,7 +451,7 @@ test.describe('Booking atomicity (API)', () => {
 
     // The assertion that fails against the old code: the slot is offered again, immediately,
     // with no job having run.
-    const afterLapse = await freeSlot(BOOKING_DATE);
+    const afterLapse = await freeSlot(BOOKING_DATE, testIds);
     expect(afterLapse.some((s) => s.time === target),
       'a lapsed hold must return the slot').toBe(true);
 
@@ -451,6 +461,9 @@ test.describe('Booking atomicity (API)', () => {
     expect([200, 201]).toContain(client2.status());
     // The abandoned booking itself is removed by the sweep a few minutes later [1.131.0]
     // (unpaid-expiry.spec.js); the slot never waited for it, which is the point here.
+    } finally {
+      for (const dept of Object.keys(needed)) await setRoom(dept, null);
+    }
   });
 
   // Payment first [1.132.0]: an HMO booking's approval is its payment, so while the claim waits it

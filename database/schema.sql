@@ -537,9 +537,15 @@ CREATE TABLE tests (
     sex_limit VARCHAR(6),
     -- Given at the clinic only: never in the portal, never emailed. [1.188.0] HIV Screening (RA 11166).
     release_in_person_only BOOLEAN NOT NULL DEFAULT FALSE,
+    -- [1.192.0] How long the test takes, for booking capacity and for telling a patient how long
+    -- their tests take; and which arrival windows it may be booked in (morning, or the first only).
+    estimated_minutes SMALLINT,
+    window_limit VARCHAR(10),
     CONSTRAINT fk_tests_category FOREIGN KEY (category_id) REFERENCES test_categories(id),
     CONSTRAINT chk_tests_price CHECK (price >= 0),
     CONSTRAINT chk_tests_sex_limit CHECK (sex_limit IN ('Female', 'Male')),
+    CONSTRAINT chk_tests_estimated_minutes CHECK (estimated_minutes IS NULL OR estimated_minutes BETWEEN 1 AND 480),
+    CONSTRAINT chk_tests_window_limit CHECK (window_limit IS NULL OR window_limit IN ('morning', 'first')),
     CONSTRAINT uq_tests_category_name UNIQUE (category_id, name)
 );
 
@@ -1091,6 +1097,18 @@ CREATE TABLE clinic_settings (
     updated_by INT,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_clinic_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+-- [1.192.0] Arrival windows: per department, the minutes of a full window open to bookings. No row: the
+-- booking share of each window (clinic_settings.booking_share_percent, 40), the rest held for walk-ins.
+CREATE TABLE window_booking_minutes (
+    category_id INT PRIMARY KEY,
+    minutes_per_window SMALLINT NOT NULL,
+    updated_by INT,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_window_booking_minutes_category FOREIGN KEY (category_id) REFERENCES test_categories(id) ON DELETE CASCADE,
+    CONSTRAINT fk_window_booking_minutes_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT chk_window_booking_minutes CHECK (minutes_per_window BETWEEN 0 AND 1440)
 );
 CREATE INDEX IF NOT EXISTS idx_cash_counts_date ON cash_counts (business_date, counted_at);
 

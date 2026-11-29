@@ -53,7 +53,7 @@ test.describe('Survives a reload [1.173.0]', () => {
       const dialog = await openBooking(page);
       const date = nthWorkingDay(249);
       await dialog.locator('#slotpicker-label').fill(date);
-      await dialog.locator('[data-testid="slot-09:00"]').click();
+      await dialog.locator('[data-testid="slot-08:00"]').click();
       await dialog.getByRole('checkbox').first().check();
       await attachDoctorRequest(dialog);
       await page.waitForTimeout(800); // the draft is written a moment after the last change
@@ -64,7 +64,7 @@ test.describe('Survives a reload [1.173.0]', () => {
       await expect(back.getByAltText("The doctor's request you attached"), 'with the photo').toBeVisible();
       await back.getByRole('button', { name: /^1\. / }).click();
       await expect(back.locator('#slotpicker-label')).toHaveValue(date);
-      await expect(back.locator('[data-testid="slot-09:00"]')).toHaveAttribute('aria-pressed', 'true');
+      await expect(back.locator('[data-testid="slot-08:00"]')).toHaveAttribute('aria-pressed', 'true');
       await expect(back.getByRole('checkbox').first()).toBeChecked();
 
       // And it books, the restored photo with it.
@@ -85,7 +85,7 @@ test.describe('Survives a reload [1.173.0]', () => {
     const p = await newPatient();
     const booked = await ctx.post(`${API}/appointments`, {
       headers: auth(p.token),
-      multipart: appointmentForm({ patientId: p.patient.id, scheduledDate: nthWorkingDay(250), scheduledTime: '09:00', testIds: [usTest.id] }),
+      multipart: appointmentForm({ patientId: p.patient.id, scheduledDate: nthWorkingDay(250), scheduledTime: '08:00', testIds: [usTest.id] }),
     });
     const appt = (await booked.json()).data.appointment;
     const visitId = appt.patient_visit_id;

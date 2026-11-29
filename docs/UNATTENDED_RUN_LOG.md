@@ -93,3 +93,36 @@ fixture surname as a leak (flagged once in a full run, not repeated; likely a po
 - Before the rule began: 131 failed across 38 files; after the spec changes, 344/347 in those files and
   then the clean full run above.
 - Purged after each run.
+
+## Phase 3a: arrival windows, backend and rules [1.192.0]
+- Backup before the migration: enlogada-2026-11-29-2029.dump. `migrateArrivalWindows.js` ran: 62 tests
+  given an estimate, every brief name matched, no name ambiguous; window limits on FBS, Lipid Profile,
+  Cholesterol only (morning) and OGTT 75g (first window). Three inactive tests the brief does not name
+  (Abdominal Ultrasound, Breast Ultrasound, 12 Lead ECG) use the department default.
+- Bookings already made (answer 6): the dry run counted 1 from today on; moved with --confirm
+  (APT-A5B07B128D93, 2026-11-30, 14:00 to 13:00), held_until untouched.
+- Missed-booking email: by date, unaffected. Reminders: timed from scheduled_time, now the window's
+  start (the evening before, or halfway). Unpaid sweep: a hold ends by the booking's start, now the
+  window's start, so a self-pay booking's time to pay and an HMO decision are due by the window's start.
+- What happens to slot_interval_minutes and max_concurrent_bookings: the first is no longer read; the
+  second means only "takes bookings" (0 is walk-ins only), on the weekly pattern and on overrides alike.
+- Known gap, not fixed: a change of a day's opening time can leave a booking that is inside the new hours
+  but no longer at a window's start; Clinic Schedule does not list it as stranded, and the screens say
+  "From 10:00 AM" for it.
+- Moved into 3a from 3b, because 3a changed what availability means: the new SlotPicker (windows,
+  measured by the tests chosen or the booking moved) and the booking emails' window wording.
+- Specs changed because the rule changed: times that are no window's start moved to one (09:00 → 08:00,
+  09:30 → 10:00, 14:00/11:00 → 15:00/13:00) in about 12 specs; "seats" tests (at-the-same-moment,
+  process-rules, appointment-reschedule, booking-atomicity's hold test, patient-what-ifs' two races) set
+  a department's booking minutes to exactly N bookings and put them back; claimed slots keyed by date
+  and time; bookableTestId and booking-atomicity's tests leave out tests with a window limit; message
+  assertions follow the new sentences ("already in that window", "window is full", "closes 1 hour
+  before a window opens"); clinic-schedule's "bookings per slot" field became "takes bookings".
+- Backend unit 293/293; frontend unit 372/372; lint clean; schema 42 tables, 409 columns, 166 indexes,
+  394 constraints, zero differences.
+- Full E2E on a purged database: 867 passed, 3 failed, 3 skipped (23.5 m). The 3 (two old slot ids in
+  phone-dialogs and survives-reload; a race test whose day another test had booked) were fixed and pass
+  on their own (patient-what-ifs 17/17; phone-dialogs, survives-reload, phone-layout 46/46). The full
+  run was not repeated; 3b's covers them. check:widths deferred to the end of 3b, which changes the same
+  screens.
+- FINISHED, merged into main as 70d410b.

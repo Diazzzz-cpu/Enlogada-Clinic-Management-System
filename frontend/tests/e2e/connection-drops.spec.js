@@ -68,7 +68,7 @@ test.describe('When the connection drops [1.171.0]', () => {
     const p = await newPatientAccount();
     const res = await ctx.post(`${API}/appointments`, {
       headers: auth(p.token),
-      multipart: appointmentForm({ patientId: p.patient.id, scheduledDate: nthWorkingDay(dayNumber), scheduledTime: '09:00', testIds: [usTest.id] }),
+      multipart: appointmentForm({ patientId: p.patient.id, scheduledDate: nthWorkingDay(dayNumber), scheduledTime: '08:00', testIds: [usTest.id] }),
     });
     expect(res.status(), await res.text()).toBe(201);
     return { ...p, appt: (await res.json()).data.appointment };

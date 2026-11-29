@@ -6,8 +6,8 @@ const { formatTime12 } = require('../constants/clockFormat');
 const { isStaffUser } = require('../constants/roles');
 const { assertNoRepeat } = require('./repeatTestGuard');
 const paymentGatewayService = require('./paymentGatewayService');
-const { OCCUPIES_SLOT, BOOKING_NOTICE_MINUTES } = require('../constants/slotHold');
-const { minuteOfDay, isTooSoon, earliestSlotToday, noticeLabel } = require('../utils/bookingNotice');
+const { BOOKING_NOTICE_MINUTES } = require('../constants/slotHold');
+const { minuteOfDay, isTooSoon, noticeLabel } = require('../utils/bookingNotice');
 const appointmentRepository = require('../repositories/appointmentRepository');
 const patientRepository = require('../repositories/patientRepository');
 const visitRepository = require('../repositories/visitRepository');
@@ -33,6 +33,8 @@ const appointmentEmailService = require('./appointmentEmailService');
 const logger = require('../config/logger');
 const { assertReferralIfRequired, assertDoctorRequestIfRequired, normaliseReferral } = require('./referralService');
 const accountHolderGuard = require('./accountHolderGuard');
+const arrivalWindowService = require('./arrivalWindowService');
+const { windowLabel } = require('../utils/arrivalWindows');
 
 async function assertClientOwnsPatient(requestingUser, patientId) {
   if (!requestingUser?.roles?.includes('Client')) return; // staff roles are not ownership-restricted
@@ -113,20 +115,23 @@ async function assertSlotWithinOperatingHours(scheduledDate, scheduledTime) {
   if (requested < day.openMinutes || requested >= day.closeMinutes) {
     fail('The selected time is outside clinic operating hours.');
   }
-  if ((requested - day.openMinutes) % day.interval !== 0) {
-    fail(`Choose one of the times offered: appointments start every ${day.interval} minutes from ${minutesToTime(day.openMinutes)}.`, 400);
+  // [1.192.0] A booking is for an arrival window, stored as the window's start.
+  const { windows } = await arrivalWindowService.windowsFor(day);
+  if (!windows.some((w) => w.start === requested)) {
+    fail(`Choose one of the arrival windows offered: ${windows.map((w) => windowLabel(w)).join(', ')}.`, 400);
   }
+  // [1.192.0] Booking closes an hour before the window opens (the notice, [1.144.0]).
   if (scheduledDate === todayLocalDateString()) {
     const nowMinute = minuteOfDay(new Date());
     if (isTooSoon(requested, nowMinute, BOOKING_NOTICE_MINUTES)) {
-      const next = earliestSlotToday({ nowMinute, noticeMinutes: BOOKING_NOTICE_MINUTES, ...day });
-      const notice = `Bookings are made at least ${noticeLabel(BOOKING_NOTICE_MINUTES)} ahead.`;
-      fail(next === null
-        ? `${notice} There are no more times today. Choose another day.`
-        : `${notice} The earliest time today is ${formatTime12(minutesToTime(next))}.`);
+      const next = windows.find((w) => !isTooSoon(w.start, nowMinute, BOOKING_NOTICE_MINUTES));
+      const notice = `Booking closes ${noticeLabel(BOOKING_NOTICE_MINUTES)} before a window opens.`;
+      fail(!next
+        ? `${notice} There are no more windows today. Choose another day, or come in as a walk-in.`
+        : `${notice} The next window you can book today is ${windowLabel(next)}.`);
     }
   }
-  return { max_concurrent_bookings: day.maxConcurrent };
+  return { max_concurrent_bookings: day.maxConcurrent, day };
 }
 
 // appointments.reschedule_reason is VARCHAR(500). [1.105.0]
@@ -296,7 +301,7 @@ class AppointmentService {
    * A per-date override wins over the weekday pattern, which is how a public holiday closes or a
    * Saturday runs shorter hours without anybody editing the weekly schedule.
    */
-  async getAvailableSlots(date) {
+  async getAvailableSlots(date, { testIds = [], packageIds = [], appointmentId = null, requestingUser = null } = {}) {
     // A day that has already passed is closed, whatever the operating hours say. [1.33.0]
     //
     // Without this the grid came back fully open for any past date: `isPast` below is scoped to
@@ -335,33 +340,50 @@ class AppointmentService {
       };
     }
 
-    const openMinutes = day.openMinutes;
-    const closeMinutes = day.closeMinutes;
-    const interval = day.interval;
-    const maxConcurrent = day.maxConcurrent;
-
-    const bookings = await scheduleRepository.countBookingsByTimeForDate(date);
-    const bookedCounts = {};
-    bookings.forEach(b => {
-      bookedCounts[minutesToTime(timeToMinutes(b.scheduled_time))] = b.cnt;
-    });
-
     const isToday = date === todayLocalDateString();
     const nowMinute = minuteOfDay(new Date());
 
-    // [1.144.0] Today, a time less than the booking notice away (an hour) is not offered, and
-    // says why (`tooSoon`), so the screen can tell "too soon" from "taken".
-    const slots = [];
-    for (let m = openMinutes; m < closeMinutes; m += interval) {
-      const time = minutesToTime(m);
-      const bookedCount = bookedCounts[time] || 0;
-      const tooSoon = isToday && isTooSoon(m, nowMinute, BOOKING_NOTICE_MINUTES);
-      slots.push({ time, available: bookedCount < maxConcurrent && !tooSoon, ...(tooSoon && { tooSoon: true }) });
+    // [1.192.0] One entry per ARRIVAL WINDOW, in the slots array's shape (time, available, tooSoon),
+    // with its end, label and status ("available", "almost", "full", or "not_offered" when a test on
+    // the booking rules it out). Given the tests (or, moving a booking, the booking), a window is
+    // measured against what they need in each department; without them, it is offered while any
+    // department has room, and booking asks again with the real tests.
+    // [1.144.0] Today, a window less than the booking notice away (an hour) is not offered (`tooSoon`).
+    let demand = null;
+    let exclude = null;
+    if (appointmentId) {
+      const moving = await appointmentRepository.findById(appointmentId);
+      // Only the booking's own account, or staff, may measure the windows by it: it names the
+      // departments a patient's visit needs.
+      const mayRead = moving && (isStaffUser(requestingUser)
+        || await assertClientOwnsPatient(requestingUser, moving.patient_id).then(() => true, () => false));
+      if (mayRead) {
+        demand = await arrivalWindowService.demandOf({ visitId: moving.patient_visit_id });
+        exclude = moving.id;
+      }
+    } else if ((testIds || []).length || (packageIds || []).length) {
+      demand = await arrivalWindowService.demandOf({ testIds, packageIds });
     }
+    const { settings, windows } = await arrivalWindowService.describeWindows({
+      date, day, demand, excludeAppointmentId: exclude,
+      isTooSoon: (start) => isToday && isTooSoon(start, nowMinute, BOOKING_NOTICE_MINUTES),
+    });
 
     // `note` rides along on an OPEN day too: "Half day — staff training" is exactly the sort of
     // thing a patient should read before choosing a time, not after arriving.
-    return { date, isOpen: true, slots, note: day.note, noticeMinutes: BOOKING_NOTICE_MINUTES };
+    return {
+      date,
+      isOpen: true,
+      slots: windows,
+      note: day.note,
+      noticeMinutes: BOOKING_NOTICE_MINUTES,
+      windowMinutes: settings.windowMinutes,
+      ...(demand && {
+        minutesNeeded: demand.needed,
+        duration: arrivalWindowService.durationLabel(demand.totalMinutes),
+        windowRule: demand.limits.includes('first') ? 'first_window_only' : demand.limits.includes('morning') ? 'morning_only' : null,
+      }),
+    };
   }
 
   // Books an appointment and everything that belongs to it in ONE transaction.
@@ -501,14 +523,15 @@ class AppointmentService {
           // [1.170.0] The visit's lock before asking whether it is paid, as taking payment does.
           if (adding) await visitRepository.lockVisit(existing.patient_visit_id);
           if (adding && await paymentRepository.hasPaidPayment(existing.patient_visit_id)) {
-            const error = new Error('This booking has already been paid, so its tests are final. Book another day for the extra tests.');
+            // [1.192.0] Names the other ways, not "another day": another window that day will do.
+            const error = new Error('This booking has already been paid, so its tests are final. Book the extra tests in another window, or come in as a walk-in for them.');
             error.statusCode = 409;
             throw error;
           }
           // [1.151.0] Nor under a payment already sent: the bill is locked while a proof waits
           // (services/billLock.js), and this path went round it. 190 sent, 890 recorded.
           if (adding && await paymentSubmissionRepository.findPendingForVisit(existing.patient_visit_id)) {
-            const error = new Error('Your payment for this booking is waiting to be checked, so its tests cannot change. Book another time for the extra tests.');
+            const error = new Error('Your payment for this booking is waiting to be checked, so its tests cannot change. Book the extra tests in another window, or come in as a walk-in for them.');
             error.statusCode = 409;
             throw error;
           }
@@ -547,16 +570,13 @@ class AppointmentService {
           });
         }
 
-        const { rows } = await db.query(
-          `SELECT COUNT(*)::int AS cnt FROM appointments
-            WHERE scheduled_date = $1 AND scheduled_time = $2 AND ${OCCUPIES_SLOT()}`,
-          [scheduledDate, scheduledTime]
-        );
-        if (rows[0].cnt >= hours.max_concurrent_bookings) {
-          const error = new Error('This time slot is no longer available. Please select a different time.');
-          error.statusCode = 409;
-          throw error;
-        }
+        // [1.192.0] Room in the window, department by department: a package draws on every department
+        // it touches, and the window is refused when any of them lacks the minutes. Walk-ins are never
+        // measured against this: it is the bookings' share of each window.
+        await arrivalWindowService.assertRoom({
+          date: scheduledDate, day: hours.day, time: scheduledTime,
+          demand: await arrivalWindowService.demandOf({ testIds, packageIds }),
+        });
 
         // 3b. [1.146.0] Checked before anything is written: a senior's age, the ID number, the photo.
         if (discountClaim) {
@@ -956,7 +976,7 @@ class AppointmentService {
     // ask for its own time again, since it no longer holds it (restartLapsedHold, below).
     const holdLapsed = appointment.held_until && new Date(appointment.held_until) <= new Date();
     if (!holdLapsed && previous.date === scheduledDate && previous.time === String(scheduledTime).slice(0, 5)) {
-      const error = new Error('This booking is already at that time. Choose a different date or time.');
+      const error = new Error('This booking is already in that window. Choose a different date or window.');
       error.statusCode = 409;
       throw error;
     }
@@ -975,7 +995,7 @@ class AppointmentService {
         patientId: appointment.patient_id, scheduledDate, scheduledTime,
       });
       if (clash && clash.id !== appointment.id) {
-        const error = new Error('This patient already has a booking at that time.');
+        const error = new Error('This patient already has a booking in that window.');
         error.statusCode = 409;
         throw error;
       }
@@ -997,14 +1017,12 @@ class AppointmentService {
 
       // Excluding itself, so moving to a different date at the same time of day is not blocked
       // by its own row.
-      const taken = await appointmentRepository.countActiveInSlot({
-        scheduledDate, scheduledTime, excludeId: appointment.id,
+      // [1.192.0] Room in the new window for this booking's own tests, not counting itself.
+      await arrivalWindowService.assertRoom({
+        date: scheduledDate, day: hours.day, time: scheduledTime,
+        demand: await arrivalWindowService.demandOf({ visitId: appointment.patient_visit_id }),
+        excludeAppointmentId: appointment.id,
       });
-      if (taken >= hours.max_concurrent_bookings) {
-        const error = new Error('This time slot is no longer available. Please select a different time.');
-        error.statusCode = 409;
-        throw error;
-      }
 
       let moved = await appointmentRepository.updateSchedule(id, { scheduledDate, scheduledTime, reason: why });
 
@@ -1111,6 +1129,20 @@ class AppointmentService {
     }
     const bookedFor = formatDateOnly(appointment.scheduled_date);
     const today = todayLocalDateString();
+    // [1.192.0] Check-in from the window's opening onward, when the clinic turns it on
+    // (clinic_settings.check_in_from_window_start; built and left off, since it turns a patient away at
+    // the desk and [1.124.0] checks in a booking for another day). A patient after their window is
+    // served that day either way.
+    if (status === 'Confirmed' && appointment.status === 'Pending' && bookedFor >= today) {
+      const settings = await arrivalWindowService.settings();
+      if (settings.checkInFromWindowStart) {
+        const window = await arrivalWindowService.windowOf(await resolveDay(bookedFor), appointment.scheduled_time);
+        const opensAt = window ? window.start : timeToMinutes(appointment.scheduled_time);
+        if (bookedFor > today || minuteOfDay(new Date()) < opensAt) {
+          refuse(`This booking's window opens ${bookedFor > today ? `on ${bookedFor} ` : ''}at ${formatTime12(minutesToTime(opensAt))}. Check the patient in from then, or start a walk-in visit.`);
+        }
+      }
+    }
     // [1.130.0] A booking whose time to pay ran out released its slot ([1.123.0]), and someone else
     // may hold that slot now. Checking it in would seat two patients in one slot; the patient who
     // comes anyway is a walk-in.

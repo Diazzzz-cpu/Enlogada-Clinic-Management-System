@@ -137,6 +137,8 @@ node src/scripts/migrateOneAdultPerAccount.js    # [1.187.0] patients.account_co
 node src/scripts/accountTransition.js            # [1.187.0] dry run: owners it would mark, adults given notice. --confirm BEGINS the one-adult rule
 node src/scripts/migrateClinicOnlyResults.js     # [1.188.0] tests.release_in_person_only, HIV Screening TRUE (--rollback drops it)
 node src/scripts/migratePortalTour.js            # [1.189.0] users.tour_seen_at (--rollback drops it)
+node src/scripts/migrateArrivalWindows.js        # [1.192.0] tests.estimated_minutes + window_limit, window_booking_minutes, 5 settings (--rollback reverses it)
+node src/scripts/moveBookingsToWindows.js        # [1.192.0] dry run; --confirm moves each booking from today on to its window's start (--rollback puts each back)
 
 # Clear accumulated E2E/fixture traffic, keeping reference data and seeded accounts.
 # Dry-run by default; --confirm actually deletes. Refuses to run under NODE_ENV=production.
@@ -313,6 +315,8 @@ QR on a phone's screen cannot be scanned by that phone, and GCash's own way is Q
 saved image. Open GCash only OPENS the app (an Android intent with a Play Store fallback,
 `gcash://` on iPhone); nothing can hand GCash the amount and recipient from a personal QR. That
 takes the gateway. The published QR is the clinic's real InstaPay card, shown at its own shape.
+
+**A booking is for an arrival window, not a time.** `[1.192.0]` Two-hour windows from opening, skipping the lunch gap (weekdays 8-10, 10-12, 1-3, 3-5; Saturday 8-10, 10-12; `arrival_window_minutes`, `lunch_start`, `lunch_end` in `clinic_settings`), cut by `utils/arrivalWindows.js` (mirrored in `lib/arrivalWindows.js`, held to it by a test) from `resolveDay`, so an override clips them. `scheduled_time` stores the window's start and nothing else is accepted. Room is minutes per department (`services/arrivalWindowService.js`, `utils/visitMinutes.js`: ultrasound and X-ray add up, the lab is its longest test plus 2 a further test): `window_booking_minutes` per department, else `booking_share_percent` (40) of the window, the rest for walk-ins, who are never measured. A package draws on every department it touches; a test's `window_limit` (morning, first) and a package's strictest test rule out windows. `max_concurrent_bookings` now means only "takes bookings" (0: walk-ins only); `slot_interval_minutes` is not read. Availability keeps its `slots` array, one per window, measured by `testIds`/`packageIds` or the booking being moved (`appointmentId`); without them a window is offered while any department has room. A spec that needs "one booking fills it" sets that department's minutes with `PUT /schedule/booking-minutes/:department` and puts them back (`null`); a spec that claims windows keys them by date and time; `bookableTestId` leaves out tests with a window limit. Check-in from the window's opening is built and off (`check_in_from_window_start`).
 
 **A booking needs an hour's notice.** `[1.144.0]` Steven booked 11:00 at 11:00 and it went
 through: the server refused only a slot whose start had passed, so 10:59 for 11:00 was accepted,

@@ -11,7 +11,9 @@ const db = require('../config/database');
  */
 const ARCHIVE_ACTIONS = ['patient_type.private_retired', 'result.measurements_archived', 'clinic.signatory_archived', 'result.critical_flag_retired',
   // [1.176.0] migrateAnnouncements.js --rollback
-  'announcement.archived'];
+  'announcement.archived',
+  // [1.192.0] moveBookingsToWindows.js: each booking's time before it moved to its window's start
+  'appointment.moved_to_window'];
 
 class AuditRepository {
   async create({ actorId, actorName, action, entityType, entityId, description }) {

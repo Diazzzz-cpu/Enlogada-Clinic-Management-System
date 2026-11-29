@@ -122,6 +122,43 @@ export default function ServiceFormDialog({ catalogue }) {
               </p>
             </div>
 
+            {/* [1.192.0] How long it takes, for booking capacity and for telling a patient how long their
+                tests take; and which arrival windows it can be booked in. */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-gray-700" htmlFor="servicescatalog-minutes">Estimated time (minutes)</label>
+                <Input
+                  id="servicescatalog-minutes"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={480}
+                  step={1}
+                  value={catalogue.form.estimatedMinutes ?? ''}
+                  onChange={(e) => catalogue.setForm({ ...catalogue.form, estimatedMinutes: e.target.value })}
+                  className="rounded-xl"
+                />
+                <p className="m-0 text-fine text-slate-500">Empty uses the department&apos;s usual time. A booking takes this from its window&apos;s minutes.</p>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-gray-700" htmlFor="servicescatalog-window-limit">When it can be booked</label>
+                <Select
+                  value={catalogue.form.windowLimit || 'any'}
+                  onValueChange={(val) => catalogue.setForm({ ...catalogue.form, windowLimit: val === 'any' ? '' : val })}
+                >
+                  <SelectTrigger className="rounded-xl" id="servicescatalog-window-limit">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="any">Any window</SelectItem>
+                    <SelectItem value="morning">Morning windows only</SelectItem>
+                    <SelectItem value="first">The first window only</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="m-0 text-fine text-slate-500">For a fasting test. A package holding it takes the same rule.</p>
+              </div>
+            </div>
+
             {/* [1.188.0] A result given at the clinic only: never in the portal, never emailed. */}
             <label className="flex cursor-pointer items-start gap-2 pt-1" htmlFor="servicescatalog-clinic-only">
               <input

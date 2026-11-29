@@ -94,7 +94,7 @@ test.describe('once the rule has begun', () => {
     const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
     const booking = await ctx.post(`${API}/appointments`, {
       headers: auth(token),
-      multipart: appointmentForm({ patientId: child.id, scheduledDate: date, scheduledTime: '09:00', testIds: [tests.find((t) => t.name === 'Urinalysis').id] }, { doctorRequest: false }),
+      multipart: appointmentForm({ patientId: child.id, scheduledDate: date, scheduledTime: '08:00', testIds: [tests.find((t) => t.name === 'Urinalysis').id] }, { doctorRequest: false }),
     });
     expect(booking.status()).toBe(403);
     expect((await booking.json()).message).toMatch(/18 or over/);

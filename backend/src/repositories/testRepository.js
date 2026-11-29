@@ -47,27 +47,35 @@ class TestRepository {
 
   // `preparation` is normalised to NULL when blank [1.24.0]: an empty string and "no preparation
   // needed" mean the same thing, and only one of them renders as nothing at all.
-  async createTest({ categoryId, name, price, preparation = null, sexLimit = null, releaseInPersonOnly = false }) {
+  async createTest({
+    categoryId, name, price, preparation = null, sexLimit = null, releaseInPersonOnly = false,
+    estimatedMinutes = null, windowLimit = null,
+  }) {
     const queryText = `
-      INSERT INTO tests (category_id, name, price, preparation, sex_limit, release_in_person_only)
-      VALUES ($1, $2, $3, NULLIF(TRIM($4), ''), $5, $6)
+      INSERT INTO tests (category_id, name, price, preparation, sex_limit, release_in_person_only, estimated_minutes, window_limit)
+      VALUES ($1, $2, $3, NULLIF(TRIM($4), ''), $5, $6, $7, $8)
       RETURNING *
     `;
-    const result = await db.query(queryText, [categoryId, name, price, preparation, sexLimit, releaseInPersonOnly]);
+    const result = await db.query(queryText, [categoryId, name, price, preparation, sexLimit, releaseInPersonOnly, estimatedMinutes, windowLimit]);
     return result.rows[0];
   }
 
-  // Writes every column. testService.updateTest decides what an omitted field keeps. [1.183.0] sex_limit too.
-  async updateTest(id, { categoryId, name, price, isActive, preparation = null, sexLimit = null, releaseInPersonOnly = false }) {
+  // Writes every column. testService.updateTest decides what an omitted field keeps. [1.183.0] sex_limit too,
+  // [1.192.0] and estimated_minutes and window_limit.
+  async updateTest(id, {
+    categoryId, name, price, isActive, preparation = null, sexLimit = null, releaseInPersonOnly = false,
+    estimatedMinutes = null, windowLimit = null,
+  }) {
     const queryText = `
       UPDATE tests
       SET category_id = $1, name = $2, price = $3, is_active = $4,
           preparation = NULLIF(TRIM($5), ''), sex_limit = $6, release_in_person_only = $7,
+          estimated_minutes = $8, window_limit = $9,
           updated_at = CURRENT_TIMESTAMP
-      WHERE id = $8
+      WHERE id = $10
       RETURNING *
     `;
-    const result = await db.query(queryText, [categoryId, name, price, isActive, preparation, sexLimit, releaseInPersonOnly, id]);
+    const result = await db.query(queryText, [categoryId, name, price, isActive, preparation, sexLimit, releaseInPersonOnly, estimatedMinutes, windowLimit, id]);
     return result.rows[0];
   }
 

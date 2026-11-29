@@ -439,6 +439,9 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
                               onDateChange={(d) => setBookingData({ ...bookingData, scheduledDate: d, scheduledTime: '' })}
                               onTimeChange={(t) => setBookingData({ ...bookingData, scheduledTime: t })}
                               refreshKey={slotsRefreshKey}
+                              // [1.192.0] Each window is measured against the tests chosen.
+                              testIds={bookingData.testIds}
+                              packageIds={bookingData.packageIds}
                             />
 
                             {/* The SAME picker reception uses. [1.54.0] This dialog carried its own

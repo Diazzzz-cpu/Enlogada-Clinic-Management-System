@@ -31,6 +31,7 @@ test.describe('What a patient found [1.151.0]', () => {
   let admin;
   let method;
   let labTestId;
+  let superAdmin;
   let otherTestId;
 
   test.beforeAll(async () => {
@@ -38,12 +39,26 @@ test.describe('What a patient found [1.151.0]', () => {
     cashier = await loginAs(ctx, CREDS.cashier);
     desk = await loginAs(ctx, CREDS.receptionist);
     admin = await loginAs(ctx, CREDS.admin);
-    method = await ensureMethod(ctx, await loginAs(ctx, CREDS.superadmin));
+    superAdmin = await loginAs(ctx, CREDS.superadmin);
+    method = await ensureMethod(ctx, superAdmin);
     labTestId = await bookableTestId(ctx);
     const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
     otherTestId = tests.find((t) => t.category_name === 'Ultrasound' && t.is_active && !t.sex_limit).id;
   });
   test.afterAll(async () => { await ctx?.dispose(); });
+
+  // [1.192.0] A window's room is minutes per department. For a rival's one booking to fill the window a
+  // patient chose, the laboratory keeps exactly one booking of that test per window; put back after.
+  const labRoomForOne = async () => {
+    const test = (await (await ctx.get(`${API}/tests`)).json()).data.tests.find((t) => t.id === labTestId);
+    const res = await ctx.put(`${API}/schedule/booking-minutes/Laboratory`, {
+      headers: { Authorization: `Bearer ${superAdmin}` }, data: { minutesPerWindow: Number(test?.estimated_minutes) || 5 },
+    });
+    expect(res.status(), await res.text()).toBe(200);
+  };
+  const labRoomAsUsual = () => ctx.put(`${API}/schedule/booking-minutes/Laboratory`, {
+    headers: { Authorization: `Bearer ${superAdmin}` }, data: { minutesPerWindow: null },
+  });
 
   // [1.187.0] The account's own profile ("This is me"), named as the account is, so a test asking for a
   // first name gets an account by that name.
@@ -249,7 +264,7 @@ test.describe('What a patient found [1.151.0]', () => {
       headers: auth(owner.token), data: { scheduledDate: slot.date, scheduledTime: slot.time, reason: 'Schedule conflict' },
     });
     expect(res.status()).toBe(409);
-    expect((await res.json()).message).toMatch(/already at that time/i);
+    expect((await res.json()).message).toMatch(/already in that window/i);
     expect((await mine(owner, appointment.id)).reschedule_reason, 'and no reason was recorded').toBeFalsy();
   });
 
@@ -387,17 +402,22 @@ test.describe('What a patient found [1.151.0]', () => {
     await dialog.getByLabel('Schedule conflict').check();
 
     const rival = await clientWithProfile();
-    await book(rival, { slot: wanted });
-
-    await dialog.getByRole('button', { name: 'Confirm new time' }).click();
-    await expect(dialog.getByRole('alert')).toContainText(/no longer available/i);
-    await expect(dialog.locator(`[data-testid="slot-${wanted.time}"]`), 'the grid was read again').toBeDisabled();
-    await expect(dialog.locator('[aria-pressed="true"]'), 'and the time is not left chosen').toHaveCount(0);
+    await labRoomForOne();
+    // The room is put back only once the refusal is on screen: a click returns before the server
+    // has answered, and a restore in between let the move through.
+    try {
+      await book(rival, { slot: wanted });
+      await dialog.getByRole('button', { name: 'Confirm new time' }).click();
+      await expect(dialog.getByRole('alert')).toContainText(/window is full/i);
+      await expect(dialog.locator(`[data-testid="slot-${wanted.time}"]`), 'the grid was read again').toBeDisabled();
+      await expect(dialog.locator('[aria-pressed="true"]'), 'and the time is not left chosen').toHaveCount(0);
+    } finally { await labRoomAsUsual(); }
   });
 
   test('a slot taken while filling in the booking goes back to the step with the times on it', async ({ page }) => {
     const owner = await clientWithProfile();
-    const slot = await freeSlot(owner.token);
+    // [1.192.0] A window nothing else this run books into, so the rival's one booking is what fills it.
+    const slot = { date: nthWorkingDay(255 + (Date.now() % 4)), time: '13:00' };
     await signIn(page, owner.email, PASSWORD);
     const dialog = await openBooking(page);
     await dialog.locator('#slotpicker-label').fill(slot.date);
@@ -406,10 +426,12 @@ test.describe('What a patient found [1.151.0]', () => {
     await dialog.getByRole('button', { name: BOOKING_STEP_TWO }).click();
 
     const rival = await clientWithProfile();
-    await book(rival, { slot });
-
-    await dialog.getByRole('button', { name: /submit schedule request/i }).click();
-    await expect(dialog.getByRole('alert')).toContainText(/no longer available/i);
+    await labRoomForOne();
+    try {
+      await book(rival, { slot });
+      await dialog.getByRole('button', { name: /submit schedule request/i }).click();
+      await expect(dialog.getByRole('alert')).toContainText(/window is full/i);
+    } finally { await labRoomAsUsual(); }
     await expect(dialog.locator('#slotpicker-label'), 'on the step that can answer it').toBeVisible();
   });
 

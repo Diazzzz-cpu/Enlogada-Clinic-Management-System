@@ -84,26 +84,36 @@ test.describe('Process rules the server enforces', () => {
     } finally { await clearOverride(closed); }
 
     const day = nthWorkingDay(241);
-    expect((await book(c, day, '09:07')).status(), 'off the slot grid').toBe(400);
-    expect((await book(c, day, '09:00', [])).status(), 'no tests').toBe(400);
+    // [1.192.0] A booking is at an arrival window's start.
+    expect((await book(c, day, '09:07')).status(), 'not a window').toBe(400);
+    expect((await book(c, day, '09:00')).status(), 'not a window either: they start at 8:00, 10:00, 1:00 and 3:00').toBe(400);
+    expect((await book(c, day, '08:00', [])).status(), 'no tests').toBe(400);
     const far = new Date(); far.setDate(far.getDate() + 400);
-    expect((await book(c, dateStr(far), '09:00')).status(), 'past the horizon').toBe(400);
-    expect((await book(c, day, '09:00')).status()).toBe(201);
+    expect((await book(c, dateStr(far), '08:00')).status(), 'past the horizon').toBe(400);
+    expect((await book(c, day, '08:00')).status()).toBe(201);
   });
 
-  test('two patients racing for the last slot of a capacity-1 date: one gets it', async () => {
+  // [1.192.0] Room in a window is minutes per department: a one-window day whose laboratory minutes
+  // hold exactly one booking of the test booked here, put back to the default afterwards.
+  test('two patients racing for the last room in a window: one gets it', async () => {
     const day = nthWorkingDay(242);
-    await override({ date: day, isOpen: true, openTime: '09:00', closeTime: '09:30', slotIntervalMinutes: 30, maxConcurrentBookings: 1 });
+    await override({ date: day, isOpen: true, openTime: '09:00', closeTime: '11:00' });
+    const labMinutes = Number(labTests[0].estimated_minutes) || 5;
+    const room = await ctx.put(`${API}/schedule/booking-minutes/Laboratory`, { headers: auth(superAdmin), data: { minutesPerWindow: labMinutes } });
+    expect(room.status(), await room.text()).toBe(200);
     try {
       const [a, b] = [await client(), await client()];
       const codes = (await Promise.all([book(a, day, '09:00'), book(b, day, '09:00')])).map((r) => r.status()).sort();
       expect(codes).toEqual([201, 409]);
-    } finally { await clearOverride(day); }
+    } finally {
+      await ctx.put(`${API}/schedule/booking-minutes/Laboratory`, { headers: auth(superAdmin), data: { minutesPerWindow: null } });
+      await clearOverride(day);
+    }
   });
 
   test('a booking checked in on another day moves to today; check-in is the only status set by hand', async () => {
     const c = await client();
-    const appt = (await (await book(c, nthWorkingDay(243), '09:00')).json()).data.appointment;
+    const appt = (await (await book(c, nthWorkingDay(243), '08:00')).json()).data.appointment;
     expect((await ctx.patch(`${API}/appointments/${appt.id}/status`, { headers: auth(desk), data: { status: 'No Show' } })).status(), 'not yet its day').toBe(409);
     expect((await ctx.patch(`${API}/appointments/${appt.id}/status`, { headers: auth(desk), data: { status: 'Confirmed' } })).status()).toBe(200);
     const mine = (await (await ctx.get(`${API}/appointments/my-bookings`, { headers: auth(c.token) })).json()).data;
@@ -116,7 +126,7 @@ test.describe('Process rules the server enforces', () => {
   // booking is removed once its time is up, unless it is waiting on someone (a proof to check).
   test('nothing is cancelled by hand; an unpaid booking is removed, not one whose proof waits', async () => {
     const c = await client();
-    const gone = (await (await book(c, nthWorkingDay(244), '09:00')).json()).data.appointment;
+    const gone = (await (await book(c, nthWorkingDay(244), '08:00')).json()).data.appointment;
     expect((await ctx.put(`${API}/appointments/${gone.id}/cancel`, { headers: auth(c.token) })).status(), 'no cancel route').toBe(404);
     for (const status of ['Cancelled', 'No Show']) {
       expect((await ctx.patch(`${API}/appointments/${gone.id}/status`, { headers: auth(desk), data: { status } })).status(), status).toBe(409);
@@ -126,7 +136,7 @@ test.describe('Process rules the server enforces', () => {
 
     const method = (await (await ctx.get(`${API}/payment-methods`)).json()).data.methods[0];
     const d = await client();
-    const waiting = (await (await book(d, nthWorkingDay(245), '09:00')).json()).data.appointment;
+    const waiting = (await (await book(d, nthWorkingDay(245), '08:00')).json()).data.appointment;
     expect((await submitProof(ctx, d.token, waiting.patient_visit_id, { amount: 100, reference: `W${Date.now()}`, methodId: method.id })).status()).toBe(201);
     runScript('removeExpiredUnpaid.js', [], 'remove expired unpaid');
     const mine = (await (await ctx.get(`${API}/appointments/my-bookings`, { headers: auth(d.token) })).json()).data;
@@ -136,10 +146,10 @@ test.describe('Process rules the server enforces', () => {
   test('a paid booking re-sent with an extra test is refused, not quietly extended', async () => {
     const c = await client();
     const day = nthWorkingDay(246);
-    const appt = (await (await book(c, day, '09:00')).json()).data.appointment;
+    const appt = (await (await book(c, day, '08:00')).json()).data.appointment;
     await payAndReleaseWalkIn(ctx, API, appt.patient_visit_id, cashier);
-    expect((await book(c, day, '09:00', [labTests[0].id, labTests[1].id])).status()).toBe(409);
-    expect((await book(c, day, '09:00')).status(), 'the same booking, unchanged').toBe(200);
+    expect((await book(c, day, '08:00', [labTests[0].id, labTests[1].id])).status()).toBe(409);
+    expect((await book(c, day, '08:00')).status(), 'the same booking, unchanged').toBe(200);
   });
 
   test('money is taken only for a live visit with tests on it', async () => {

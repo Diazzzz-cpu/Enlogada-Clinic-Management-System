@@ -1,4 +1,5 @@
 const scheduleService = require('../services/scheduleService');
+const arrivalWindowService = require('../services/arrivalWindowService');
 
 class ScheduleController {
   async getPublic(req, res, next) {
@@ -95,6 +96,25 @@ class ScheduleController {
         status: 'success',
         message: 'That date follows the normal weekly schedule again.',
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.192.0] Clinic Schedule: each department's booking minutes per arrival window. */
+  async getBookingMinutes(req, res, next) {
+    try {
+      return res.status(200).json({ status: 'success', data: await arrivalWindowService.bookingMinutesView() });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.192.0] Sets one department's booking minutes per window; empty puts it back to the default share. */
+  async setBookingMinutes(req, res, next) {
+    try {
+      const data = await arrivalWindowService.setBookingMinutes(req.params.department, req.body?.minutesPerWindow, req.user);
+      return res.status(200).json({ status: 'success', message: `${req.params.department}: booking minutes saved.`, data });
     } catch (err) {
       next(err);
     }

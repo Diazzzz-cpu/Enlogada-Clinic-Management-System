@@ -11,6 +11,8 @@ import { ConfirmDialog } from '../../components/ui/confirm-dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { CalendarCog, CalendarX2, RefreshCw, Plus, Trash2, AlertTriangle, Users } from 'lucide-react';
 import AffectedBookingsDialog from '../../components/admin/AffectedBookingsDialog';
+import BookingMinutesPanel from '../../components/admin/BookingMinutesPanel';
+import { windowsForDay, minuteOf } from '../../lib/arrivalWindows';
 import api from '../../config/api';
 import { toastSuccess, toastError } from '../../lib/toast';
 import { todayStr, formatTime12 } from '../../lib/date';
@@ -43,7 +45,7 @@ const draftFrom = (day) => ({
 });
 
 /** One weekday, edited in place. Saved per row, so a half-finished Friday cannot ruin Monday. */
-function DayRow({ day, onSave, onShowBookings, saving }) {
+function DayRow({ day, onSave, onShowBookings, saving, settings }) {
   const [draft, setDraft] = useState(() => draftFrom(day));
 
   // Follow the server after a save or a reload, so the row shows what was actually stored rather
@@ -58,18 +60,16 @@ function DayRow({ day, onSave, onShowBookings, saving }) {
       || Number(draft.maxConcurrentBookings) !== Number(day.max_concurrent_bookings)
     ));
 
-  // How many bookings this weekday holds, at the numbers currently on screen. The two fields that
-  // decide it are far apart in meaning and easy to set to something nobody intended — 15-minute
-  // slots at 4 per slot is 144 patients a day, and nothing else on the screen would say so.
-  const dailyCapacity = useMemo(() => {
-    if (!draft.isOpen) return 0;
-    const [oh, om] = draft.openTime.split(':').map(Number);
-    const [ch, cm] = draft.closeTime.split(':').map(Number);
-    const minutes = (ch * 60 + cm) - (oh * 60 + om);
-    const interval = Number(draft.slotIntervalMinutes) || 0;
-    if (!Number.isFinite(minutes) || minutes <= 0 || interval <= 0) return 0;
-    return Math.ceil(minutes / interval) * Number(draft.maxConcurrentBookings || 0);
-  }, [draft]);
+  // [1.192.0] The arrival windows these hours give, as the server cuts them (lib/arrivalWindows.js).
+  // A booking is for a window; the slot length and the per-slot count no longer decide anything.
+  const windows = useMemo(() => {
+    if (!draft.isOpen) return [];
+    return windowsForDay({
+      openMinutes: minuteOf(draft.openTime), closeMinutes: minuteOf(draft.closeTime),
+      windowMinutes: settings?.windowMinutes, lunchStart: minuteOf(settings?.lunchStart), lunchEnd: minuteOf(settings?.lunchEnd),
+    });
+  }, [draft, settings]);
+  const takesBookings = Number(draft.maxConcurrentBookings) > 0;
 
   return (
     <TableRow data-testid={`schedule-day-${day.day_of_week}`}>
@@ -109,28 +109,22 @@ function DayRow({ day, onSave, onShowBookings, saving }) {
           <span className="text-fine text-slate-400">&mdash;</span>
         )}
       </TableCell>
-      <TableCell label="Slot (min)">
+      <TableCell label="Bookings">
         {draft.isOpen ? (
-          <Input
-            type="number" min={5} max={240} step={5} value={draft.slotIntervalMinutes}
-            aria-label={day.day_name + ' slot length in minutes'}
-            onChange={(e) => setDraft((d) => ({ ...d, slotIntervalMinutes: e.target.value }))}
-            className="w-20"
-          />
+          <label className="flex cursor-pointer items-center gap-2 text-fine font-semibold text-slate-600">
+            <input
+              type="checkbox"
+              checked={takesBookings}
+              onChange={(e) => setDraft((d) => ({ ...d, maxConcurrentBookings: e.target.checked ? Math.max(1, Number(day.max_concurrent_bookings) || 1) : 0 }))}
+              className="h-4 w-4 cursor-pointer accent-brand-500"
+              aria-label={day.day_name + ' takes bookings'}
+            />
+            {takesBookings ? 'Taken' : 'Walk-ins only'}
+          </label>
         ) : <span className="text-fine text-slate-400">&mdash;</span>}
       </TableCell>
-      <TableCell label="Per slot">
-        {draft.isOpen ? (
-          <Input
-            type="number" min={0} max={50} value={draft.maxConcurrentBookings}
-            aria-label={day.day_name + ' bookings per slot'}
-            onChange={(e) => setDraft((d) => ({ ...d, maxConcurrentBookings: e.target.value }))}
-            className="w-20"
-          />
-        ) : <span className="text-fine text-slate-400">&mdash;</span>}
-      </TableCell>
-      <TableCell label="Capacity" className="text-fine tabular-nums text-slate-500">
-        {draft.isOpen ? dailyCapacity + ' bookings/day' : '—'}
+      <TableCell label="Arrival windows" className="text-fine tabular-nums text-slate-500" data-testid="schedule-day-windows">
+        {draft.isOpen ? `${windows.length} window${windows.length === 1 ? '' : 's'}` : '—'}
       </TableCell>
       <TableCell className="text-right">
         <div className="flex flex-wrap items-center justify-end gap-1">
@@ -175,6 +169,11 @@ export default function ClinicSchedule() {
   const [bookingsFor, setBookingsFor] = useState(null);
   // The weekday whose stranded bookings are open, after its hours changed. [1.145.0]
   const [weekdayBookings, setWeekdayBookings] = useState(null);
+  // [1.192.0] The window length and the lunch gap, to count each weekday's windows.
+  const [windowSettings, setWindowSettings] = useState(null);
+  useEffect(() => {
+    api.get('/schedule/booking-minutes').then((r) => setWindowSettings(r.data.data)).catch(() => setWindowSettings(null));
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -271,7 +270,7 @@ export default function ClinicSchedule() {
     <div className="space-y-5">
       <PageHeader
         title="Clinic Schedule"
-        description="When the clinic opens, how long a slot is, and how many patients it can take at once. Patients see this on the booking calendar."
+        description="When the clinic opens, which days take bookings, and how much of each arrival window is kept for them. Patients see this on the booking calendar."
         actions={
           <Button variant="outline" size="sm" onClick={load} loading={loading}>
             <RefreshCw className="h-3.5 w-3.5" />
@@ -309,9 +308,8 @@ export default function ClinicSchedule() {
                       <TableHead>Day</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Hours</TableHead>
-                      <TableHead>Slot (min)</TableHead>
-                      <TableHead>Per slot</TableHead>
-                      <TableHead>Capacity</TableHead>
+                      <TableHead>Bookings</TableHead>
+                      <TableHead>Arrival windows</TableHead>
                       <TableHead className="text-right">&nbsp;</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -323,6 +321,7 @@ export default function ClinicSchedule() {
                         saving={savingDay === day.day_of_week}
                         onSave={saveDay}
                         onShowBookings={setWeekdayBookings}
+                        settings={windowSettings}
                       />
                     ))}
                   </TableBody>
@@ -330,6 +329,8 @@ export default function ClinicSchedule() {
               </div>
             </PanelBody>
           </Panel>
+
+          <BookingMinutesPanel canEdit />
 
           {/* No `overflow-hidden` on this Panel, unlike the one above: the date field's calendar
               opens downward out of the form, and with nothing listed below it the card ends half
@@ -395,13 +396,17 @@ export default function ClinicSchedule() {
                       </div>
                     </div>
                     <div className="space-y-1">
-                      <label htmlFor="override-cap" className="field-label">Bookings per slot (optional)</label>
-                      <Input
-                        id="override-cap" type="number" min={0} max={50}
-                        placeholder="Same as usual"
-                        value={form.maxConcurrentBookings}
+                      <label htmlFor="override-cap" className="field-label">Bookings on this date</label>
+                      <select
+                        id="override-cap"
+                        value={form.maxConcurrentBookings === '' ? '' : Number(form.maxConcurrentBookings) === 0 ? '0' : '1'}
                         onChange={(e) => setForm((f) => ({ ...f, maxConcurrentBookings: e.target.value }))}
-                      />
+                        className="flex h-10 w-full rounded-lg border border-slate-200 bg-surface px-3 text-sm"
+                      >
+                        <option value="">As usual</option>
+                        <option value="0">Walk-ins only</option>
+                        <option value="1">Taken</option>
+                      </select>
                     </div>
                   </>
                 )}
@@ -450,7 +455,7 @@ export default function ClinicSchedule() {
                         <TableHead>Date</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead>Hours</TableHead>
-                        <TableHead>Per slot</TableHead>
+                        <TableHead>Bookings</TableHead>
                         <TableHead>Reason shown to patients</TableHead>
                         <TableHead>Set by</TableHead>
                         <TableHead className="text-right">&nbsp;</TableHead>
@@ -472,10 +477,10 @@ export default function ClinicSchedule() {
                               ? formatTime12(hhmm(o.open_time)) + ' – ' + formatTime12(hhmm(o.close_time))
                               : <span className="text-slate-400">As usual</span>}
                           </TableCell>
-                          <TableCell label="Per slot" className="text-fine tabular-nums text-slate-600">
+                          <TableCell label="Bookings" className="text-fine text-slate-600">
                             {o.max_concurrent_bookings === null
                               ? <span className="text-slate-400">As usual</span>
-                              : o.max_concurrent_bookings}
+                              : Number(o.max_concurrent_bookings) === 0 ? 'Walk-ins only' : 'Taken'}
                           </TableCell>
                           <TableCell label="Reason" className="text-fine text-slate-600">
                             {o.note || <span className="text-slate-400">&mdash;</span>}

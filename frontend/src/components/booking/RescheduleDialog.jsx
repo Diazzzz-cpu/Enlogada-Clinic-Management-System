@@ -161,6 +161,8 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
             disabled={submitting}
             label="New date"
             refreshKey={slotsRefreshKey}
+            // [1.192.0] Each window is measured against this booking's own tests.
+            appointmentId={appointment.id}
           />
 
           <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0" disabled={submitting}>

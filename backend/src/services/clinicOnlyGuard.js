@@ -43,7 +43,7 @@ async function assertPackagesBookable(visitId, packages, requestingUser) {
   const minor = await minorPatient(visitId);
   if (!minor) return;
   const inside = listNames([...new Set(holding.flatMap((p) => p.components.filter((c) => c.clinicOnly).map((c) => c.name)))]);
-  const error = new ConflictError(`${listNames(holding.map((p) => p.name))} ${holding.length > 1 ? 'include' : 'includes'} ${inside}, which is given at the clinic; for a patient under 18 it is booked at the clinic's front desk. ${fullName(minor)}'s other tests can be booked here one at a time.`);
+  const error = new ConflictError(`${listNames(holding.map((p) => p.name))} ${holding.length > 1 ? 'include' : 'includes'} ${inside}, whose result is given at the clinic, in person, so for a patient under 18 ${holding.length > 1 ? 'these packages are' : 'the package is'} booked at the clinic's front desk, not online. You can book ${holding.length > 1 ? 'them' : 'it'} there, or book ${fullName(minor)}'s other tests here one at a time.`);
   error.details = { clinicOnlyPackages: holding.map((p) => ({ packageId: p.id, packageName: p.name })) };
   throw error;
 }

@@ -122,7 +122,11 @@ test('for a child it is booked at the desk: refused online, alone or in any pack
   const packages = (await (await ctx.get(`${API}/packages`)).json()).data.packages;
   const inPackage = await book({ packageIds: [packages.find((p) => !p.sexLimit).id] });
   expect(inPackage.status()).toBe(409);
-  expect((await inPackage.json()).details.clinicOnlyPackages).toBeTruthy();
+  const refusal = await inPackage.json();
+  expect(refusal.details.clinicOnlyPackages).toBeTruthy();
+  // It says why, and where it can be booked instead.
+  expect(refusal.message).toMatch(/HIV Screening, whose result is given at the clinic/);
+  expect(refusal.message).toMatch(/booked at the clinic's front desk, not online/);
 
   // Other tests are fine; the desk may add HIV Screening.
   const ok = await book({ testIds: [cbc.id] });

@@ -286,7 +286,7 @@ const TestPicker = ({
               )}
               {!block && !sexBlock && deskOnly && (
                 <p data-testid="package-desk-only" className={`m-0 px-2.5 pb-2 text-meta font-medium leading-snug text-slate-600 ${phone('max-sm:px-4 max-sm:pl-[3.25rem]')}`}>
-                  Booked at the clinic for a patient under 18: it includes {(p.tests || []).filter((t) => t.clinicOnly).map((t) => t.name).join(', ')}. Choose its other tests one at a time.
+                  Booked at the clinic for a patient under 18: it includes {(p.tests || []).filter((t) => t.clinicOnly).map((t) => t.name).join(', ')}, whose result is given in person. Book the package at the front desk, or choose its other tests here one at a time.
                 </p>
               )}
               {!block && sexBlock && (

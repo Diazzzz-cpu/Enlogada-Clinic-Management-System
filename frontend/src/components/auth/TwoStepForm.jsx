@@ -19,6 +19,20 @@ import CodeInput, { CODE_LENGTH } from './CodeInput';
  */
 const groupKey = (key) => (key || '').replace(/(.{4})/g, '$1 ').trim();
 
+/**
+ * [1.201.0] One start per ticket, whatever mounts the screen: React mounts a component twice in
+ * development, and each mount asked the server for a setup. The server now answers the same ticket
+ * with the same secret, and the screen no longer asks twice. A failed start is forgotten, so trying
+ * again asks again.
+ */
+const enrolmentStarts = new Map();
+function startOnce(ticket, start) {
+  if (!enrolmentStarts.has(ticket)) {
+    enrolmentStarts.set(ticket, start(ticket).catch((err) => { enrolmentStarts.delete(ticket); throw err; }));
+  }
+  return enrolmentStarts.get(ticket);
+}
+
 export default function TwoStepForm({ challenge, onCancel }) {
   const { verifyTwoStep, startTwoStepEnrolment, confirmTwoStepEnrolment, finishTwoStepSession } = useAuth();
   const [code, setCode] = useState('');
@@ -37,7 +51,7 @@ export default function TwoStepForm({ challenge, onCancel }) {
   useEffect(() => {
     if (!enrolling) return undefined;
     let live = true;
-    startTwoStepEnrolment(challenge.ticket)
+    startOnce(challenge.ticket, startTwoStepEnrolment)
       .then((data) => { if (live) setSetup(data); })
       .catch((err) => { if (live) setError(err); });
     return () => { live = false; };

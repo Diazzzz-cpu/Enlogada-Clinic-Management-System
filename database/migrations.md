@@ -1,5 +1,27 @@
 # Database Migration & Schema History
 
+## [1.201.0] - 2026-11-30 (Setting up two-step sign-in belongs to the ticket that started it)
+
+Schema with its own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migrateTwoStepEnrolTicket.js   # users.two_step_pending_ticket; clears setups half-finished without one (--rollback reverses it)
+```
+
+A race found by phone-layout: React mounts the setup screen twice in development, each mount started a
+setup, and the second start replaced the first secret. When the server finished them in the other order,
+the key on screen was not the one it held, and a right code was refused.
+
+- **Server.** Each sign-in ticket carries a random id (`jti`). Starting setup stores the pending secret
+  with a hash of that id (`users.two_step_pending_ticket`) in ONE statement
+  (`twoStepRepository.pendingForTicket`): the same ticket keeps the secret it started, any other ticket
+  replaces it. Two requests together cannot each write one: the second UPDATE waits on the first's row lock
+  and finds its ticket. An expired ticket is refused before this, so an abandoned setup is never reused.
+  Confirming needs the ticket that started the setup ("Start setting up again" otherwise).
+- **Screen.** `TwoStepForm` starts setup once per ticket (`startOnce`), so a second mount does not ask again.
+- `two-step.spec.js`: twice with one ticket, and two at once, give the same key; a new ticket a new one;
+  another ticket cannot finish a setup.
+
 ## [1.200.0] - 2026-11-30 (A two-step code works once)
 
 Schema with its own script, folded into `schema.sql`:

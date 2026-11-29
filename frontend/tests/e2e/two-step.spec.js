@@ -155,6 +155,33 @@ test.describe('Two-step sign-in', () => {
     expect(done.status(), await done.text()).toBe(200);
   });
 
+  test('setting up twice with one ticket shows the same key; a new ticket gets a new one', async () => {
+    // [1.201.0] A screen mounted twice asked twice, and the second start replaced the first secret.
+    const { email } = await newLabAccount();
+    const enrol = async (ticket) => {
+      const res = await ctx.post(`${API}/auth/two-step/enrol`, { data: { ticket } });
+      expect(res.status(), await res.text()).toBe(200);
+      return (await res.json()).data.secret;
+    };
+    const first = (await (await passwordStep(email)).json()).data.twoStep;
+    expect(first.mode).toBe('enrol');
+    const a = await enrol(first.ticket);
+    expect(await enrol(first.ticket), 'the same ticket, the same key').toBe(a);
+    const [b, c] = await Promise.all([enrol(first.ticket), enrol(first.ticket)]);
+    expect([b, c], 'two at once, still the same key').toEqual([a, a]);
+
+    // A new sign-in is a new ticket: a fresh secret, never the abandoned one.
+    const second = (await (await passwordStep(email)).json()).data.twoStep;
+    const d = await enrol(second.ticket);
+    expect(d, 'a new ticket, a new key').not.toBe(a);
+    // Only the ticket that started a setup may finish it.
+    const wrongTicket = await ctx.post(`${API}/auth/two-step/enrol/confirm`, { data: { ticket: first.ticket, code: totpCode(d) } });
+    expect(wrongTicket.status()).toBe(400);
+    expect((await wrongTicket.json()).message).toMatch(/Start setting up again/);
+    const done = await ctx.post(`${API}/auth/two-step/enrol/confirm`, { data: { ticket: second.ticket, code: totpCode(d) } });
+    expect(done.status(), await done.text()).toBe(200);
+  });
+
   test('a password reset does not skip the second step', async () => {
     const { email } = await newLabAccount();
     await signInApi(ctx, `${API}/auth/login`, { data: { email, password: PASSWORD } });

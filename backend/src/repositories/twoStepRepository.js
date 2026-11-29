@@ -19,7 +19,7 @@ class TwoStepRepository {
 
   async findState(userId) {
     const { rows } = await db.query(
-      `SELECT u.two_step_secret, u.two_step_pending_secret, u.two_step_enabled_at, u.two_step_last_step,
+      `SELECT u.two_step_secret, u.two_step_pending_secret, u.two_step_enabled_at, u.two_step_last_step, u.two_step_pending_ticket,
               (SELECT COUNT(*)::int FROM user_recovery_codes c WHERE c.user_id = u.id AND c.used_at IS NULL) AS recovery_left
          FROM users u WHERE u.id = $1`,
       [userId]
@@ -27,8 +27,25 @@ class TwoStepRepository {
     return rows[0] || null;
   }
 
-  async setPending(userId, sealedSecret) {
-    await db.query('UPDATE users SET two_step_pending_secret = $2 WHERE id = $1', [userId, sealedSecret]);
+  /**
+   * The pending secret for this ticket, in ONE statement. [1.201.0] The same ticket keeps the secret it
+   * already started; any other ticket (or none) replaces it with `sealedNew`. Returns the sealed secret
+   * actually stored. Two requests arriving together cannot each write one: the second UPDATE waits on
+   * the first's row lock and then reads the row the first wrote, so it finds the ticket already there
+   * and keeps that secret.
+   */
+  async pendingForTicket(userId, ticketHash, sealedNew) {
+    const { rows } = await db.query(
+      `UPDATE users
+          SET two_step_pending_secret = CASE
+                WHEN $2::text IS NOT NULL AND two_step_pending_ticket = $2 AND two_step_pending_secret IS NOT NULL
+                THEN two_step_pending_secret ELSE $3 END,
+              two_step_pending_ticket = $2
+        WHERE id = $1
+        RETURNING two_step_pending_secret`,
+      [userId, ticketHash, sealedNew]
+    );
+    return rows[0]?.two_step_pending_secret || null;
   }
 
   /**
@@ -37,8 +54,8 @@ class TwoStepRepository {
    */
   async enable(userId, sealedSecret, recoveryHashes, step = null) {
     await db.query(
-      `UPDATE users SET two_step_secret = $2, two_step_pending_secret = NULL, two_step_enabled_at = CURRENT_TIMESTAMP,
-              two_step_last_step = $3
+      `UPDATE users SET two_step_secret = $2, two_step_pending_secret = NULL, two_step_pending_ticket = NULL,
+              two_step_enabled_at = CURRENT_TIMESTAMP, two_step_last_step = $3
         WHERE id = $1`,
       [userId, sealedSecret, step]
     );
@@ -77,8 +94,8 @@ class TwoStepRepository {
   /** Back to not set up: the account enrols again at its next sign-in. Call inside a transaction. */
   async reset(userId) {
     await db.query(
-      `UPDATE users SET two_step_secret = NULL, two_step_pending_secret = NULL, two_step_enabled_at = NULL,
-              two_step_last_step = NULL
+      `UPDATE users SET two_step_secret = NULL, two_step_pending_secret = NULL, two_step_pending_ticket = NULL,
+              two_step_enabled_at = NULL, two_step_last_step = NULL
         WHERE id = $1`,
       [userId]
     );

@@ -41,6 +41,15 @@ const CODE_USED = 'That code was already used. Wait for the next one.';
 
 const ticketKey = () => crypto.createHmac('sha256', env.JWT_SECRET).update('enlogada-two-step-ticket-v1').digest('hex');
 
+/**
+ * [1.201.0] Which ticket a setup belongs to: a hash of the ticket's own random id (`jti`). A pending
+ * secret is kept for the ticket that started it and for no other. Null for a ticket without an id.
+ */
+const ticketFingerprint = (ticket) => {
+  const decoded = jwt.decode(String(ticket || ''));
+  return decoded?.jti ? crypto.createHash('sha256').update(String(decoded.jti)).digest('hex') : null;
+};
+
 /** The account's secret, or null when it has none that this server's key can read. */
 const secretOf = (state) => (state?.two_step_enabled_at ? open(state.two_step_secret) : null);
 
@@ -55,7 +64,8 @@ class TwoStepService {
   async challengeFor(user) {
     if (!(await twoStepRepository.requiredForRoles(user.roles))) return null;
     const state = await twoStepRepository.findState(user.id);
-    const ticket = jwt.sign({ sub: String(user.id), purpose: 'two_step' }, ticketKey(), {
+    // A random id per ticket [1.201.0]: setting up is tied to the ticket that started it.
+    const ticket = jwt.sign({ sub: String(user.id), purpose: 'two_step', jti: crypto.randomBytes(16).toString('hex') }, ticketKey(), {
       algorithm: 'HS256',
       expiresIn: `${TICKET_MINUTES}m`,
     });
@@ -127,13 +137,20 @@ class TwoStepService {
     return { user, recoveryLeft };
   }
 
-  /** Setting up, step 1: a new secret, as a QR and as text to type. Replaces any half-finished one. */
+  /**
+   * Setting up, step 1: the secret, as a QR and as text to type. [1.201.0] Asked again with the SAME
+   * ticket (a screen mounted twice), it returns the secret that ticket already started, so the key on
+   * screen is the one the server holds. A different ticket, or a fresh sign-in after one expired (an
+   * expired ticket is refused by accountFor), always gets a new secret: an abandoned setup is never
+   * reused.
+   */
   async startEnrolment({ ticket }) {
     const user = await this.accountFor(ticket);
     const state = await twoStepRepository.findState(user.id);
     if (secretOf(state)) throw new ConflictError('Two-step sign-in is already set up for this account. Please sign in again.');
-    const secret = generateSecret();
-    await twoStepRepository.setPending(user.id, seal(secret));
+    const stored = await twoStepRepository.pendingForTicket(user.id, ticketFingerprint(ticket), seal(generateSecret()));
+    const secret = open(stored);
+    if (!secret) throw new ValidationError('Two-step sign-in could not be set up. Please sign in again.');
     const uri = otpauthUri({ secret, account: user.email, issuer: ISSUER });
     const qr = await QRCode.toDataURL(uri, { margin: 1, width: 240, errorCorrectionLevel: 'M' });
     return { secret, qr, uri, account: user.email, issuer: ISSUER };
@@ -144,7 +161,9 @@ class TwoStepService {
     const user = await this.accountFor(ticket);
     const state = await twoStepRepository.findState(user.id);
     if (secretOf(state)) throw new ConflictError('Two-step sign-in is already set up for this account. Please sign in again.');
-    const pending = open(state?.two_step_pending_secret);
+    // [1.201.0] Only the ticket that started this setup may finish it.
+    const fingerprint = ticketFingerprint(ticket);
+    const pending = fingerprint && state?.two_step_pending_ticket === fingerprint ? open(state.two_step_pending_secret) : null;
     if (!pending) throw new ValidationError('Start setting up again: scan the new code your screen shows.');
     const step = matchingStep(pending, code);
     if (step === null) return this.refuse(user);

@@ -81,7 +81,10 @@ CREATE TABLE users (
     two_step_enabled_at TIMESTAMP,
     -- The last authenticator time step this account signed in with: a code for it, or an earlier
     -- one, is refused, so a code works once (RFC 6238 section 5.2). [1.200.0]
-    two_step_last_step BIGINT
+    two_step_last_step BIGINT,
+    -- Which sign-in ticket a half-finished setup belongs to (a hash of its random id): the same ticket
+    -- gets the same pending secret back, any other a new one. [1.201.0]
+    two_step_pending_ticket CHAR(64)
 );
 
 -- One-time recovery codes for two-step sign-in, as keyed hashes: shown once, each works once. [1.198.0]

@@ -74,7 +74,7 @@ function dpoSection(clinic) {
     body: (
       <span data-testid="privacy-dpo">
         The clinic&apos;s Data Protection Officer is its <strong>Administrator</strong>. Write to them at{' '}
-        <a className="font-semibold text-brand-700 underline" href={`mailto:${clinic.email}`}>{clinic.email}</a>, call{' '}
+        <a className="font-semibold text-brand-700 underline [overflow-wrap:anywhere]" href={`mailto:${clinic.email}`}>{clinic.email}</a>, call{' '}
         <a className="font-semibold text-brand-700 underline" href={`tel:${String(clinic.phone || '').replace(/\s+/g, '')}`}>{clinic.phone}</a>,
         or ask at the clinic: {clinic.address}.
       </span>

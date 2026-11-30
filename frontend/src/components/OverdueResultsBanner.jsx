@@ -50,11 +50,11 @@ export default function OverdueResultsBanner({ activeNav, onSelectNav }) {
                 and it cannot be dismissed. The names are on the worklist the button opens. */}
             <p className="m-0 font-bold sm:hidden" data-testid="overdue-short">
               {d.label}: {d.patients.length} {d.patients.length === 1 ? 'test' : 'tests'} with no result
-              {d.closesAt ? `, closing ${d.closesAt}` : `, over ${d.minutes} min`}
+              {d.closesAt ? `, closing ${d.closesAt}` : ', past their result time'}
             </p>
             <p className="m-0 font-bold max-sm:hidden">
               {d.label}: no test result uploaded for {d.patients.length} {d.patients.length === 1 ? 'test' : 'tests'}
-              {d.closesAt ? `, and the clinic closes at ${d.closesAt}` : ` after ${d.minutes} minutes`}
+              {d.closesAt ? `, and the clinic closes at ${d.closesAt}` : ', past their result time'}
             </p>
             <p className="m-0 max-sm:hidden max-xl:line-clamp-1">
               {d.patients.slice(0, SHOWN).map((p) => `${p.ticket ? `${p.ticket} ` : ''}${p.name}, ${p.test} (${p.waited} min)`).join(' · ')}

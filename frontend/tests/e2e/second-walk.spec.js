@@ -379,7 +379,8 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     const labToken = await loginAs(ctx, { email: 'lab@enlogada.com', password: 'Password123!' });
     const xrayToken = await loginAs(ctx, { email: 'xray@enlogada.com', password: 'Password123!' });
     const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
-    const labTest = tests.find((t) => t.is_active && t.category_name === 'Laboratory' && Number(t.price) > 0);
+    // [1.202.0] Each test is judged against its own result time: a test whose result is due in an hour.
+    const labTest = tests.find((t) => t.is_active && t.category_name === 'Laboratory' && Number(t.price) > 0 && t.result_minutes === 60);
     const person = fixturePerson();
     const patient = (await (await ctx.post(`${API}/patients`, {
       headers: auth(desk),

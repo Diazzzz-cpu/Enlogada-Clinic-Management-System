@@ -186,6 +186,19 @@ class PatientService {
     });
   }
 
+  /** [1.203.0] An address a member of staff put on a new record at the desk. */
+  async noteEmailRecordedBy(patientId, userId) {
+    await patientRepository.setEmailRecordedBy(patientId, userId);
+  }
+
+  /** [1.203.0] The Desk's "Now 18, no account yet": records taken out of an account at 18, no account since. */
+  async nowAdultWithoutAccount() {
+    const rows = await patientRepository.findNowAdultWithoutAccount();
+    return rows.map((r) => ({
+      patientId: r.id, name: `${r.first_name} ${r.last_name}`, since: r.adult_unlinked_at, hasEmail: r.has_email,
+    }));
+  }
+
   async getClientPatients(userId) {
     return await patientRepository.findPatientsByUserId(userId);
   }
@@ -275,6 +288,10 @@ class PatientService {
     }
 
     const updated = await patientRepository.updatePatient(id, { ...fields, email });
+    // [1.203.0] A changed address: recorded by staff (their id), or typed by the patient (nobody).
+    if ((email || null) !== (before.email || null)) {
+      await patientRepository.setEmailRecordedBy(id, email && isStaffUser(requestingUser) ? requestingUser.userId : null);
+    }
 
     // Audited with a field-level diff, not a bare "patient updated". [1.24.0]
     //

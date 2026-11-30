@@ -241,8 +241,27 @@ class AccountEmailService {
       html: frame(`
         ${greeting(firstName)}
         <p style="margin:0 0 12px;">A patient on your portal account is now 18 or over, so their record is theirs: it has been
-           removed from your account. They can have their own account; the clinic's front desk can help them set it up.</p>
+           removed from your account. They can have their own account: they give their own email address at the clinic's
+           front desk, and the clinic invites them.</p>
         <p style="margin:0;color:#475569;">If this is unexpected, contact the front desk${contact ? ` at ${contact}` : ''}.</p>`),
+    });
+  }
+
+  /**
+   * [1.203.0] Thirty days before a patient on the account turns 18. No name, as the other notices name none:
+   * the date is enough for the account holder to know whom it means.
+   */
+  sendAdultSoon({ to, firstName, turns18On }) {
+    const contact = [env.CLINIC_PHONE, env.CLINIC_EMAIL].filter(Boolean).map(escapeHtml).join(' or ');
+    return sendEmail({
+      to,
+      subject: `A patient on your ${clinicName()} account turns 18 soon`,
+      html: frame(`
+        ${greeting(firstName)}
+        <p style="margin:0 0 12px;">A patient on your portal account turns 18 on <strong>${escapeHtml(turns18On)}</strong>.
+           From then their record is theirs, and they will need their own account: it is removed from yours.</p>
+        <p style="margin:0 0 12px;">The clinic can record their own email address, so they are invited to their own account
+           on that day. They can give it at the front desk${contact ? `, or by contacting ${contact}` : ''}.</p>`),
     });
   }
 

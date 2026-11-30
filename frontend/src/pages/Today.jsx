@@ -14,7 +14,7 @@ import api from '../config/api';
 import { daysAgoStr, todayStr } from '../lib/date';
 import { categoryLabel } from '../lib/categories';
 import {
-  backupNeed, licenceNeed, asapNeed, decisionNeed, departmentNeeds, deskNeeds, drawerNeed, failedNeed, greeting, paymentAccountNeed, tillNeeds, waitingToPay,
+  backupNeed, licenceNeed, asapNeed, nowAdultNeed, decisionNeed, departmentNeeds, deskNeeds, drawerNeed, failedNeed, greeting, paymentAccountNeed, tillNeeds, waitingToPay,
 } from '../lib/today';
 import { readOnlineBooking } from '../lib/onlineBooking';
 
@@ -115,6 +115,8 @@ const Today = ({ onSelectNav }) => {
     drawer: till && can.takeMoney && can.billing && (() => api.get('/cash-counts/status').then(body)),
     backup: can.backups && (() => api.get('/admin/backups').then(body)),
     licences: can.licences && (() => api.get('/admin/licenses').then(body)),
+    // [1.203.0] The front desk is told who turned 18 and has no account of their own yet.
+    nowAdult: desk && hasPermission('patients:read') && (() => api.get('/patients/now-adult').then(body)),
     // [1.202.0] An Admin is told how many visits the desk marked ASAP today.
     asap: can.oversee && can.visits && (() => api.get('/visits/asap-today').then(body)),
     accounts: can.oversee && readOnlineBooking,
@@ -148,6 +150,7 @@ const Today = ({ onSelectNav }) => {
   const backup = reads.read('backup');
   const licenceRead = reads.read('licences');
   const asapRead = reads.read('asap');
+  const nowAdultRead = reads.read('nowAdult');
   const accounts = reads.read('accounts');
   const drawer = reads.read('drawer');
   const hours = reads.read('hours');
@@ -200,6 +203,10 @@ const Today = ({ onSelectNav }) => {
   if (can.licences) {
     if (licenceRead.failed) couldNot.push('the PRC licences');
     needs.push(...licenceNeed(licenceRead.data));
+  }
+  if (desk && hasPermission('patients:read')) {
+    if (nowAdultRead.failed) couldNot.push('who turned 18 without an account');
+    needs.push(...nowAdultNeed(nowAdultRead.data));
   }
   if (can.oversee && can.visits) {
     if (asapRead.failed) couldNot.push('the visits marked ASAP');

@@ -100,6 +100,39 @@ class AdultAccountRepository {
     );
   }
 
+  /**
+   * [1.203.0] Records on an account turning 18 within `days` days (not today), not told yet: the account is
+   * emailed once, with no name. The account's own profile is never one of them.
+   */
+  async comingAdults(days = 30) {
+    const { rows } = await db.query(
+      `SELECT p.id, TO_CHAR((p.birthdate + INTERVAL '18 years')::date, 'YYYY-MM-DD') AS turns_18_on,
+              u.email AS account_email, u.first_name AS account_first_name
+         FROM patients p JOIN users u ON u.id = p.user_id
+        WHERE p.archived_at IS NULL AND p.adult_soon_notice_sent_at IS NULL
+          AND (p.account_relationship IS DISTINCT FROM 'self')
+          AND (p.birthdate + INTERVAL '18 years')::date > CURRENT_DATE
+          AND (p.birthdate + INTERVAL '18 years')::date <= CURRENT_DATE + $1::int
+        ORDER BY p.birthdate, p.id`,
+      [days]
+    );
+    return rows;
+  }
+
+  /** [1.203.0] Claims the 30-day notice for one record, so two servers send it once. */
+  async claimSoonNotice(patientId) {
+    const { rowCount } = await db.query(
+      `UPDATE patients SET adult_soon_notice_sent_at = CURRENT_TIMESTAMP WHERE id = $1 AND adult_soon_notice_sent_at IS NULL`,
+      [patientId]
+    );
+    return rowCount === 1;
+  }
+
+  /** Gives a claim back when the send failed, so the next sweep tries again. */
+  async releaseSoonNotice(patientId) {
+    await db.query('UPDATE patients SET adult_soon_notice_sent_at = NULL WHERE id = $1', [patientId]);
+  }
+
   /** Due now, still on an account. */
   async dueUnlinks() {
     const { rows } = await db.query(

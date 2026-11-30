@@ -418,15 +418,18 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
 
     await signInTo(page, 'lab@enlogada.com', 'Patient Records');
     const banner = page.getByTestId('overdue-results');
-    // [1.172.0] The banner names the three longest waits; on a busy day this patient, newest at 70
-    // minutes, is counted in "and N more" instead (the API list above already holds them by id).
-    const onBanner = new RegExp(`${person.lastName}|and \\d+ more`);
-    await expect(banner).toContainText(onBanner, { timeout: 20000 });
-    await expect(banner).toContainText('no test result uploaded');
+    // [1.203.0] One slim line for the whole clinic: how many tests are past their result time, and how
+    // many per department; "Show" opens the list with each patient (the banner's rule changed: it named
+    // the three longest waits of each department).
+    await expect(banner).toContainText(/\d+ tests? past their result time/, { timeout: 20000 });
+    await expect(banner.getByTestId('overdue-department').filter({ hasText: /Laboratory|Lab/ })).toHaveCount(1);
     await expect(banner.getByRole('button', { name: /dismiss|close/i }), 'it cannot be waved away').toHaveCount(0);
-    await banner.getByRole('button', { name: 'Go to the worklist' }).first().click();
+    await banner.getByRole('button', { name: 'Show' }).click();
+    const mine = banner.getByTestId('overdue-test').filter({ hasText: person.lastName });
+    await expect(mine).toHaveCount(1);
+    await mine.getByRole('button', { name: 'Go to the Laboratory worklist' }).click();
     await expect(page.getByRole('heading', { name: 'Laboratory Worklist', exact: true, level: 1 })).toBeVisible({ timeout: 15000 });
-    await expect(banner, 'still there on the worklist').toContainText(onBanner);
+    await expect(banner, 'still there on the worklist').toContainText(/past their result time/);
 
     const saved = await ctx.post(`${API}/results/${line.id}`, { headers: auth(labToken), multipart: { file: reportPart('overdue') } });
     expect(saved.status(), await saved.text()).toBeLessThan(300);

@@ -54,6 +54,8 @@ router.get('/types', verifyToken, patientController.getTypes);
 // Staff lookup of existing patient records by name — must be registered before /:id so
 // Express doesn't match "search" itself as an :id param.
 router.get('/search', verifyToken, authorizeStaff, authorizePermissions('patients:read'), patientController.search);
+// [1.203.0] "Now 18, no account yet", for the Desk's Today.
+router.get('/now-adult', verifyToken, authorizeStaff, authorizePermissions('patients:read'), patientController.getNowAdult);
 router.get('/:id', verifyToken, authorizePermissions('patients:read'), patientController.getProfileById);
 router.put('/:id', verifyToken, authorizePermissions('patients:update'), patientController.updateProfile);
 // [1.194.0] The desk records a PWD ID on the record: a priority in the queue (RA 10754).

@@ -2,6 +2,7 @@ const reportService = require('../services/reportService');
 const reportExport = require('../services/export/reportExportFactory');
 const reportCsv = require('../utils/reportCsv');
 const reportXlsx = require('../utils/reportXlsx');
+const logbookService = require('../services/logbookService');
 
 /**
  * Reports, in whichever format the caller asked for. [1.62.0 export, 1.63.0 factory]
@@ -192,6 +193,64 @@ class ReportController {
         endDate,
         toCsv: reportCsv.analyticsCsv,
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * [1.203.0] GET /reports/logbook?from&to&department&page&limit: one server page, for whoever reads results
+   * (their own departments). With `format=xlsx|csv`: every line, Admin and Super Admin, logged.
+   */
+  async getLogbook(req, res, next) {
+    try {
+      const { from, to, department = null, page, limit, format } = req.query;
+      const exporting = format === 'csv' || format === 'xlsx';
+      if (!exporting) {
+        const data = await logbookService.page({ from, to, department, page, limit }, req.user);
+        return res.status(200).json({ status: 'success', data });
+      }
+      const report = await logbookService.all({ from, to, department }, req.user);
+      await logbookService.recordOutput({ from, to, department, how: 'exported', format, lines: report.lines.length }, req.user);
+      return reportExport.respond(req, res, report, {
+        name: 'logbook', xlsxName: 'logbook', startDate: from, endDate: to,
+        toXlsx: reportXlsx.logbookXlsx,
+        toCsv: reportCsv.logbookCsv,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.203.0] GET /reports/logbook/all?from&to&department: every line, for the printed logbook. Admin, Super Admin. */
+  async getLogbookAll(req, res, next) {
+    try {
+      const { from, to, department = null } = req.query;
+      const data = await logbookService.all({ from, to, department }, req.user);
+      return res.status(200).json({ status: 'success', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.203.0] GET /reports/logbook/patient/:patientId: one patient's finished visits, the logbook's lines. */
+  async getPatientLogbook(req, res, next) {
+    try {
+      const data = await logbookService.forPatient(parseInt(req.params.patientId, 10), req.user);
+      return res.status(200).json({ status: 'success', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.203.0] POST /reports/logbook/printed { from, to, department, patientId, lines }: logged as report.printed. */
+  async recordLogbookPrinted(req, res, next) {
+    try {
+      const { from = null, to = null, department = null, patientId = null, lines = 0 } = req.body || {};
+      await logbookService.recordOutput({
+        from, to, department, patientId: patientId ? parseInt(patientId, 10) : null, how: 'printed', lines: Number(lines) || 0,
+      }, req.user);
+      return res.status(200).json({ status: 'success', data: { recorded: true } });
     } catch (err) {
       next(err);
     }

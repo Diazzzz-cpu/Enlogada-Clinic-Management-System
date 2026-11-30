@@ -14,6 +14,9 @@ import api from '../../config/api';
 import ResultDocument from '../../components/ResultDocument';
 import PatientEditDialog from '../../components/patients/PatientEditDialog';
 import PatientFile from '../../components/patients/PatientFile';
+import LogbookPanel from '../../components/patients/LogbookPanel';
+import PatientVisitHistory from '../../components/patients/PatientVisitHistory';
+import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import PortalAccessDialog from '../../components/patients/PortalAccessDialog';
 import UnlinkDialog from '../../components/patients/UnlinkDialog';
 import { useAuth } from '../../contexts/AuthContext';
@@ -74,6 +77,8 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
 
   const { hasPermission } = useAuth();
   const canReadResults = hasPermission('results:read');
+  // [1.203.0] Which view: the records, or the logbook.
+  const [tab, setTab] = useState('records');
   const canEditPatients = hasPermission('patients:update');
   // [1.136.0] Portal access: the desk and Admin invite; only Admin takes a record back out.
   const canInvite = hasPermission('patients:invite');
@@ -235,6 +240,16 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
         actions={<RefreshButton onRefresh={refresh} loading={searching} updatedAt={updatedAt} />}
       />
 
+      {/* [1.203.0] Records, and the Logbook: one line per test performed, for whoever reads results. */}
+      {canReadResults && (
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList aria-label="Patient Records views">
+            <TabsTrigger value="records">Records</TabsTrigger>
+            <TabsTrigger value="logbook" data-testid="logbook-tab">Logbook</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+      <div className="space-y-5" hidden={canReadResults && tab !== 'records'}>
       <Panel>
         <PanelBody className="space-y-3">
           <form onSubmit={handleSearch} className="flex flex-wrap items-end gap-2">
@@ -384,6 +399,10 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
                                 <span className="block font-mono text-meta font-normal text-gray-400">PT-{patient.id}</span>
                               </span>
                             </button>
+                            {/* [1.203.0] Taken out of an account at 18, with no account of their own yet. */}
+                            {patient.now_adult_no_account && (
+                              <Badge variant="outline" className="mt-1" data-testid="now-adult">Now 18, no account yet</Badge>
+                            )}
                             {patient.archived_at && (
                               <Badge variant="outline" className="mt-1">Archived</Badge>
                             )}
@@ -482,6 +501,11 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
                           <TableRow className="hover:bg-transparent">
                             <TableCell colSpan={columnCount} className="bg-slate-50/60 p-0">
                               {canReadResults ? (
+                                <>
+                                {/* [1.203.0] This patient's finished visits, the logbook's way, and printable. */}
+                                <div className="flex justify-end px-4 pt-3">
+                                  <PatientVisitHistory patientId={patient.id} patientName={fullName(patient)} />
+                                </div>
                                 <PatientResults
                                   id={`patient-results-${patient.id}`}
                                   entry={records[patient.id]}
@@ -490,6 +514,7 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
                                   onView={(row) => setDoc({ row, patientName: fullName(patient), autoPrint: false })}
                                   onPrint={(row) => setDoc({ row, patientName: fullName(patient), autoPrint: true })}
                                 />
+                                </>
                               ) : (
                                 <PatientFile
                                   id={`patient-file-${patient.id}`}
@@ -525,6 +550,8 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
           )}
         </Panel>
       )}
+      </div>
+      {canReadResults && tab === 'logbook' && <LogbookPanel />}
 
       <ResultDocument
         open={Boolean(doc)}

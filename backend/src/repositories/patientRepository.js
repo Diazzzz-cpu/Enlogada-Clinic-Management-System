@@ -254,9 +254,11 @@ class PatientRepository {
    */
   // [1.187.0] With the consent it was linked under, so the "cannot decide" exception is on the record.
   async linkToUser(patientId, userId, relationship = null, consentBasis = null) {
+    // [1.203.0] Joining an account again ends "Now 18, no account yet".
     const { rows } = await db.query(
       `UPDATE patients SET user_id = $2, account_relationship = $3, account_consent_basis = $4,
-              adult_unlink_due_on = NULL, adult_notice_sent_at = NULL, updated_at = CURRENT_TIMESTAMP
+              adult_unlink_due_on = NULL, adult_notice_sent_at = NULL, adult_unlinked_at = NULL,
+              adult_soon_notice_sent_at = NULL, updated_at = CURRENT_TIMESTAMP
         WHERE id = $1 AND user_id IS NULL AND archived_at IS NULL
         RETURNING *`,
       [patientId, userId, relationship, consentBasis]
@@ -269,13 +271,48 @@ class PatientRepository {
    * so an unlink can never undo a link made in the meantime. Stamps who and when, for the
    * two-person rule; `clearEmail` also removes the record's own address.
    */
-  async unlinkFromUser(patientId, expectedUserId, { actorId, clearEmail = false }) {
+  /**
+   * [1.203.0] Who put the record's own email address on it: a member of staff (their id), or nobody we
+   * know of (null: the patient typed it, or it came before this was recorded). The system invites a new
+   * adult to their own account only at an address staff recorded.
+   */
+  async setEmailRecordedBy(patientId, userId) {
+    await db.query(
+      `UPDATE patients SET email_recorded_by = $2::int,
+              email_recorded_at = CASE WHEN $2::int IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END
+        WHERE id = $1`,
+      [patientId, userId]
+    );
+  }
+
+  /**
+   * [1.203.0] Records taken out of an account at 18 that have no account of their own yet, and no
+   * invitation waiting: the Desk's "Now 18, no account yet". Newest first.
+   */
+  async findNowAdultWithoutAccount(limit = 50) {
+    const { rows } = await db.query(
+      `SELECT p.id, p.first_name, p.last_name, p.contact_number, p.adult_unlinked_at,
+              (p.email IS NOT NULL AND p.email <> '') AS has_email
+         FROM patients p
+        WHERE p.adult_unlinked_at IS NOT NULL AND p.user_id IS NULL AND p.archived_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM patient_invitations i
+                           WHERE i.patient_id = p.id AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+                             AND i.expires_at > CURRENT_TIMESTAMP)
+        ORDER BY p.adult_unlinked_at DESC
+        LIMIT $1`,
+      [limit]
+    );
+    return rows;
+  }
+
+  async unlinkFromUser(patientId, expectedUserId, { actorId, clearEmail = false, adult = false }) {
     const { rows } = await db.query(
       `UPDATE patients
           SET user_id = NULL, account_relationship = NULL,
               -- [1.187.0] What the account held it under goes with the account.
               account_consent_basis = NULL, adult_unlink_due_on = NULL, adult_notice_sent_at = NULL,
               account_unlinked_at = CURRENT_TIMESTAMP, account_unlinked_by = $3,
+              adult_unlinked_at = ${adult ? 'CURRENT_TIMESTAMP' : 'adult_unlinked_at'},
               email = CASE WHEN $4::boolean THEN NULL ELSE email END,
               updated_at = CURRENT_TIMESTAMP
         WHERE id = $1 AND user_id = $2
@@ -479,6 +516,11 @@ class PatientRepository {
       SELECT p.*, pt.name as patient_type_name,
         archiver.first_name AS archived_by_first_name,
         archiver.last_name  AS archived_by_last_name,
+        -- [1.203.0] Taken out of an account at 18, with no account of their own and no invitation waiting.
+        (p.adult_unlinked_at IS NOT NULL AND p.user_id IS NULL AND NOT EXISTS (
+          SELECT 1 FROM patient_invitations i
+           WHERE i.patient_id = p.id AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > CURRENT_TIMESTAMP
+        )) AS now_adult_no_account,
         (SELECT COUNT(*) FROM patient_visits pv WHERE pv.patient_id = p.id) as visit_count,
         (SELECT MAX(pv.created_at) FROM patient_visits pv WHERE pv.patient_id = p.id) as last_visit_at,
         (

@@ -34,6 +34,12 @@ router.get('/hmo-claims', verifyToken, authorizeStaff, authorizePermissions('rep
 router.get('/operations', verifyToken, authorizeStaff, reportController.getOperations);
 // [1.177.0] Printing it is recorded in the Activity Log, with what its cash count said. Gated as the
 // report is: the service refuses anyone holding none of the permissions it covers.
+// [1.203.0] The logbook: one line per test performed, from the clinic's own records. Read by whoever reads
+// results (their own departments, decided in the service); printed and exported by Admin and Super Admin.
+router.get('/logbook', verifyToken, authorizeStaff, authorizePermissions('results:read'), reportController.getLogbook);
+router.get('/logbook/all', verifyToken, authorizeStaff, authorizePermissions('results:read'), reportController.getLogbookAll);
+router.get('/logbook/patient/:patientId', verifyToken, authorizeStaff, authorizePermissions('results:read'), reportController.getPatientLogbook);
+router.post('/logbook/printed', verifyToken, authorizeStaff, authorizePermissions('results:read'), reportController.recordLogbookPrinted);
 router.post('/operations/printed', verifyToken, authorizeStaff, reportController.recordOperationsPrinted);
 
 // [1.62.0] Turnaround against target, arrivals by hour, and the revenue trend's comparative

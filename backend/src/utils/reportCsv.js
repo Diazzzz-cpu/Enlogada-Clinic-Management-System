@@ -381,7 +381,33 @@ function licenceRosterCsv(report, startDate, endDate) {
   }], [...rangeMeta('Licensed Staff Roster', startDate, endDate), ['Note', report.note]]);
 }
 
+/** [1.203.0] The logbook, as a CSV. Every cell is text: a ticket or a time read as a number is a different fact. */
+const LOGBOOK = [
+  { key: 'when', header: 'Date and Time', format: f.text },
+  { key: 'ticket', header: 'Ticket', format: f.text },
+  { key: 'patient', header: 'Patient', format: f.text },
+  { key: 'ageSex', header: 'Age / Sex', format: f.text },
+  { key: 'test', header: 'Test', format: f.text },
+  { key: 'department', header: 'Department', format: f.text },
+  { key: 'doctor', header: 'Requesting Doctor', format: f.text },
+  { key: 'cameIn', header: 'Walk-in or Booked', format: f.text },
+  { key: 'released', header: 'Report Released', format: f.text },
+  { key: 'releasedBy', header: 'Released By', format: f.text },
+  { key: 'collected', header: 'Collected By', format: f.text },
+];
+
+function logbookCsv(report, startDate, endDate) {
+  // Required here: reportXlsx requires nothing from this file, and the row words live there once.
+  const { logbookRow } = require('./reportXlsx');
+  return toCsvSections([{
+    title: report.department ? `Tests Performed: ${report.departmentLabel}` : 'Tests Performed: All Departments',
+    rows: report.lines.map(logbookRow),
+    columns: LOGBOOK,
+  }], [...rangeMeta(report.title || 'Logbook', startDate, endDate), ['Note', report.note]]);
+}
+
 module.exports = {
+  logbookCsv,
   summaryCsv,
   operationsCsv,
   cashDayRows,

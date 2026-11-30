@@ -307,6 +307,8 @@ class PatientInvitationService {
     // Only now that it went: a record with no address of its own takes this one, so its results can
     // be emailed too. Never before the send, or a mistyped address that bounced would stay on file.
     const recordEmailSet = !recordEmail && await patientRepository.setEmailIfEmpty(patientId, address);
+    // [1.203.0] Read back by the desk: an address staff recorded.
+    if (recordEmailSet) await patientRepository.setEmailRecordedBy(patientId, requestingUser.userId);
 
     await auditService.log({
       actorId: requestingUser.userId,
@@ -325,6 +327,59 @@ class PatientInvitationService {
       invitation: staffInvitation(invitation),
       delivery: sent?.testRecipient ? 'suppressed' : 'sent',
     };
+  }
+
+  /**
+   * [1.203.0] The system invites a record just taken out of an account at 18 to its own account, at the
+   * record's own address, when a member of staff recorded that address (`email_recorded_by`), it is not
+   * the account's, and it is no staff account's. Every invitation rule holds: no secret in the email, the
+   * date of birth to accept, 14 days, and the per-address cap in production. Nothing is sent otherwise.
+   * Returns why not, or 'sent'.
+   */
+  async inviteNewAdult(patientId, { accountEmail = null } = {}) {
+    const patient = await patientRepository.findForPortalAccess(patientId);
+    if (!patient || patient.user_id || patient.archived_at) return 'not_free';
+    const own = await patientRepository.findPatientById(patientId);
+    if (!own?.email || !own.email_recorded_by) return 'no_staff_recorded_address';
+    const address = normaliseAccountEmail(own.email);
+    if (accountEmail && canonicalEmail(accountEmail) === canonicalEmail(address)) return 'account_address';
+    const account = await userRepository.findByEmail(address);
+    if (account && !isPatientOnly(account)) return 'staff_address';
+    const invalid = validateInvite({
+      relationship: 'self', recipientName: null, consentBasis: 'own_address', confirmed: true,
+      patientBirthdate: patient.birthdate, today: localToday(),
+    });
+    if (invalid) return 'not_allowed';
+    if (isProduction() && (await patientInvitationRepository.countSendsToEmailSince(address, 24)) >= PER_ADDRESS_DAILY) {
+      return 'address_cap';
+    }
+    const invitation = await db.withTransaction(async () => {
+      await patientInvitationRepository.revokeOpenForPatient(patientId, { actorId: null, reason: 'superseded' });
+      return patientInvitationRepository.create({
+        patientId, email: address, relationship: 'self', recipientName: null, consentBasis: 'own_address',
+        invitedBy: null, ttlDays: INVITE_TTL_DAYS, addressDiffersFromRecord: false,
+      });
+    });
+    const sent = await accountEmailService.sendPatientInvitation({
+      to: address,
+      patientName: shortName(patient.first_name, patient.last_name),
+      forSelf: true,
+      relationshipLabel: null,
+      expiresOn: readableDate(invitation.expires_at),
+    });
+    if (sent?.missing || sent?.error) {
+      await patientInvitationRepository.revoke(invitation.id, { reason: 'not_delivered' });
+      return 'not_delivered';
+    }
+    await auditService.log({
+      actorName: 'System (one adult per account)',
+      action: 'patient.invite_sent',
+      entityType: 'patient',
+      entityId: Number(patientId),
+      description: `Invited ${address} (the patient, now 18) to their own account for the record of ${fullName(patient)} (PT-${patientId}). `
+        + `The address was recorded by staff. Agreed: ${CONSENT_BASES.own_address}. Works until ${readableDate(invitation.expires_at)}.`,
+    });
+    return 'sent';
   }
 
   async resend(patientId, requestingUser) {

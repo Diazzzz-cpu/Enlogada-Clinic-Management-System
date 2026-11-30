@@ -340,6 +340,25 @@ export function drawerNeed(status, { hours = null, now = new Date() } = {}) {
 }
 
 /**
+ * [1.203.0] Records taken out of an account at 18 with no account of their own yet, for the front desk: the
+ * patient gives their own email address when they come, and the desk invites them. One row for all of them.
+ */
+export function nowAdultNeed(data) {
+  const list = data?.patients || [];
+  if (list.length === 0) return [];
+  const named = list.slice(0, 3).map((p) => p.name).join(', ');
+  const more = list.length > 3 ? `, and ${list.length - 3} more` : '';
+  return [{
+    id: 'now-adult',
+    tone: 'blue',
+    icon: 'alert',
+    title: `Now 18, no account yet: ${list.length} patient${list.length === 1 ? '' : 's'}`,
+    detail: `${named}${more}. When they come in, take their own email address and invite them to the portal.`,
+    action: { label: 'Open Patient Records', go: 'patient-records' },
+  }];
+}
+
+/**
  * [1.202.0] Visits the desk marked ASAP today, for whoever oversees the clinic: how many, who and why. Each
  * puts a patient ahead of the queue, so it is said where an Admin looks. Nothing when there were none.
  */

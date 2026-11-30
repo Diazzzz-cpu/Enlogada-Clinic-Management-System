@@ -1,6 +1,13 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { signInApi } from './helpers/twoStep.js';
+import { signIn } from './helpers/auth.js';
+import { openBooking, BOOKING_STEP_TWO } from './helpers/portal.js';
+import { bookableTestId, removeUnpaid } from './helpers/booking.js';
+import { nthWorkingDay } from './helpers/dates.js';
+import { fixturePerson, fixtureEmail } from './helpers/people.js';
+import { registerClient } from './helpers/accounts.js';
+import { PNG } from './helpers/payments.js';
 
 // Statutory discounts (Senior Citizen / PWD).
 //
@@ -245,6 +252,110 @@ test.describe('Statutory discounts (Senior Citizen / PWD)', () => {
       expect(parseFloat(register.summary.vatTotal)).toBeGreaterThan(0);
     } else {
       expect(parseFloat(register.summary.vatTotal)).toBe(0);
+    }
+  });
+});
+
+
+// [1.203.0] The Senior Citizen discount when booking online. It used to be hidden for a profile under 60,
+// which read as broken. It is always shown now: disabled under 60, with the reason beside it in words (and
+// to a screen reader); choosable at 60 and over, and the bill is discounted. The server's rule is unchanged.
+test.describe('Senior Citizen discount in the booking dialog', () => {
+  const API_URL = `${process.env.E2E_API_URL || 'http://localhost:5000'}/api`;
+  const PASSWORD = 'Password123!';
+  const bearer = (t) => ({ Authorization: `Bearer ${t}` });
+  let api;
+  test.beforeAll(async () => { api = await request.newContext(); });
+  test.afterAll(async () => { await api.dispose(); });
+
+  async function patientAged(birthdate) {
+    const person = fixturePerson();
+    const email = fixtureEmail(person);
+    const { token } = await registerClient(api, { ...person, email, password: PASSWORD });
+    const own = (await (await api.post(`${API_URL}/patients`, {
+      headers: bearer(token),
+      data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate, sex: 'Male' },
+    })).json()).data.patient;
+    return { email, token, own };
+  }
+
+  async function freeWindow(token, testId) {
+    for (let n = 140; n < 200; n += 1) {
+      const date = nthWorkingDay(n);
+      const slots = (await (await api.get(`${API_URL}/appointments/availability`, { headers: bearer(token), params: { date, testIds: testId } })).json()).data.slots;
+      const open = slots.find((x) => x.available);
+      if (open) return { date, time: open.time };
+    }
+    throw new Error('no free window');
+  }
+
+  async function toStepTwo(page, token) {
+    const testId = await bookableTestId(api);
+    const slot = await freeWindow(token, testId);
+    const dialog = await openBooking(page);
+    await dialog.locator('#slotpicker-label').fill(slot.date);
+    await dialog.locator(`[data-testid="slot-${slot.time}"]`).click();
+    await dialog.getByRole('checkbox').first().check();
+    await dialog.getByRole('button', { name: BOOKING_STEP_TWO }).click();
+    return dialog;
+  }
+
+  test('under 60: shown, disabled, the reason in words beside it, and it cannot be chosen', async ({ page }) => {
+    const young = await patientAged('1998-01-15');
+    const age = new Date().getFullYear() - 1998 - (new Date() < new Date(new Date().getFullYear(), 0, 15) ? 1 : 0);
+    await signIn(page, young.email, PASSWORD);
+    const dialog = await toStepTwo(page, young.token);
+    const senior = dialog.getByRole('radio', { name: /senior citizen/i });
+    await expect(senior).toBeVisible();
+    await expect(senior).toBeDisabled();
+    const reason = dialog.getByTestId('booking-senior-reason');
+    await expect(reason).toHaveText(`The Senior Citizen discount is for patients 60 and over (RA 9994). This profile is ${age}.`);
+    // Read out with the choice, not only seen.
+    await expect(senior).toHaveAttribute('aria-describedby', 'booking-senior-reason');
+    await senior.check({ force: true }).catch(() => {});
+    await expect(senior).not.toBeChecked();
+    // The server's rule is unchanged: a declared Senior discount for this patient is refused.
+    const testId = await bookableTestId(api);
+    const slot = await freeWindow(young.token, testId);
+    const refused = await api.post(`${API_URL}/appointments`, {
+      headers: bearer(young.token),
+      multipart: (() => {
+        const f = new FormData();
+        f.append('patientId', String(young.own.id));
+        f.append('scheduledDate', slot.date);
+        f.append('scheduledTime', slot.time);
+        f.append('testIds[]', String(testId));
+        f.append('arrivalAcknowledged', 'true');
+        f.append('discountKind', 'senior');
+        f.append('discountIdNumber', 'OSCA-0001');
+        f.append('discountId', new Blob([PNG], { type: 'image/png' }), 'id.png');
+        return f;
+      })(),
+    });
+    expect([400, 409]).toContain(refused.status());
+    expect((await refused.json()).message).toMatch(/60 and over/);
+  });
+
+  test('60 and over: can declare it, and the booking is billed with the discount', async ({ page }) => {
+    const senior = await patientAged('1950-06-06');
+    await signIn(page, senior.email, PASSWORD);
+    const dialog = await toStepTwo(page, senior.token);
+    await expect(dialog.getByTestId('booking-senior-reason')).toHaveCount(0);
+    await dialog.getByRole('radio', { name: /senior citizen/i }).check();
+    await dialog.locator('#booking-discount-id-number').fill('OSCA-E2E-7788');
+    await dialog.locator('#booking-discount-id').setInputFiles({ name: 'osca.png', mimeType: 'image/png', buffer: PNG });
+    await dialog.getByTestId('arrival-acknowledgement').locator('input').check();
+    await dialog.getByRole('button', { name: 'Submit Schedule Request' }).click();
+    await expect(page.getByText(/Slot reserved|Your appointment is booked/).first()).toBeVisible({ timeout: 20000 });
+
+    const bookings = (await (await api.get(`${API_URL}/appointments/my-bookings`, { headers: bearer(senior.token) })).json()).data.bookings;
+    const booked = bookings.find((b) => String(b.patient_id) === String(senior.own.id));
+    expect(booked, 'the booking was made').toBeTruthy();
+    try {
+      const list = (booked.booked_tests || []).reduce((n, t) => n + Number(t.price), 0);
+      expect(Number(booked.amount_due), 'billed with the 20% off').toBeCloseTo(list * 0.8, 2);
+    } finally {
+      removeUnpaid(booked.id);
     }
   });
 });

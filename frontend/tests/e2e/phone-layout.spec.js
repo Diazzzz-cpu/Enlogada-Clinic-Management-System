@@ -9,7 +9,7 @@ import { fixtureEmail } from './helpers/people.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { billedVisit, loginAs, CREDS } from './helpers/payments.js';
 import { reportPart } from './helpers/reportFile.js';
-import { openPortalTab, openBooking } from './helpers/portal.js';
+import { openPortalTab, openBooking, BOOKING_STEP_TWO } from './helpers/portal.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { signInApi, totpCode } from './helpers/twoStep.js';
 
@@ -713,4 +713,29 @@ test('a package name in the booking test list wraps between words, never inside 
     expect(broken, `package names at ${width} px`).toEqual([]);
     expect(await sideways(page), `the test list at ${width} px`).toEqual([]);
   }
+});
+
+
+// [1.203.0] The Senior Citizen choice for a profile under 60: shown, disabled, and the reason readable on a
+// 320 px phone at 130% text, without hovering and without anything scrolling sideways.
+test('the disabled Senior Citizen choice and its reason fit a 320 px phone at 130% text', async ({ page }) => {
+  const ctx = await request.newContext();
+  const person = fixturePerson();
+  const email = fixtureEmail(person);
+  const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
+  await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1999-04-04', sex: 'Male' } });
+  await ctx.dispose();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await bigText(page);
+  await signInOnPhone(page, email, PASSWORD);
+  const dialog = await openBooking(page);
+  await dialog.getByRole('button', { name: BOOKING_STEP_TWO }).click();
+  const senior = dialog.getByRole('radio', { name: /senior citizen/i });
+  await expect(senior).toBeVisible({ timeout: 15000 });
+  await expect(senior).toBeDisabled();
+  const reason = dialog.getByTestId('booking-senior-reason');
+  await reason.scrollIntoViewIfNeeded();
+  await expect(reason).toBeVisible();
+  await expect(reason).toContainText('The Senior Citizen discount is for patients 60 and over (RA 9994). This profile is');
+  expect(await sideways(page), 'the booking dialog with the disabled Senior Citizen choice').toEqual([]);
 });

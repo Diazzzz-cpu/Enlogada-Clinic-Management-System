@@ -1,4 +1,5 @@
 import WithdrawReport from './WithdrawReport';
+import RecordCollection from './RecordCollection';
 import React from 'react';
 import { categoryLabel as categoryLabelFor, issuesReports } from '../../lib/categories';
 import { Eye, History, Pencil, Mail, MailCheck, MailX, WifiOff } from 'lucide-react';
@@ -202,6 +203,13 @@ export default function ResultHistoryPanel({ worklist, entry, operations, onView
                           No email on file
                         </span>
                       )}
+                      {/* [1.202.0] Handed over at the clinic: who collected it, and whether the receipt was shown. */}
+                      {test.collected_at && (
+                        <span data-testid="history-collected" className="mt-1 block text-meta text-slate-600">
+                          Collected by {test.collected_by_patient ? 'the patient' : test.collected_by_name}
+                          {test.collected_receipt_shown ? ', receipt shown' : ', no receipt shown'} · <DateTime value={test.collected_at} />
+                        </span>
+                      )}
                     </TableCell>
                     )}
 
@@ -237,6 +245,9 @@ export default function ResultHistoryPanel({ worklist, entry, operations, onView
                             <Pencil className="h-3 w-3" />
                             <span>Edit</span>
                           </Button>
+                        )}
+                        {canSend && reportsHere && test.result_id && !test.collected_at && !test.purged_at && (
+                          <RecordCollection test={test} onDone={worklist.refresh} />
                         )}
                         {canSend && reportsHere && test.result_id && (
                           <WithdrawReport test={test} onDone={worklist.refresh} />

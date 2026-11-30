@@ -102,7 +102,7 @@ test('what the screens refuse, the server refuses to anyone who skips them', asy
   await shouldRefuse('A reads B bill', ctx.get(`${API}/payments/bill/${bVisit.id}`, { headers: a }));
   await shouldRefuse('A reads B payments', ctx.get(`${API}/payments/visit/${bVisit.id}`, { headers: a }));
   await shouldRefuse('A releases B booking', ctx.post(`${API}/appointments/${bAppt.id}/release`, { headers: a }));
-  await shouldRefuse('A moves B booking', ctx.put(`${API}/appointments/${bAppt.id}/reschedule`, { headers: a, data: { scheduledDate: nthWorkingDay(247), scheduledTime: '15:00', reason: 'Schedule conflict' } }));
+  await shouldRefuse('A moves B booking', ctx.put(`${API}/appointments/${bAppt.id}/reschedule`, { headers: a, data: { arrivalAcknowledged: true, scheduledDate: nthWorkingDay(247), scheduledTime: '15:00', reason: 'Schedule conflict' } }));
   await shouldRefuse('A books for B', ctx.post(`${API}/appointments`, { headers: a, multipart: appointmentForm({ patientId: B.patient.id, scheduledDate: nthWorkingDay(248), scheduledTime: '15:00', testIds: [usTest.id] }) }));
   await shouldRefuse('A sends a proof on B booking', ctx.post(`${API}/payment-submissions`, { headers: a, multipart: { patientVisitId: String(bAppt.patient_visit_id), paymentMethodId: String(method.id), referenceNumber: `SECA${Date.now()}`, proof: { name: 'p.png', mimeType: 'image/png', buffer: PNG } } }));
   await shouldRefuse('A gives feedback on B visit', ctx.post(`${API}/feedback/visits/${bVisit.id}`, { headers: a, data: { answers: {} } }));

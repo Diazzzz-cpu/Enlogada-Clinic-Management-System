@@ -8,6 +8,8 @@ import { formatCurrency } from '../lib/currency';
 import { formatTime12 } from '../lib/date';
 import DataBadge from './ui/data-badge';
 import PayBookingPanel from './portal/PayBookingPanel';
+import { resultsReadySentence } from '../lib/duration';
+import { laboratoryFirst, LAB_FIRST_SENTENCE } from '../lib/visitAdvice';
 
 /**
  * What the patient sees the moment a booking succeeds.
@@ -36,6 +38,9 @@ const BookingConfirmation = ({
   scheduledDate,
   scheduledTime,
   windowEnd = null,
+  // [1.202.0] When to be there, from the availability window the booking took.
+  beThereBy = null,
+  arrivalSentence = null,
   amountDue = 0,
   tests = [],
   heldUntil = null,
@@ -200,7 +205,14 @@ const BookingConfirmation = ({
                 {/* Two named times, not one. [1.63.0] This said "at 9:00 AM" and a patient read
                     that as when to turn up — so they arrived at 9:00, queued to check in, and
                     their 9:00 slot started late through nobody's fault. */}
-                <AppointmentTime scheduledTime={scheduledTime} windowEnd={windowEnd} />
+                <AppointmentTime scheduledTime={scheduledTime} windowEnd={windowEnd} beThereBy={beThereBy} arrivalSentence={arrivalSentence} />
+                {/* [1.202.0] From the visit's LONGEST result time: "usually", "about", never a promise. */}
+                {resultsReadySentence(tests) && (
+                  <p data-testid="results-ready-note" className="m-0 text-fine text-ink-soft">{resultsReadySentence(tests)}</p>
+                )}
+                {laboratoryFirst(tests) && (
+                  <p data-testid="lab-first" className="m-0 text-fine font-semibold text-ink">{LAB_FIRST_SENTENCE}</p>
+                )}
               </div>
             )}
           </div>

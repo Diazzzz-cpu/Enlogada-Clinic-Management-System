@@ -457,6 +457,37 @@ class PatientService {
     });
     return updated;
   }
+
+  /**
+   * [1.202.0] Records the senior citizen ID number on the record, at the desk ("we note the senior id num"):
+   * who set it and when, on the Activity Log. Empty clears it. A Senior Citizen discount at the till, or
+   * declared online, is pre-filled with it. It decides nothing about priority: age does (utils/priority.js).
+   */
+  async setSeniorId(patientId, idNumber, requestingUser) {
+    const patient = await patientRepository.findPatientById(patientId);
+    if (!patient) {
+      const error = new Error('Patient not found');
+      error.statusCode = 404;
+      throw error;
+    }
+    const value = idNumber === null || idNumber === undefined ? '' : String(idNumber).trim();
+    if (value.length > 50) {
+      const error = new Error('A senior citizen ID number is at most 50 characters.');
+      error.statusCode = 400;
+      throw error;
+    }
+    const updated = await patientRepository.setSeniorId(patientId, value || null, requestingUser?.userId || null);
+    await require('./auditService').log({
+      actorId: requestingUser?.userId,
+      action: value ? 'patient.senior_id_set' : 'patient.senior_id_cleared',
+      entityType: 'patient',
+      entityId: Number(patientId),
+      description: value
+        ? `${patient.first_name} ${patient.last_name} (PT-${patient.id}): senior citizen ID ${value} recorded`
+        : `${patient.first_name} ${patient.last_name} (PT-${patient.id}): senior citizen ID removed from the record`,
+    });
+    return updated;
+  }
 }
 
 module.exports = new PatientService();

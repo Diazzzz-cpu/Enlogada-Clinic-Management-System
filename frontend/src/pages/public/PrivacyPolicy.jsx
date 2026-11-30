@@ -3,7 +3,8 @@ import PublicHeader from '../../components/PublicHeader';
 import PublicFooter from '../../components/PublicFooter';
 import PageHero from '../../components/public/PageHero';
 import LegalDocument from '../../components/public/LegalDocument';
-import { ShieldCheck, Lock, Eye, Mail } from 'lucide-react';
+import { ShieldCheck, Lock, Eye, Mail, UserCheck } from 'lucide-react';
+import { useClinic } from '../../lib/clinic';
 
 // The policy's words are unchanged by the [1.72.0] restyle; only the page around them is new.
 const SECTIONS = [
@@ -57,11 +58,33 @@ const SECTIONS = [
     title: 'Your Rights',
     body: `Under the Philippine Data Privacy Act of 2012, you may request access to, correction of, or
       deletion of your personal data, subject to our recordkeeping obligations as a healthcare provider.
-      To make a request, contact the clinic's Data Protection Officer using the details below.`,
+      To make a request, contact the clinic's Data Protection Officer, its Administrator, using the details below.`,
   },
 ];
 
-const PrivacyPolicy = ({ onNavigate }) => (
+/**
+ * [1.202.0] The clinic's answer: its Data Protection Officer is the clinic's Administrator. Named by role,
+ * with the clinic's live contact details (useClinic), so a corrected number reaches this page too.
+ */
+function dpoSection(clinic) {
+  return {
+    id: 'data-protection-officer',
+    icon: UserCheck,
+    title: 'Data Protection Officer',
+    body: (
+      <span data-testid="privacy-dpo">
+        The clinic&apos;s Data Protection Officer is its <strong>Administrator</strong>. Write to them at{' '}
+        <a className="font-semibold text-brand-700 underline" href={`mailto:${clinic.email}`}>{clinic.email}</a>, call{' '}
+        <a className="font-semibold text-brand-700 underline" href={`tel:${String(clinic.phone || '').replace(/\s+/g, '')}`}>{clinic.phone}</a>,
+        or ask at the clinic: {clinic.address}.
+      </span>
+    ),
+  };
+}
+
+const PrivacyPolicy = ({ onNavigate }) => {
+  const clinic = useClinic();
+  return (
   <div className="flex min-h-screen flex-col bg-canvas">
     <PublicHeader overlay currentTab="privacy" onNavigate={onNavigate} />
     <PageHero
@@ -70,9 +93,10 @@ const PrivacyPolicy = ({ onNavigate }) => (
       title={<>Privacy <span className="text-gradient-aurora">policy</span></>}
       subtitle="How Enlogada Ultrasound & Diagnostic Clinic collects, uses, and protects your personal and medical information."
     />
-    <LegalDocument sections={SECTIONS} contactPrompt="Questions about this policy? Email us at" />
+    <LegalDocument sections={[...SECTIONS, dpoSection(clinic)]} contactPrompt="Questions about this policy? Email us at" />
     <PublicFooter onNavigate={onNavigate} />
   </div>
-);
+  );
+};
 
 export default PrivacyPolicy;

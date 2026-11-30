@@ -4,9 +4,13 @@ const { hmoEffectiveStatus } = require('../constants/hmoEffectiveStatus');
 const { CAME_IN_AS } = require('../constants/visits');
 
 /**
- * A test past its department's turnaround with no report. [1.163.0] The clock starts as the worklist's badge
- * does: paid and here, whichever came last. It stops at the upload: `Waiting for Release` may be parked with no
- * file yet, so the file is what is asked about, not the status. $1 is the department, $2 its minutes.
+ * A test past its result time with no report. [1.163.0] The clock starts as the worklist's badge does: paid
+ * and here, whichever came last. It stops at the upload: `Waiting for Release` may be parked with no file yet,
+ * so the file is what is asked about, not the status. $1 is the department, $2 the department's fallback
+ * minutes (TURNAROUND_TARGETS, or NULL), $3 true for the closing call, which takes every test with no result.
+ *
+ * [1.202.0] Each test is judged against its OWN result time (`tests.result_minutes`, the clinic's 1 to 3
+ * hours); the department's figure only stands in for a test without one. With neither, it is not judged.
  */
 const OVERDUE_FROM = `
   FROM visit_tests vt
@@ -22,7 +26,8 @@ const OVERDUE_FROM = `
  WHERE tc.name = $1
    AND pv.status = 'Processing'
    AND vt.status IN ('Processing', 'Waiting for Release')
-   AND GREATEST(pv.created_at, pay.paid_at) < CURRENT_TIMESTAMP - make_interval(mins => $2)
+   AND ($3::boolean OR GREATEST(pv.created_at, pay.paid_at)
+         < CURRENT_TIMESTAMP - make_interval(mins => COALESCE(t.result_minutes::int, $2::int)))
    AND NOT EXISTS (SELECT 1 FROM test_results tr
                     WHERE tr.visit_test_id = vt.id AND tr.is_current AND tr.file_path IS NOT NULL)`;
 
@@ -36,11 +41,15 @@ class ResultRepository {
   // vt.status is correspondingly narrowed to the two states a released ticket can be in.
   // 'Pending'/'Approved' tests are by definition not released and belong to the front desk
   // and cashier only.
-  /** Tests newly past `minutes` with no report in `category`, stamped so each is told once. [1.163.0] */
-  async claimOverdue(category, minutes) {
+  /**
+   * Tests newly past their result time with no report in `category`, stamped so each is told once. [1.163.0]
+   * `minutes` is the department's fallback for a test with no result time of its own [1.202.0].
+   */
+  async claimOverdue(category, minutes = null) {
     const { rows } = await db.query(
       `WITH due AS (
-         SELECT vt.id, t.name AS test_name, pv.id AS visit_id, pv.queue_number, p.first_name, p.last_name
+         SELECT vt.id, t.name AS test_name, pv.id AS visit_id, pv.queue_number, p.first_name, p.last_name,
+                COALESCE(t.result_minutes::int, $2::int) AS result_minutes
            ${OVERDUE_FROM}
             AND vt.overdue_notified_at IS NULL
             -- Had the closing call today: its own hour running out minutes later says nothing new.
@@ -50,7 +59,7 @@ class ResultRepository {
        UPDATE visit_tests vt SET overdue_notified_at = CURRENT_TIMESTAMP
          FROM due WHERE vt.id = due.id
        RETURNING due.*`,
-      [category, minutes]
+      [category, minutes, false]
     );
     return rows;
   }
@@ -70,19 +79,23 @@ class ResultRepository {
        UPDATE visit_tests vt SET closing_notified_at = CURRENT_TIMESTAMP
          FROM due WHERE vt.id = due.id
        RETURNING due.*`,
-      [category, 0]
+      [category, null, true]
     );
     return rows;
   }
 
-  /** Tests past `minutes` with no report in `category`, longest wait first, for the banner. [1.163.0] */
-  async findOverdue(category, minutes) {
+  /**
+   * Tests past their result time with no report in `category`, furthest past first, for the banner.
+   * [1.163.0] `minutes` is the department's fallback [1.202.0]; `closing` takes every test with no result.
+   */
+  async findOverdue(category, minutes = null, { closing = false } = {}) {
     const { rows } = await db.query(
       `SELECT vt.id AS visit_test_id, t.name AS test_name, pv.queue_number, p.first_name, p.last_name,
+              COALESCE(t.result_minutes::int, $2::int) AS result_minutes,
               FLOOR(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - GREATEST(pv.created_at, pay.paid_at))) / 60)::int AS waited_minutes
          ${OVERDUE_FROM}
-        ORDER BY waited_minutes DESC`,
-      [category, minutes]
+        ORDER BY waited_minutes - COALESCE(t.result_minutes::int, $2::int, 0) DESC, waited_minutes DESC`,
+      [category, minutes, closing]
     );
     return rows;
   }
@@ -96,8 +109,10 @@ class ResultRepository {
              -- waiting time at all, so a ticket could sit in a department indefinitely with
              -- nothing on screen saying so; the billing queue had this and the modalities did not.
              pv.created_at as visit_created_at,
-             -- [1.194.0] Priority (senior, PWD, pregnant), stamped when the visit joined the queue.
-             pv.priority_reason,
+             -- [1.194.0] Priority (senior, PWD, pregnant, [1.202.0] ASAP), stamped when the visit joined the queue.
+             pv.priority_reason, pv.asap_reason,
+             -- [1.202.0] The test's own time until its result is ready: what "past target" is judged against.
+             t.result_minutes,
              -- [1.194.0] CHANGE 4: where else this visit is due, and whether that is waiting or done,
              -- so two rooms do not call one patient at once. Nothing here decides which goes first.
              (SELECT COALESCE(JSON_AGG(JSON_BUILD_OBJECT('department', d.name, 'state', d.state) ORDER BY d.name), '[]'::json)
@@ -258,6 +273,8 @@ class ResultRepository {
              -- can say a result was released and cannot say whether anyone was told, which is
              -- the question the technician is asked when a patient rings up.
              tr.emailed_at, tr.emailed_to, tr.email_count,
+             -- [1.202.0] Who collected the printed report, and whether the receipt was shown.
+             tr.collected_at, tr.collected_by_patient, tr.collected_by_name, tr.collected_receipt_shown,
              -- The address the report WOULD go to on a re-send, so the screen can offer the
              -- action honestly rather than discovering there is no email after the click.
              -- Resolved the same way the send resolves it — see findPatientEmailByVisitTestId.
@@ -532,7 +549,8 @@ class ResultRepository {
    */
   async findLatestAuthorisedByVisitTestId(visitTestId) {
     const { rows } = await db.query(
-      `SELECT id, file_path, file_original_name, file_mime_type, version, authorised_at, verification_code, purged_at
+      `SELECT id, file_path, file_original_name, file_mime_type, version, authorised_at, verification_code, purged_at,
+              collected_at
          FROM test_results
         WHERE visit_test_id = $1 AND authorised_at IS NOT NULL
         ORDER BY version DESC
@@ -574,6 +592,22 @@ class ResultRepository {
          ) replaced ON TRUE
         WHERE tr.verification_code = $1 AND (tr.authorised_at IS NOT NULL OR tr.withdrawn_at IS NOT NULL)`,
       [code]
+    );
+    return rows[0] || null;
+  }
+
+  /**
+   * [1.202.0] Records who collected a printed report: the patient, or a representative by name, and that
+   * the receipt was shown. On one version (the one that went out); never over a collection already recorded.
+   */
+  async markCollected(resultId, { byPatient, name, receiptShown, by }) {
+    const { rows } = await db.query(
+      `UPDATE test_results
+          SET collected_at = CURRENT_TIMESTAMP, collected_by_patient = $2, collected_by_name = $3,
+              collected_receipt_shown = $4, collected_recorded_by = $5
+        WHERE id = $1 AND collected_at IS NULL
+        RETURNING *`,
+      [resultId, byPatient, byPatient ? null : name, receiptShown, by]
     );
     return rows[0] || null;
   }

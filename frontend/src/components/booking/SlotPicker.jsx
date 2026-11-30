@@ -56,6 +56,8 @@ const SlotPicker = ({
   appointmentId = null,
   // [1.193.0] Told the chosen window's label, for a sentence that says it ("Move to 1:00 PM to 3:00 PM").
   onWindowLabel = null,
+  // [1.202.0] Told the chosen window itself (null when none), with when to be there and the tick to give.
+  onWindow = null,
   // Bump to force a refetch, after a 409 on submit: the window filled while the form was open.
   refreshKey = 0,
 }) => {
@@ -145,9 +147,9 @@ const SlotPicker = ({
   }, []);
 
   useEffect(() => {
-    if (!onWindowLabel) return;
     const chosen = slots.find((s) => s.time === time);
-    onWindowLabel(chosen ? windowLabel(chosen) : '');
+    onWindowLabel?.(chosen ? windowLabel(chosen) : '');
+    onWindow?.(chosen || null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slots, time]);
 
@@ -261,7 +263,10 @@ const SlotPicker = ({
                 })}
               </div>
               <p className="m-0 text-micro text-slate-500" data-testid="slots-arrival-note">
-                Come any time in your window. Patients are served in order of arrival, and the queue number is given at the front desk.
+                {/* [1.202.0] A booking holds no place in line: the chosen window's own sentence, the server's words. */}
+                {slots.find((s) => s.time === time)?.arrivalSentence
+                  || 'Booking does not hold a place in line: patients are served in the order they arrive, so coming early means a shorter wait.'}
+                {' '}The queue number is given at the front desk.
                 {duration ? ` Your tests take ${duration.replace(/^About/, 'about')}.` : ''}
               </p>
               {tooSoonToday && notice && (

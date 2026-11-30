@@ -99,7 +99,8 @@ test.describe('Booking: choosing what to book', () => {
     test.skip(active.length === 0, 'Need at least one active package — run seedRealCatalogue.js.');
 
     const dialog = await openBooking(page);
-    await expect(dialog.getByText(/Package deals/i)).toBeVisible();
+    // [1.202.0] The packages are prenatal packages (the clinic's answer); the heading follows the rule.
+    await expect(dialog.getByText(/Prenatal packages/i)).toBeVisible();
 
     for (const p of active) {
       await expect(

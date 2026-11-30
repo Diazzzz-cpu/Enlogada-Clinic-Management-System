@@ -94,7 +94,7 @@ test.describe('Appointment reschedule (API)', () => {
   const move = (id, date, time, token = clientToken, reason = 'Schedule conflict') =>
     ctx.put(`${API}/appointments/${id}/reschedule`, {
       headers: auth(token),
-      data: { scheduledDate: date, scheduledTime: time, reason },
+      data: { arrivalAcknowledged: true, scheduledDate: date, scheduledTime: time, reason },
     });
 
   test.beforeAll(async () => {
@@ -226,7 +226,7 @@ test.describe('Appointment reschedule (API)', () => {
     // Not through move(): its default would fill in the reason this is checking for.
     const omitted = await ctx.put(`${API}/appointments/${appt.id}/reschedule`, {
       headers: auth(clientToken),
-      data: { scheduledDate: DAY_B, scheduledTime: to },
+      data: { arrivalAcknowledged: true, scheduledDate: DAY_B, scheduledTime: to },
     });
     expect(omitted.status(), 'no reason sent').toBe(400);
     expect((await omitted.json()).message).toMatch(/why/i);

@@ -1,6 +1,6 @@
 import { toDateInput, formatAppointmentDate } from './date';
 import { formatCurrency } from './currency';
-import { bookingWindowLabel } from './arrivalWindows';
+import { bookingWindowLabel, beThereByLabel } from './arrivalWindows';
 
 /**
  * What the patient portal's Home says, worked out from what its tabs already hold. [1.81.0]
@@ -24,6 +24,13 @@ export function bookingDay(appt) {
   if (!appt?.scheduled_date) return null;
   const d = new Date(appt.scheduled_date);
   return Number.isNaN(d.getTime()) ? null : toDateInput(d);
+}
+
+/** The day after a YYYY-MM-DD day, as YYYY-MM-DD (local calendar). */
+function dayAfter(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
+  if (!m) return null;
+  return toDateInput(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1));
 }
 
 const timeKey = (appt) => String(appt?.scheduled_time || '').slice(0, 5) || '99:99';
@@ -199,6 +206,20 @@ export function attentionItems({
     action: 'Pay',
     tab: 'appointments',
   }))];
+
+  // [1.202.0] The day before and the day itself: when to be there. A booking holds no place in line, so
+  // this is the one thing about it a patient must not miss. `arrive-<id>`.
+  const tomorrow = dayAfter(today);
+  upcomingBookings(appointments, { patientId, today })
+    .filter((a) => a.be_there_by && (bookingDay(a) === today || bookingDay(a) === tomorrow))
+    .forEach((a) => items.push({
+      id: `arrive-${a.id}`,
+      tone: 'prepare',
+      title: `${bookingDay(a) === today ? 'Today' : 'Tomorrow'}: be at the clinic by ${beThereByLabel(a)}`,
+      detail: a.arrival_sentence || 'Booking does not hold a place in line: patients are served in the order they arrive.',
+      action: 'See booking',
+      tab: 'appointments',
+    }));
 
   const next = nextVisit(appointments, { patientId, today });
   const notes = (next?.preparation_notes || []).filter(Boolean);

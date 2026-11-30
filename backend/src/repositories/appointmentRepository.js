@@ -15,15 +15,17 @@ class AppointmentRepository {
    * expiry is computed by Postgres, so the database's clock is the only one that decides when a
    * slot goes back on sale.
    */
-  async createAppointment({ patientVisitId, scheduledDate, scheduledTime, notes, provisional = false }, client = db) {
+  async createAppointment({ patientVisitId, scheduledDate, scheduledTime, notes, provisional = false, arrivalAcknowledged = false }, client = db) {
     // Generate a unique appointment reference for QR code lookup
     const appointmentReference = 'APT-' + crypto.randomBytes(6).toString('hex').toUpperCase();
 
     const queryText = `
-      INSERT INTO appointments (patient_visit_id, appointment_reference, scheduled_date, scheduled_time, notes, held_until)
+      INSERT INTO appointments (patient_visit_id, appointment_reference, scheduled_date, scheduled_time, notes, held_until,
+                                arrival_acknowledged_at)
       VALUES ($1, $2, $3, $4, $5, ${provisional === 'hmo' ? HMO_HOLD_SQL('$3', '$4')
         : provisional === 'manual' ? UNTIL_START_SQL(PAY_WINDOW_EXPIRY_SQL, '$3', '$4')
-          : provisional ? UNTIL_START_SQL(HOLD_EXPIRY_SQL, '$3', '$4') : 'NULL'})
+          : provisional ? UNTIL_START_SQL(HOLD_EXPIRY_SQL, '$3', '$4') : 'NULL'},
+              ${arrivalAcknowledged ? 'CURRENT_TIMESTAMP' : 'NULL'})
       RETURNING *
     `;
     const result = await client.query(queryText, [patientVisitId, appointmentReference, scheduledDate, scheduledTime, notes]);
@@ -208,7 +210,10 @@ class AppointmentRepository {
                 ORDER BY pay.paid_at DESC
                 LIMIT 1
              ) AS receipt_number,
-             COALESCE(ARRAY_AGG(DISTINCT tc.name) FILTER (WHERE tc.name IS NOT NULL), '{}') as categories
+             COALESCE(ARRAY_AGG(DISTINCT tc.name) FILTER (WHERE tc.name IS NOT NULL), '{}') as categories,
+             -- [1.202.0] A prenatal package on it: the desk asks whether the prenatal book was seen.
+             COALESCE(BOOL_OR(vt.package_id IS NOT NULL), false) AS has_package,
+             (pv.pregnant_recorded_at IS NOT NULL) AS pregnant_recorded
       FROM appointments a
       JOIN patient_visits pv ON a.patient_visit_id = pv.id
       JOIN patients p ON pv.patient_id = p.id
@@ -373,11 +378,14 @@ class AppointmentRepository {
              -- leaves their banking app: a paid receipt is final, and the tests cannot change.
              (
                SELECT COALESCE(
-                 json_agg(json_build_object('name', t.name, 'price', vt.price_at_time) ORDER BY vt.id),
+                 -- [1.202.0] With its department and result time: "Laboratory first" and "Results are usually ready ...".
+                 json_agg(json_build_object('name', t.name, 'price', vt.price_at_time,
+                                            'category_name', tcb.name, 'result_minutes', t.result_minutes) ORDER BY vt.id),
                  '[]'::json
                )
                FROM visit_tests vt
                JOIN tests t ON vt.test_id = t.id
+               JOIN test_categories tcb ON tcb.id = t.category_id
                WHERE vt.patient_visit_id = pv.id
              ) AS booked_tests,
              -- [1.159.0] Packages the HMO covers only part of, so the portal can say why the figure moved.
@@ -702,13 +710,15 @@ class AppointmentRepository {
     return rows[0];
   }
 
-  async updateSchedule(id, { scheduledDate, scheduledTime, reason }) {
+  async updateSchedule(id, { scheduledDate, scheduledTime, reason, arrivalAcknowledged = false }) {
+    // [1.202.0] A patient's move carries their tick for the new window; a staff move keeps the old stamp.
     const queryText = `
       UPDATE appointments
       SET scheduled_date = $1,
           scheduled_time = $2,
           reminder_sent_at = NULL,
           missed_notice_sent_at = NULL,
+          ${arrivalAcknowledged ? 'arrival_acknowledged_at = CURRENT_TIMESTAMP,' : ''}
           reschedule_reason = $4,
           rescheduled_at = CURRENT_TIMESTAMP,
           updated_at = CURRENT_TIMESTAMP

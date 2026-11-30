@@ -3,6 +3,7 @@ const clinicSettingRepository = require('../repositories/clinicSettingRepository
 const auditService = require('./auditService');
 const {
   windowsForDay, windowRoom, tooLongSentence, bookingMinutes, allowedByTests, minuteOf, hhmm, windowLabel,
+  beThereBy, atOpening, arrivalSentence, acknowledgementSentence,
 } = require('../utils/arrivalWindows');
 const { departmentMinutes, totalMinutes, durationLabel } = require('../utils/visitMinutes');
 
@@ -18,9 +19,12 @@ const { departmentMinutes, totalMinutes, durationLabel } = require('../utils/vis
  * value no longer limits anything; the booking minutes per department do.
  */
 
+// [1.202.0] The clinic's answers: 2 patients in 10 walk in (booking share 80), the last patient is accepted
+// before 3:30 PM, and a patient is asked to be there 20 minutes before their window. The check-in rule
+// (check_in_from_window_start) is gone: nobody is turned away for the time they came.
 const DEFAULTS = {
-  arrival_window_minutes: 120, lunch_start: '12:00', lunch_end: '13:00', booking_share_percent: 40,
-  check_in_from_window_start: 'off',
+  arrival_window_minutes: 120, lunch_start: '12:00', lunch_end: '13:00', booking_share_percent: 80,
+  last_arrival_time: '15:30', arrival_lead_minutes: 20,
 };
 
 const toNumber = (value, fallback, { min, max }) => {
@@ -39,17 +43,19 @@ class ArrivalWindowService {
   /** The clinic's window settings, each with its default when unset or unreadable. */
   async settings() {
     const read = async (key) => clinicSettingRepository.get(key);
-    const [length, lunchStart, lunchEnd, share, checkIn] = await Promise.all(
-      ['arrival_window_minutes', 'lunch_start', 'lunch_end', 'booking_share_percent', 'check_in_from_window_start'].map(read)
+    const [length, lunchStart, lunchEnd, share, last, lead] = await Promise.all(
+      ['arrival_window_minutes', 'lunch_start', 'lunch_end', 'booking_share_percent', 'last_arrival_time', 'arrival_lead_minutes'].map(read)
     );
     const start = minuteOf(lunchStart ?? DEFAULTS.lunch_start);
     const end = minuteOf(lunchEnd ?? DEFAULTS.lunch_end);
+    const lastArrival = minuteOf(last ?? DEFAULTS.last_arrival_time);
     return {
       windowMinutes: toNumber(length, DEFAULTS.arrival_window_minutes, { min: 15, max: 600 }),
       lunchStart: Number.isFinite(start) ? start : null,
       lunchEnd: Number.isFinite(end) ? end : null,
       bookingShare: toNumber(share, DEFAULTS.booking_share_percent, { min: 0, max: 100 }) / 100,
-      checkInFromWindowStart: String(checkIn ?? DEFAULTS.check_in_from_window_start) === 'on',
+      lastArrival: Number.isFinite(lastArrival) ? lastArrival : null,
+      leadMinutes: toNumber(lead, DEFAULTS.arrival_lead_minutes, { min: 0, max: 240 }),
     };
   }
 
@@ -61,8 +67,22 @@ class ArrivalWindowService {
       settings,
       windows: windowsForDay({
         openMinutes: day.openMinutes, closeMinutes: day.closeMinutes, windowMinutes: settings.windowMinutes,
-        lunchStart: settings.lunchStart, lunchEnd: settings.lunchEnd,
+        lunchStart: settings.lunchStart, lunchEnd: settings.lunchEnd, lastArrival: settings.lastArrival,
       }),
+    };
+  }
+
+  /**
+   * [1.202.0] What a patient is told about a window: when to be there (window start less the lead, never
+   * before the day opens), the one sentence, and the tick they give before booking.
+   */
+  arrivalFor(window, settings, day) {
+    const options = { leadMinutes: settings.leadMinutes, openMinutes: day?.openMinutes ?? null };
+    return {
+      beThereBy: hhmm(beThereBy(window, options)),
+      atOpening: atOpening(window, options),
+      sentence: arrivalSentence(window, options),
+      acknowledgement: acknowledgementSentence(window, options),
     };
   }
 
@@ -143,11 +163,16 @@ class ArrivalWindowService {
       const ruledOut = demand && !allowedByTests(w, demand.limits);
       // [1.199.0] Longer than the window: never "full"; the sentence says it is booked at the clinic.
       const tooLong = status === 'too_long';
+      const arrival = this.arrivalFor(w, settings, day);
       out.push({
         time,
         end: hhmm(w.end),
         label: windowLabel(w),
         morning: w.morning,
+        // [1.202.0] When to be there, and the tick the patient gives before booking.
+        beThereBy: arrival.beThereBy,
+        arrivalSentence: arrival.sentence,
+        acknowledgement: arrival.acknowledgement,
         status: ruledOut ? 'not_offered' : status,
         available: !tooSoon && !ruledOut && status !== 'full' && !tooLong,
         ...(tooSoon && { tooSoon: true }),
@@ -200,7 +225,8 @@ class ArrivalWindowService {
    * [1.193.0] Adds each booking row's window: `window_end` ("HH:MM") and `window_label` ("8:00 AM to
    * 10:00 AM"), from its date and stored start, so a list can say the window and never a service time.
    * A start that is no window's (a booking from before windows) gets no end, and the screens say "From
-   * 9:30 AM". One resolveDay per date, however many rows share it.
+   * 9:30 AM". One resolveDay per date, however many rows share it. [1.202.0] Each also carries
+   * `be_there_by`, `be_there_at_opening` and `arrival_sentence`.
    */
   async withWindows(rows, { dateKey = 'scheduled_date', timeKey = 'scheduled_time' } = {}) {
     if (!Array.isArray(rows) || rows.length === 0) return rows;
@@ -219,9 +245,23 @@ class ArrivalWindowService {
       const date = ymd(row?.[dateKey]);
       const time = row?.[timeKey];
       if (!date || !time) { out.push(row); continue; }
-      if (!days.has(date)) days.set(date, (await this.windowsFor(await resolveDay(date))).windows);
-      const w = days.get(date).find((x) => x.start === minuteOf(time));
-      out.push(w ? { ...row, window_end: hhmm(w.end), window_label: windowLabel(w) } : row);
+      if (!days.has(date)) {
+        const day = await resolveDay(date);
+        days.set(date, { day, ...(await this.windowsFor(day)) });
+      }
+      const { day, settings, windows } = days.get(date);
+      const w = windows.find((x) => x.start === minuteOf(time));
+      if (!w) { out.push(row); continue; }
+      // [1.202.0] When to be there, said the one way: `be_there_by` ("HH:MM") and the sentence.
+      const arrival = this.arrivalFor(w, settings, day);
+      out.push({
+        ...row,
+        window_end: hhmm(w.end),
+        window_label: windowLabel(w),
+        be_there_by: arrival.beThereBy,
+        be_there_at_opening: arrival.atOpening,
+        arrival_sentence: arrival.sentence,
+      });
     }
     return out;
   }

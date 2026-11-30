@@ -262,6 +262,7 @@ const ClientDashboard = ({ onNavigate, tab = 'home', onTabChange }) => {
         open={Boolean(bookings.rescheduling)}
         onOpenChange={(open) => { if (!open) bookings.openReschedule(null); }}
         appointment={bookings.rescheduling}
+        forPatient
         onRescheduled={() => bookings.reload()}
         onGone={() => bookings.reload()}
       />

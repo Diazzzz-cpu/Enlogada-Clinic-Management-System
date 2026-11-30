@@ -179,11 +179,18 @@ class ScheduleService {
    * grid already answers slot by slot.
    */
   async getPublicSchedule() {
-    const [hours, overrides] = await Promise.all([
+    // Required here: arrivalWindowService reaches appointmentService, which requires this file's callers.
+    const arrivalWindowService = require('./arrivalWindowService');
+    const [hours, overrides, windows] = await Promise.all([
       scheduleRepository.findAllOperatingHours(),
       scheduleRepository.findOverridesFrom(null, 120),
+      arrivalWindowService.settings(),
     ]);
+    const hhmm = (m) => (Number.isFinite(m) ? `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` : null);
     return {
+      // [1.202.0] The last patient accepted ("before 3:30pm"), and how early a booked patient is asked to come.
+      lastArrivalTime: hhmm(windows.lastArrival),
+      arrivalLeadMinutes: windows.leadMinutes,
       week: hours.map((h) => ({
         dayOfWeek: h.day_of_week,
         dayName: DAY_NAMES[h.day_of_week],

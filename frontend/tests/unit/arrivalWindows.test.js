@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import {
   windowsForDay, windowLabel, arrivalSentence, bookingWindowLabel, windowStatusLabel, windowFitNote, minuteOf,
+  beThereBy, acknowledgementSentence, beThereByLabel,
 } from '../../src/lib/arrivalWindows.js';
 
 // Arrival windows. [1.192.0] The server decides what can be booked; the screens must cut and word
@@ -15,17 +16,25 @@ const DAYS = [
   { openMinutes: 540, closeMinutes: 660, lunchStart: 720, lunchEnd: 780 },
   { openMinutes: 480, closeMinutes: 1020, windowMinutes: 60 },
   { openMinutes: 0, closeMinutes: 1439, lunchStart: 720, lunchEnd: 780 },
+  // [1.202.0] The last arrival at 3:30 PM, and a short last piece joining the window before it.
+  { openMinutes: 480, closeMinutes: 1020, lunchStart: 720, lunchEnd: 780, lastArrival: 930 },
+  { openMinutes: 480, closeMinutes: 615, lunchStart: 720, lunchEnd: 780 },
 ];
 
 describe('the same windows as the server', () => {
   it.each(DAYS)('%o', (day) => {
     expect(windowsForDay(day)).toEqual(server.windowsForDay(day));
   });
-  it('the same sentence', () => {
-    for (const w of server.windowsForDay(DAYS[0])) {
-      expect(arrivalSentence(w)).toBe(server.arrivalSentence(w));
+  it('the same sentence, the same time to be there, the same tick', () => {
+    const options = { leadMinutes: 20, openMinutes: 480 };
+    for (const w of server.windowsForDay(DAYS[5])) {
+      expect(arrivalSentence(w, options)).toBe(server.arrivalSentence(w, options));
+      expect(beThereBy(w, options)).toBe(server.beThereBy(w, options));
+      expect(acknowledgementSentence(w, options)).toBe(server.acknowledgementSentence(w, options));
       expect(windowLabel(w)).toBe(server.windowLabel(w));
     }
+    expect(beThereByLabel({ be_there_by: '09:40' })).toBe('9:40 AM');
+    expect(beThereByLabel({})).toBe('');
   });
 });
 

@@ -16,7 +16,7 @@ const packageService = require('./packageService');
 const patientService = require('./patientService');
 const { ValidationError, ConflictError, ForbiddenError } = require('../errors');
 const { assertNoRepeat, logConfirmed } = require('./repeatTestGuard');
-const { priorityReason, REASON_LABEL } = require('../utils/priority');
+const { priorityReason, REASON_LABEL, ASAP_REASON_MIN, ASAP_REASON_MAX } = require('../utils/priority');
 const auditService = require('./auditService');
 
 const ymdOf = (v) => {
@@ -249,6 +249,7 @@ class VisitService {
       pwdIdNumber: patient?.pwd_id_number,
       pregnant: Boolean(visit.pregnant_recorded_at),
       sex: patient?.sex,
+      asap: Boolean(visit.asap_set_at),
     });
     if (!reason) return null;
     const stamped = await visitRepository.setPriority(visitId, reason, requestingUser?.userId || null);
@@ -285,12 +286,82 @@ class VisitService {
         action: pregnant ? 'visit.pregnant_recorded' : 'visit.pregnant_removed',
         entityType: 'patient_visit',
         entityId: Number(visitId),
-        description: `${patient.first_name} ${patient.last_name}: ${pregnant ? 'recorded as pregnant (a priority in the queue)' : 'no longer recorded as pregnant'}`,
+        // [1.202.0] The clinic: "we ask for the prenatal book". The line says it was seen.
+        description: `${patient.first_name} ${patient.last_name}: ${pregnant ? 'recorded as pregnant, prenatal book seen (a priority in the queue)' : 'no longer recorded as pregnant'}`,
       });
       if (stamp && pregnant && visit.status === 'Pending') await this.stampPriority(visitId, requestingUser);
       return visitRepository.findVisitById(visitId);
     };
     return db.withTransaction(work);
+  }
+
+  /**
+   * [1.202.0] ASAP, the fourth priority reason: the desk marks a visit ASAP only with a typed reason of at
+   * least 10 characters, logged with who set it; it is then a priority unless it already is one for
+   * another reason. Taking it back needs a reason too, and is logged; the visit is then stamped again
+   * from what is left (senior, PWD, pregnant), or is a regular visit. Not on a finished visit.
+   */
+  async setAsap(visitId, { asap, reason }, requestingUser) {
+    const why = String(reason ?? '').trim().replace(/\s+/g, ' ');
+    if (asap && why.length < ASAP_REASON_MIN) {
+      throw new ValidationError(`Say why this patient needs to be seen as soon as possible, in at least ${ASAP_REASON_MIN} characters.`);
+    }
+    if (!asap && !why) throw new ValidationError('Say why ASAP is being taken off.');
+    if (why.length > ASAP_REASON_MAX) throw new ValidationError(`Keep the reason under ${ASAP_REASON_MAX} characters.`);
+    return db.withTransaction(async () => {
+      await visitRepository.lockVisit(visitId);
+      const visit = await visitRepository.findVisitById(visitId);
+      if (!visit) {
+        const error = new Error('Visit not found.');
+        error.statusCode = 404;
+        throw error;
+      }
+      if (['Completed', 'Cancelled'].includes(visit.status)) {
+        const error = new Error('This visit is finished, so its place in the queue no longer changes.');
+        error.statusCode = 409;
+        throw error;
+      }
+      if (asap && visit.asap_set_at) {
+        const error = new Error('This visit is already marked ASAP.');
+        error.statusCode = 409;
+        throw error;
+      }
+      if (!asap && !visit.asap_set_at) {
+        const error = new Error('This visit is not marked ASAP.');
+        error.statusCode = 409;
+        throw error;
+      }
+      const patient = await patientRepository.findPatientById(visit.patient_id);
+      await visitRepository.setAsap(visitId, asap ? why : null, requestingUser?.userId || null);
+      await auditService.log({
+        actorId: requestingUser?.userId,
+        action: asap ? 'visit.asap_set' : 'visit.asap_removed',
+        entityType: 'patient_visit',
+        entityId: Number(visitId),
+        description: asap
+          ? `${patient.first_name} ${patient.last_name}: marked ASAP (a priority in the queue). Reason: ${why}`
+          : `${patient.first_name} ${patient.last_name}: ASAP taken off. Reason: ${why}`,
+      });
+      if (asap) {
+        await this.stampPriority(visitId, requestingUser);
+      } else if (visit.priority_reason === 'asap') {
+        await visitRepository.clearPriority(visitId);
+        await this.stampPriority(visitId, requestingUser);
+      }
+      return visitRepository.findVisitById(visitId);
+    });
+  }
+
+  /** [1.202.0] Visits marked ASAP today, for an Admin's Today: the count and the latest five. */
+  async getAsapToday() {
+    const rows = await visitRepository.findAsapToday();
+    return {
+      count: rows.length,
+      visits: rows.slice(0, 5).map((r) => ({
+        visitId: r.id, ticket: r.queue_number, name: `${r.first_name} ${r.last_name}`,
+        reason: r.asap_reason, setBy: r.set_by_name, setAt: r.asap_set_at,
+      })),
+    };
   }
 
   async getActiveVisits({ search, status, page, limit } = {}) {

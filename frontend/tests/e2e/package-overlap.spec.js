@@ -253,7 +253,7 @@ test.describe('The same test twice [1.157.0]', () => {
     const { id } = (await second.json()).data.appointment;
 
     const move = (date, time) => ctx.put(`${API}/appointments/${id}/reschedule`, {
-      headers: auth(owner.token), data: { scheduledDate: date, scheduledTime: time, reason: 'Schedule conflict' },
+      headers: auth(owner.token), data: { arrivalAcknowledged: true, scheduledDate: date, scheduledTime: time, reason: 'Schedule conflict' },
     });
     const onto = await move(day.date, day.times[1]);
     expect(onto.status()).toBe(409);

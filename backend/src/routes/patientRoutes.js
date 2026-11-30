@@ -58,6 +58,8 @@ router.get('/:id', verifyToken, authorizePermissions('patients:read'), patientCo
 router.put('/:id', verifyToken, authorizePermissions('patients:update'), patientController.updateProfile);
 // [1.194.0] The desk records a PWD ID on the record: a priority in the queue (RA 10754).
 router.put('/:id/pwd-id', verifyToken, authorizeStaff, authorizePermissions('patients:update'), patientController.setPwdId);
+// [1.202.0] The senior citizen ID number, noted at the desk the same way.
+router.put('/:id/senior-id', verifyToken, authorizeStaff, authorizePermissions('patients:update'), patientController.setSeniorId);
 // The staff side. [1.136.0] It replaced [1.123.0]'s PUT /:id/link-account, which joined a record
 // to an account on the desk's word alone. Inviting has its own permission (the desk and Admin);
 // taking a record back out has another, Admin's alone.

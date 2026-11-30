@@ -45,6 +45,8 @@ const fromPatient = (patient) => ({
   email: patient?.email || '',
   // [1.194.0] Saved through PUT /patients/:id/pwd-id, which logs who set it.
   pwdIdNumber: patient?.pwd_id_number || '',
+  // [1.202.0] Saved through PUT /patients/:id/senior-id, which logs who set it.
+  seniorIdNumber: patient?.senior_id_number || '',
 });
 
 const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onSaved }) => {
@@ -66,11 +68,14 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
 
   const changed = FIELDS.filter((k) => form[k] !== original[k]);
   const pwdChanged = form.pwdIdNumber.trim() !== original.pwdIdNumber;
+  const seniorChanged = form.seniorIdNumber.trim() !== original.seniorIdNumber;
+  // The IDs are saved by their own logged endpoints, and count as changes like any field.
+  const idChanges = (pwdChanged ? 1 : 0) + (seniorChanged ? 1 : 0);
   const clinicalChanged = changed.filter((k) => k === 'birthdate' || k === 'sex');
 
   const submit = async (e) => {
     e.preventDefault();
-    if (saving || (changed.length === 0 && !pwdChanged)) return;
+    if (saving || (changed.length === 0 && idChanges === 0)) return;
 
     const invalid = validatePatientProfile(form);
     if (invalid) {
@@ -100,6 +105,10 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
       if (pwdChanged) {
         const pwd = await api.put(`/patients/${patient.id}/pwd-id`, { idNumber: form.pwdIdNumber.trim() || null });
         saved = { ...saved, ...pwd.data.data.patient };
+      }
+      if (seniorChanged) {
+        const senior = await api.put(`/patients/${patient.id}/senior-id`, { idNumber: form.seniorIdNumber.trim() || null });
+        saved = { ...saved, ...senior.data.data.patient };
       }
       onSaved?.(saved);
       onOpenChange(false);
@@ -232,6 +241,22 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
             </p>
           </div>
 
+          {/* [1.202.0] The senior citizen ID number ("we note the senior id num"): pre-fills a Senior discount. */}
+          <div className="space-y-1">
+            <label htmlFor="patienteditdialog-senior-id" className="field-label">Senior citizen ID number</label>
+            <Input
+              id="patienteditdialog-senior-id"
+              maxLength={50}
+              value={form.seniorIdNumber}
+              disabled={saving}
+              onChange={(e) => set('seniorIdNumber')(e.target.value)}
+              placeholder="As printed on the OSCA ID"
+            />
+            <p className="m-0 text-micro text-slate-500">
+              Check the ID. A Senior Citizen discount is then filled in with this number; the change is logged with your name.
+            </p>
+          </div>
+
           {/* [1.194.0] A PWD ID on the record: a visit joining the queue is then a priority (RA 10754). */}
           <div className="space-y-1">
             <label htmlFor="patienteditdialog-pwd-id" className="field-label">PWD ID number</label>
@@ -277,9 +302,9 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
 
           <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
             <span className="text-micro text-slate-500">
-              {changed.length === 0 && !pwdChanged
+              {changed.length === 0 && idChanges === 0
                 ? 'No changes yet'
-                : `${changed.length + (pwdChanged ? 1 : 0)} field${changed.length + (pwdChanged ? 1 : 0) === 1 ? '' : 's'} changed`}
+                : `${changed.length + idChanges} field${changed.length + idChanges === 1 ? '' : 's'} changed`}
             </span>
             <span className="flex gap-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
@@ -288,7 +313,7 @@ const PatientEditDialog = ({ open, onOpenChange, patient, patientTypes = [], onS
               {/* Inert until something differs: a save that writes the same values still produces
                   a write, and on a record this sensitive an audit trail of no-op edits is noise
                   in the one log somebody will read during an investigation. */}
-              <Button type="submit" loading={saving} disabled={changed.length === 0 && !pwdChanged}>
+              <Button type="submit" loading={saving} disabled={changed.length === 0 && idChanges === 0}>
                 Save corrections
               </Button>
             </span>

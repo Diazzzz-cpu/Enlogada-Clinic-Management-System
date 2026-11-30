@@ -265,6 +265,20 @@ class PatientController {
     }
   }
 
+  /** [1.202.0] PUT /patients/:id/senior-id { idNumber }: the desk notes the senior citizen ID (empty clears it). */
+  async setSeniorId(req, res, next) {
+    try {
+      const patient = await patientService.setSeniorId(parseInt(req.params.id, 10), req.body?.idNumber, req.user);
+      return res.status(200).json({
+        status: 'success',
+        message: patient.senior_id_number ? 'Senior citizen ID recorded.' : 'Senior citizen ID removed.',
+        data: { patient },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   /** [1.194.0] PUT /patients/:id/pwd-id { idNumber }: the desk records a PWD ID (empty clears it). */
   async setPwdId(req, res, next) {
     try {

@@ -236,14 +236,14 @@ export function departmentNeeds({
     const ready = reports ? pending.filter((t) => t.test_status === 'Waiting for Release').length : 0;
     const oldest = [...pending].sort(oldestFirst('visit_created_at'))[0];
     const since = waitedFor(oldest.visit_created_at, now);
-    // [1.148.0] Past the department's turnaround target, when the clinic has set one.
+    // [1.148.0] Past its result time ([1.202.0] each test's own; the department's target without one).
     const late = overTarget(pending, now);
     rows.push({
       id: `worklist-${category}`,
       tone: late.length ? 'rose' : 'amber',
       icon: late.length ? 'alert' : 'clock',
       title: prefix + [exam && `${exam} waiting for exam`, ready && `${ready} ready to release`].filter(Boolean).join(' · '),
-      detail: (late.length ? `${count(late.length, 'test')} past the ${late[0].target_minutes}-minute target. ` : '')
+      detail: (late.length ? `${count(late.length, 'test')} past ${late.length === 1 ? 'its' : 'their'} result time. ` : '')
         + `Oldest: ${personName(oldest)}, ${oldest.test_name}${since ? `, waiting ${since}` : ''}`,
       action: { label: 'Open worklist', ariaLabel: `Open the ${label} worklist`, go: nav },
     });
@@ -336,6 +336,25 @@ export function drawerNeed(status, { hours = null, now = new Date() } = {}) {
     title: "Count today's drawer",
     detail: `The till took ${formatCurrency(status.todayCash)} in cash today.`,
     action: { label: 'Count it', go: 'cashier-count' },
+  }];
+}
+
+/**
+ * [1.202.0] Visits the desk marked ASAP today, for whoever oversees the clinic: how many, who and why. Each
+ * puts a patient ahead of the queue, so it is said where an Admin looks. Nothing when there were none.
+ */
+export function asapNeed(data) {
+  const count = Number(data?.count) || 0;
+  if (count === 0) return [];
+  const named = (data.visits || []).slice(0, 3).map((v) => `${v.name}: ${v.reason}${v.setBy ? ` (${v.setBy})` : ''}`).join('; ');
+  const more = count > 3 ? `; and ${count - 3} more` : '';
+  return [{
+    id: 'asap',
+    tone: 'blue',
+    icon: 'alert',
+    title: `${count} visit${count === 1 ? '' : 's'} marked ASAP today`,
+    detail: `${named}${more}. Each is seen ahead of regular patients; the reasons are in the Activity Log.`,
+    action: { label: 'Open Activity Log', go: 'activity' },
   }];
 }
 
@@ -483,6 +502,10 @@ export function departmentRows({ outstanding = [], byCategory = [], sla = [] } =
         // No release today means nothing was measured, which is not a turnaround of 0 minutes.
         medianMinutes: released > 0 ? Number(done.median_turnaround_minutes) : null,
         targetMinutes: target.target_minutes ?? null,
+        // [1.202.0] Judged test by test against each one's own result time: say how many were on time.
+        perTest: Boolean(target.per_test_target),
+        withinTarget: target.within_target ?? null,
+        measured: Number(target.released) || 0,
       };
     });
 }

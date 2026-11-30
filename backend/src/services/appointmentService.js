@@ -152,10 +152,21 @@ function refuseReschedule(status) {
   return error;
 }
 
-function minutesToTime(mins) {
-  const h = String(Math.floor(mins / 60)).padStart(2, '0');
-  const m = String(mins % 60).padStart(2, '0');
-  return `${h}:${m}`;
+/** [1.202.0] The patient's tick, from JSON (true) or a multipart form ('true'). */
+const isTicked = (value) => value === true || value === 'true';
+
+/**
+ * [1.202.0] A patient's booking or move carries their tick: "I will be at the clinic by 9:40 AM. I understand
+ * patients who arrive before me are served first." Refused 400 without it, in words, naming the time.
+ */
+function assertArrivalAcknowledged(value, arrival) {
+  if (isTicked(value)) return;
+  const error = new Error(
+    `Please tick that you will be at the clinic by ${formatTime12(arrival.beThereBy)}, and that patients who arrive before you are served first. A booking does not hold a place in line.`
+  );
+  error.statusCode = 400;
+  error.details = { arrivalAcknowledgement: arrival.acknowledgement, beThereBy: arrival.beThereBy };
+  throw error;
 }
 
 function todayLocalDateString() {
@@ -397,7 +408,7 @@ class AppointmentService {
   async createAppointment({
     patientId, scheduledDate, scheduledTime, notes, createdBy, requestingUser,
     testIds = [], packageIds = [], hmo = null, hmoCardFile = null, doctorRequestFile = null, referral = null,
-    payNow = null, discountClaim = null, discountIdFile = null, sexLimitReason = null
+    payNow = null, discountClaim = null, discountIdFile = null, sexLimitReason = null, arrivalAcknowledged = false
   }) {
     // db.withTransaction rather than a hand-managed db.pool.connect(). Everything underneath —
     // testService.attachTests, hmoService.createRequest and the auditService.log inside it — runs
@@ -573,10 +584,15 @@ class AppointmentService {
         // [1.192.0] Room in the window, department by department: a package draws on every department
         // it touches, and the window is refused when any of them lacks the minutes. Walk-ins are never
         // measured against this: it is the bookings' share of each window.
-        await arrivalWindowService.assertRoom({
+        const { window: bookedWindow, settings: windowSettings } = await arrivalWindowService.assertRoom({
           date: scheduledDate, day: hours.day, time: scheduledTime,
           demand: await arrivalWindowService.demandOf({ testIds, packageIds }),
         });
+        // [1.202.0] A booking holds no place in line, and the patient says they know it: refused without
+        // the tick, naming the time. Staff bookings are exempt (the patient is at the desk).
+        if (!isStaffUser(requestingUser)) {
+          assertArrivalAcknowledged(arrivalAcknowledged, arrivalWindowService.arrivalFor(bookedWindow, windowSettings, hours.day));
+        }
 
         // 3b. [1.146.0] Checked before anything is written: a senior's age, the ID number, the photo.
         if (discountClaim) {
@@ -644,7 +660,8 @@ class AppointmentService {
           scheduledDate,
           scheduledTime,
           notes,
-          provisional: hmo ? 'hmo' : payingOnline
+          provisional: hmo ? 'hmo' : payingOnline,
+          arrivalAcknowledged: !isStaffUser(requestingUser) && isTicked(arrivalAcknowledged),
         });
 
         // [1.146.0] A Senior Citizen or PWD discount declared with the booking: the bill is
@@ -942,7 +959,7 @@ class AppointmentService {
    * the patient's email. Checked first, the way a payment rejection's reason is: it is a fact
    * about the request, and refusing it reveals nothing about the booking.
    */
-  async rescheduleAppointment(id, { scheduledDate, scheduledTime, reason }, requestingUser) {
+  async rescheduleAppointment(id, { scheduledDate, scheduledTime, reason, arrivalAcknowledged = false }, requestingUser) {
     const why = String(reason ?? '').trim();
     if (!why) {
       const error = new Error('Say why the appointment is being moved.');
@@ -1025,13 +1042,20 @@ class AppointmentService {
       // Excluding itself, so moving to a different date at the same time of day is not blocked
       // by its own row.
       // [1.192.0] Room in the new window for this booking's own tests, not counting itself.
-      await arrivalWindowService.assertRoom({
+      const { window: newWindow, settings: windowSettings } = await arrivalWindowService.assertRoom({
         date: scheduledDate, day: hours.day, time: scheduledTime,
         demand: await arrivalWindowService.demandOf({ visitId: appointment.patient_visit_id }),
         excludeAppointmentId: appointment.id,
       });
+      // [1.202.0] Moving a booking asks for the patient's tick again, for the new window's time.
+      const patientMoving = !isStaffUser(requestingUser);
+      if (patientMoving) {
+        assertArrivalAcknowledged(arrivalAcknowledged, arrivalWindowService.arrivalFor(newWindow, windowSettings, hours.day));
+      }
 
-      let moved = await appointmentRepository.updateSchedule(id, { scheduledDate, scheduledTime, reason: why });
+      let moved = await appointmentRepository.updateSchedule(id, {
+        scheduledDate, scheduledTime, reason: why, arrivalAcknowledged: patientMoving,
+      });
 
       // Compare-and-swap: no row means the status stopped being Pending between the read above and
       // this write — the receptionist checked the patient in at the desk while the move was in
@@ -1136,20 +1160,9 @@ class AppointmentService {
     }
     const bookedFor = formatDateOnly(appointment.scheduled_date);
     const today = todayLocalDateString();
-    // [1.192.0] Check-in from the window's opening onward, when the clinic turns it on
-    // (clinic_settings.check_in_from_window_start; built and left off, since it turns a patient away at
-    // the desk and [1.124.0] checks in a booking for another day). A patient after their window is
-    // served that day either way.
-    if (status === 'Confirmed' && appointment.status === 'Pending' && bookedFor >= today) {
-      const settings = await arrivalWindowService.settings();
-      if (settings.checkInFromWindowStart) {
-        const window = await arrivalWindowService.windowOf(await resolveDay(bookedFor), appointment.scheduled_time);
-        const opensAt = window ? window.start : timeToMinutes(appointment.scheduled_time);
-        if (bookedFor > today || minuteOfDay(new Date()) < opensAt) {
-          refuse(`This booking's window opens ${bookedFor > today ? `on ${bookedFor} ` : ''}at ${formatTime12(minutesToTime(opensAt))}. Check the patient in from then, or start a walk-in visit.`);
-        }
-      }
-    }
+    // [1.202.0] Nobody is turned away for the time they came: the clinic's answer. [1.192.0]'s check-in
+    // from the window's opening (built and left off) is removed with its setting; a patient early, late or
+    // on another day is checked in, as before.
     // [1.130.0] A booking whose time to pay ran out released its slot ([1.123.0]), and someone else
     // may hold that slot now. Checking it in would seat two patients in one slot; the patient who
     // comes anyway is a walk-in.

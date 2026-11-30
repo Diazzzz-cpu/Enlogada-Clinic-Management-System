@@ -66,7 +66,8 @@ test.describe('Appointment arrival policy', () => {
    * pages deep — which is what made the first version of this test time out walking the pager.
    */
   // [1.193.0] A booking is for an arrival window, and patients are served in order of arrival: the card
-  // says the window and that sentence. There is no time to arrive by any more, so nothing asks for one.
+  // says the window and that sentence. [1.202.0] The sentence is now the clinic's: be there 20 minutes
+  // before the window, because a booking holds no place in line (the rule changed; the check follows it).
   test('the booking card says the arrival window, and that patients are served in order of arrival', async ({ page }) => {
     await signIn(page, 'client@enlogada.com');
     await openPortalTab(page, 'appointments');
@@ -79,8 +80,8 @@ test.describe('Appointment arrival policy', () => {
     const scheduled = card.getByTestId('appointment-scheduled-time').first();
     await expect(scheduled).toHaveText(/^(\d{1,2}:\d{2} [AP]M to \d{1,2}:\d{2} [AP]M|From \d{1,2}:\d{2} [AP]M)$/);
     // 2. The sentence, and no request to arrive at a time.
-    await expect(card.getByTestId('appointment-arrival-note').first()).toContainText('order of arrival');
-    await expect(card.getByText(/Please arrive by|minutes before/i)).toHaveCount(0);
+    await expect(card.getByTestId('appointment-arrival-note').first()).toContainText('served in the order they arrive');
+    await expect(card.getByText(/Please arrive by/i)).toHaveCount(0);
     // 3. The window leads: the sentence is never larger than the window it explains.
     const [windowPx, notePx] = await Promise.all([
       scheduled.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),

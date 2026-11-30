@@ -4,6 +4,7 @@ import { formatCurrency } from '../../lib/currency';
 import { blockedPackages, claimedByPackages } from '../../lib/packageOverlap';
 import { blocks, packageSexLimit, sexLimitLabel } from '../../lib/sexLimit';
 import { AlertTriangle, ChevronRight, Package } from 'lucide-react';
+import { resultReadyWords } from '../../lib/duration';
 
 /**
  * Choosing which tests a visit is for. [1.26.0]
@@ -202,7 +203,11 @@ const TestPicker = ({
       {packages.length > 0 && (
         <div className="space-y-1.5">
           <p className="m-0 px-1 text-micro font-semibold uppercase tracking-[0.08em] text-slate-500">
-            Package deals
+            Prenatal packages
+          </p>
+          {/* [1.202.0] The clinic: the packages are "for pregnant patients only". */}
+          <p data-testid="prenatal-package-note" className="m-0 px-1 text-fine leading-snug text-slate-600">
+            For pregnant patients. Bring your prenatal book.
           </p>
           {/* The rule, once, however many packages it stops. */}
           {[...blocked.values()].some((b) => b.kind === 'shares') && (
@@ -406,7 +411,15 @@ const TestPicker = ({
                             "in / Package / A" on three lines beside a long name on a phone. */}
                         <span className="flex min-w-0 flex-1 items-center gap-2">
                           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="min-w-0 font-bold text-slate-800 [overflow-wrap:anywhere]">{t.name}</span>
+                            <span className="flex min-w-0 flex-col">
+                              <span className="min-w-0 font-bold text-slate-800 [overflow-wrap:anywhere]">{t.name}</span>
+                              {/* [1.202.0] How long until its result: "usually", "about", never a promise. */}
+                              {t.result_minutes ? (
+                                <span data-testid="picker-result-time" className="text-micro font-medium text-slate-500">
+                                  Result {resultReadyWords(t.result_minutes).toLowerCase()}
+                                </span>
+                              ) : null}
+                            </span>
                             {/* Naming the bundle is the point. A control that is merely dead reads
                                 as broken; one that says which package covers it reads as handled,
                                 and answers "why can I not tick this" without anyone asking. */}

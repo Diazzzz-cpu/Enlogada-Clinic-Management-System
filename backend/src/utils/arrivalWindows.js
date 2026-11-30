@@ -15,15 +15,20 @@ const MINUTES_IN_DAY = 24 * 60;
 
 /**
  * The windows of one open day: from opening, `windowMinutes` long, skipping the lunch gap; an hours
- * override that changes the day clips them (a window cut short is kept if at least `minMinutes` long,
- * so 8:00-11:00 gives 8-10 and 10-11). Each says whether it is a morning window (it starts before
+ * override that changes the day clips them. Each says whether it is a morning window (it starts before
  * lunch, or before noon when the clinic has no lunch gap).
+ *
+ * [1.202.0] The clinic accepts its last patient at `lastArrival` ("before 3:30pm"), so windows are cut from
+ * opening to that time when it is earlier than closing, and a last piece shorter than half a window joins
+ * the one before it: weekdays 8-10, 10-12, 1-3:30 (the 3:00-3:30 piece joins 1-3). Saturday (8-12) is
+ * unchanged. A piece of half a window or more stays its own window (8:00-11:00 gives 8-10 and 10-11).
  *
  * @returns {{ index: number, start: number, end: number, morning: boolean }[]}
  */
 function windowsForDay({
-  openMinutes, closeMinutes, windowMinutes = 120, lunchStart = null, lunchEnd = null, minMinutes = 30,
+  openMinutes, closeMinutes: dayClose, windowMinutes = 120, lunchStart = null, lunchEnd = null, lastArrival = null,
 }) {
+  const closeMinutes = Number.isFinite(lastArrival) && lastArrival > openMinutes ? Math.min(dayClose, lastArrival) : dayClose;
   if (!Number.isFinite(openMinutes) || !Number.isFinite(closeMinutes) || closeMinutes <= openMinutes) return [];
   const length = Number.isFinite(windowMinutes) && windowMinutes >= 15 ? windowMinutes : 120;
   const hasLunch = Number.isFinite(lunchStart) && Number.isFinite(lunchEnd) && lunchStart < lunchEnd;
@@ -36,7 +41,8 @@ function windowsForDay({
     if (to <= from) continue;
     for (let start = from; start < to; start += length) {
       const end = Math.min(start + length, to);
-      if (end - start < minMinutes && start !== from) continue;
+      // A last piece shorter than half a window joins the one before it in the same stretch.
+      if (end - start < length / 2 && start !== from) { out[out.length - 1].end = end; continue; }
       out.push({ index: out.length, start, end, morning: start < noon });
     }
   }
@@ -135,10 +141,41 @@ function clock(minute) {
 const windowLabel = (window) => `${clock(window.start)} to ${clock(window.end)}`;
 
 /**
- * The one sentence every confirmation, pass, email and reminder uses (docs/ASSUMED_CLINIC_ANSWERS.md):
- * "Come any time from 8:00 AM to 10:00 AM. Patients are served in order of arrival."
+ * [1.202.0] When to be at the clinic: the window's start less the lead (20 minutes, "20 mins arrival before
+ * the procedure"), never earlier than opening time. A minute of the day.
  */
-const arrivalSentence = (window) => `Come any time from ${windowLabel(window)}. Patients are served in order of arrival.`;
+function beThereBy(window, { leadMinutes = 20, openMinutes = null } = {}) {
+  const lead = Number.isFinite(leadMinutes) && leadMinutes >= 0 ? leadMinutes : 20;
+  const by = window.start - lead;
+  return Number.isFinite(openMinutes) ? Math.max(by, openMinutes) : by;
+}
+
+/** True when "be there by" is the opening time itself: the first window, or one the lead reaches past opening. */
+const atOpening = (window, { leadMinutes = 20, openMinutes = null } = {}) => (
+  Number.isFinite(openMinutes) && beThereBy(window, { leadMinutes, openMinutes }) <= openMinutes
+);
+
+const NO_PLACE_IN_LINE = 'Booking does not hold a place in line: patients are served in the order they arrive, so coming early means a shorter wait.';
+
+/**
+ * The one sentence every confirmation, pass, email and reminder uses (docs/ASSUMED_CLINIC_ANSWERS.md, the
+ * clinic's answer of 30 Nov 2026 [1.202.0]):
+ * "Be at the clinic by 9:40 AM, 20 minutes before your window (10:00 AM to 12:00 PM) starts. Booking does not
+ * hold a place in line: patients are served in the order they arrive, so coming early means a shorter wait."
+ * For a window at opening: "Be at the clinic when it opens at 8:00 AM." and the same second sentence.
+ */
+function arrivalSentence(window, { leadMinutes = 20, openMinutes = null } = {}) {
+  const lead = Number.isFinite(leadMinutes) && leadMinutes >= 0 ? leadMinutes : 20;
+  if (atOpening(window, { leadMinutes: lead, openMinutes })) {
+    return `Be at the clinic when it opens at ${clock(openMinutes)}. ${NO_PLACE_IN_LINE}`;
+  }
+  return `Be at the clinic by ${clock(beThereBy(window, { leadMinutes: lead, openMinutes }))}, ${lead} minutes before your window (${windowLabel(window)}) starts. ${NO_PLACE_IN_LINE}`;
+}
+
+/** [1.202.0] The tick a patient gives before booking: "I will be at the clinic by 9:40 AM. I understand ..." */
+const acknowledgementSentence = (window, options = {}) => (
+  `I will be at the clinic by ${clock(beThereBy(window, options))}. I understand patients who arrive before me are served first.`
+);
 
 /** "HH:MM" for a minute of the day, the form scheduled_time is stored in. */
 const hhmm = (minute) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
@@ -151,5 +188,5 @@ function minuteOf(time) {
 
 module.exports = {
   windowsForDay, windowFor, isWindowStart, bookingMinutes, windowRoom, tooLongSentence, allowedByTests,
-  clock, windowLabel, arrivalSentence, hhmm, minuteOf,
+  clock, windowLabel, arrivalSentence, beThereBy, atOpening, acknowledgementSentence, hhmm, minuteOf,
 };

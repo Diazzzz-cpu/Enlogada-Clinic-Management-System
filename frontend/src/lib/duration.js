@@ -24,6 +24,29 @@ export function formatDuration(totalMinutes) {
   return leftoverHours === 0 ? `${days}d` : `${days}d ${leftoverHours}h`;
 }
 
+/**
+ * [1.202.0] A test's time until its result, in words: "1 hour", "2 hours", "90 minutes". Whole hours read
+ * as hours (the clinic gives 1 to 3 hours); anything else as minutes. Empty for nothing.
+ */
+export function resultTimeWords(minutes) {
+  const m = Math.floor(Number(minutes));
+  if (!Number.isFinite(m) || m <= 0) return '';
+  if (m % 60 === 0) return `${m / 60} hour${m === 60 ? '' : 's'}`;
+  return `${m} minutes`;
+}
+
+/** "Usually in about 2 hours", for one test; empty when it has no result time. Never a promise. */
+export const resultReadyWords = (minutes) => (resultTimeWords(minutes) ? `Usually in about ${resultTimeWords(minutes)}` : '');
+
+/**
+ * [1.202.0] The one line a confirmation and a pass carry, from the visit's LONGEST result time:
+ * "Results are usually ready about 3 hours after your tests." Empty when no test has one.
+ */
+export function resultsReadySentence(tests = []) {
+  const longest = Math.max(0, ...tests.map((t) => Number(t?.result_minutes ?? t?.resultMinutes) || 0));
+  return longest > 0 ? `Results are usually ready about ${resultTimeWords(longest)} after your tests.` : '';
+}
+
 export function minutesSince(timestamp) {
   const parsed = new Date(timestamp).getTime();
   if (Number.isNaN(parsed)) return null;

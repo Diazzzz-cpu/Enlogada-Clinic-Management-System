@@ -143,6 +143,12 @@ export function useCheckout({ isAlreadyPaid, onPaid } = {}) {
       return;
     }
     setDiscountTypeId(value);
+    // [1.202.0] Pre-filled with the number on the patient's record for that kind of discount, never over
+    // one the cashier already typed.
+    const chosen = discountCatalogue.find((d) => String(d.id) === String(value));
+    const onRecord = bill?.idNumbersOnRecord || {};
+    const fromRecord = /senior/i.test(chosen?.name || '') ? onRecord.senior : /pwd|disab/i.test(chosen?.name || '') ? onRecord.pwd : null;
+    if (fromRecord) setDiscountIdNumber((typed) => (typed.trim() ? typed : fromRecord));
   };
 
   const applyDiscount = async () => {

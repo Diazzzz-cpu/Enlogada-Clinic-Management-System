@@ -204,6 +204,22 @@ class ResultController {
    * Separate from release on purpose: releasing is a clinical authorisation that happens once, and
    * sending is the patient's choice, made any number of times — never a reason to re-authorise.
    */
+  /** [1.202.0] POST /results/:visitTestId/collected { byPatient, name, receiptShown } */
+  async recordCollection(req, res, next) {
+    try {
+      const { visitTestId } = req.params;
+      const { byPatient, name, receiptShown } = req.body || {};
+      const result = await resultService.recordCollection({ visitTestId, byPatient, name, receiptShown }, req.user);
+      return res.status(200).json({
+        status: 'success',
+        message: `Recorded: collected by ${result.collected_by_patient ? 'the patient' : result.collected_by_name}.`,
+        data: { result },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async emailResult(req, res, next) {
     try {
       const { visitTestId } = req.params;

@@ -123,10 +123,11 @@ export default function ServiceFormDialog({ catalogue }) {
             </div>
 
             {/* [1.192.0] How long it takes, for booking capacity and for telling a patient how long their
-                tests take; and which arrival windows it can be booked in. */}
+                tests take; [1.202.0] beside it, how long until the RESULT is ready, labelled so the two are
+                never confused; and which arrival windows it can be booked in. */}
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-gray-700" htmlFor="servicescatalog-minutes">Estimated time (minutes)</label>
+                <label className="text-xs font-semibold text-gray-700" htmlFor="servicescatalog-minutes">Time in the room (minutes)</label>
                 <Input
                   id="servicescatalog-minutes"
                   type="number"
@@ -138,7 +139,22 @@ export default function ServiceFormDialog({ catalogue }) {
                   onChange={(e) => catalogue.setForm({ ...catalogue.form, estimatedMinutes: e.target.value })}
                   className="rounded-xl"
                 />
-                <p className="m-0 text-fine text-slate-500">Empty uses the department&apos;s usual time. A booking takes this from its window&apos;s minutes.</p>
+                <p className="m-0 text-fine text-slate-500">How long the test itself takes. Empty uses the department&apos;s usual time. A booking takes this from its window&apos;s minutes.</p>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-gray-700" htmlFor="servicescatalog-result-minutes">Result ready in (minutes)</label>
+                <Input
+                  id="servicescatalog-result-minutes"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={1440}
+                  step={1}
+                  value={catalogue.form.resultMinutes ?? ''}
+                  onChange={(e) => catalogue.setForm({ ...catalogue.form, resultMinutes: e.target.value })}
+                  className="rounded-xl"
+                />
+                <p className="m-0 text-fine text-slate-500">How long after the test until the result is ready. Patients are told &ldquo;usually about&rdquo; this; a test past it with no result raises the alert.</p>
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-gray-700" htmlFor="servicescatalog-window-limit">When it can be booked</label>

@@ -1,5 +1,66 @@
 # Database Migration & Schema History
 
+## [1.202.0] - 2026-12-01 (The clinic's answers of 30 Nov 2026)
+
+Schema with its own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migrateClinicAnswers.js     # result times, arrival settings, ASAP, senior ID, collection (--rollback reverses it)
+node src/scripts/moveBookingsToWindows.js    # dry run first: bookings whose window no longer exists (3:00-5:00 PM); --confirm moves them
+```
+
+The brief is `docs/ROUND2_BRIEF.md`, Part A; decisions taken without the owner are in `docs/ROUND2_LOG.md`.
+
+- **A1. The time to the RESULT** (`tests.result_minutes`, 1 to 1440): the clinic's 1 to 3 hours, seeded by name
+  (62 tests, every clinic name matched; the three inactive tests the list does not name have none). It is NOT
+  the time in the room (`estimated_minutes`, untouched). Services Catalog: "Result ready in (minutes)" beside
+  "Time in the room (minutes)" (renamed from "Estimated time (minutes)" so the two cannot be confused);
+  not sent keeps it. Patients see "Usually in about 2 hours" on the Services page (a Result column) and in the
+  picker, and one line from the visit's LONGEST test on the confirmation and the booking card ("Results are
+  usually ready about 3 hours after your tests"). **Every "past target" judgement reads each test's own time**:
+  the no-result alert (`resultRepository` OVERDUE_FROM, `claimOverdue`, `findOverdue`), the worklist's wait badge
+  (`target_minutes` per row: "past its 2 hours result time"), Today's department table ("N of M within result
+  time") and the turnaround report (`target_minutes` per test, `per_test_target`). `TURNAROUND_TARGETS` is the
+  fallback for a test with none. The closing notice is unchanged.
+- **A2. Windows end at the last arrival** (`clinic_settings.last_arrival_time` 15:30, "before 3:30pm"): cut from
+  opening to that time, a last piece shorter than half a window joining the one before (weekdays 8-10, 10-12,
+  1-3:30; Saturday unchanged). The same rule now joins a short sliver an override leaves, where it was dropped.
+  One booking (APT-92472DAEC272, 2026-12-08, 15:00) was moved to 13:00. A walk-in started after 3:30 PM: the
+  Desk says "The clinic accepts patients until 3:30 PM" and lets staff go on. **`check_in_from_window_start`
+  and its refusal are removed** (nobody is turned away for the time they came). Morning windows only for all
+  blood chemistry (RBS, HbA1c, Creatinine, BUA, BUN, SGPT join FBS, Lipid Profile, Cholesterol only); OGTT stays
+  first window only. "Laboratory first, then Ultrasound" for a visit with both: on the confirmation and booking
+  card, the walk-in and check-in ticket messages, and the Ultrasound worklist row (`lab-first`). Advice only.
+- **A0.** `booking_share_percent` 40 -> 80 (2 patients in 10 walk in). The minutes model is otherwise untouched.
+- **A3. A booking holds no place in line** (`arrival_lead_minutes` 20). "Be there by" is the window's start less
+  the lead, never before the day opens (`utils/arrivalWindows.js` `beThereBy`, `arrivalSentence`,
+  `acknowledgementSentence`; mirrored in `lib/arrivalWindows.js`, held by a test). Every booking row carries
+  `be_there_by`, `be_there_at_opening` and `arrival_sentence` (`arrivalWindowService.withWindows`), and each
+  availability slot `beThereBy`, `arrivalSentence` and `acknowledgement`. **A patient's booking and move
+  carry their tick** (`arrivalAcknowledged`, stored as `appointments.arrival_acknowledged_at`), or are refused
+  400 naming the time; staff are exempt. It stands out on the confirmation and booking card (`be-there-by`),
+  the confirmation and reminder emails (the reminder's subject: "Reminder: be at the clinic by 9:40 AM on ...")
+  and the portal's Home on the day before and the day itself (`arrive-<id>`).
+- **A4. ASAP, the fourth priority reason** (`patient_visits.asap_reason/_set_by/_set_at`; `priority_reason`
+  admits 'asap'): `PUT /visits/:id/asap { reason }` (10 characters at least) and `DELETE` with a reason, both
+  `visits:create`, both logged (`visit.asap_set`, `visit.asap_removed`); the badge says ASAP with the reason on
+  hover; an Admin's Today counts them (`GET /visits/asap-today`, `data-need="asap"`). The order is still
+  `constants/queueOrder.js`: priority, then arrival. "Pregnant (prenatal book seen)" on the Desk, and the log
+  line says the book was seen. **Every package is Female** ("for pregnant patients only"), called prenatal
+  packages on the Services page and the picker ("For pregnant patients. Bring your prenatal book."); a visit
+  with a package asks the Desk whether the prenatal book was seen (walk-in sheet, check-in of a booking, a walk-in
+  on a record), and yes records her pregnant.
+- **A5.** `patients.senior_id_number` (`PUT /patients/:id/senior-id`, logged `patient.senior_id_set`), on the
+  correction dialog; the till's discount and the online declaration are pre-filled from the record
+  (`bill.idNumbersOnRecord`). Result retention stays built and off (no code change). The Privacy page names
+  the Data Protection Officer: the clinic's Administrator, with `useClinic()` contact details. **Who collected
+  a printed report**: [1.59.0] records email, not hand-over, so this is new: `test_results.collected_*`,
+  `POST /results/:visitTestId/collected { byPatient, name, receiptShown }` (`results:release`, once per
+  version, logged `result.collected`), "Collected" on History.
+- Specs: `clinic-answers.spec.js` (new, 7). Changed because the rule changed: patient bookings and moves send
+  the tick (`helpers/booking.js` `appointmentForm`, every reschedule body); the arrival sentence; "Prenatal
+  packages"; the wait badge's words.
+
 ## [1.201.0] - 2026-11-30 (Setting up two-step sign-in belongs to the ticket that started it)
 
 Schema with its own script, folded into `schema.sql`:

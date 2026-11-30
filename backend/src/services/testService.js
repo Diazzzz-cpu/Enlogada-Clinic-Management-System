@@ -36,6 +36,19 @@ const parseMinutes = (value) => {
   }
   return n;
 };
+// [1.202.0] How long until a test's RESULT is ready (the clinic wrote 1 to 3 hours beside every test).
+// Not the time in the room (estimated_minutes): it judges the no-result alert and the worklist's badge.
+const parseResultMinutes = (value) => {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 1440) {
+    const error = new Error('Give the time until the result is ready as whole minutes, from 1 to 1440.');
+    error.statusCode = 400;
+    throw error;
+  }
+  return n;
+};
 const parseWindowLimit = (value) => {
   if (value === undefined) return undefined;
   if (value === null || value === '' || value === 'any') return null;
@@ -133,6 +146,7 @@ class TestService {
       ...testData, name: testData.name.trim(), sexLimit: parseSexLimit(testData.sexLimit) ?? null,
       releaseInPersonOnly: parseClinicOnly(testData.releaseInPersonOnly) ?? false,
       estimatedMinutes: parseMinutes(testData.estimatedMinutes) ?? null,
+      resultMinutes: parseResultMinutes(testData.resultMinutes) ?? null,
       windowLimit: parseWindowLimit(testData.windowLimit) ?? null,
     });
   }
@@ -204,6 +218,8 @@ class TestService {
         releaseInPersonOnly: parseClinicOnly(testData.releaseInPersonOnly) ?? existing.release_in_person_only,
         // [1.192.0] Not sent keeps it; sent empty clears it.
         estimatedMinutes: parseMinutes(testData.estimatedMinutes) === undefined ? existing.estimated_minutes : parseMinutes(testData.estimatedMinutes),
+        // [1.202.0] The same rule for the time until the result is ready.
+        resultMinutes: parseResultMinutes(testData.resultMinutes) === undefined ? existing.result_minutes : parseResultMinutes(testData.resultMinutes),
         windowLimit: parseWindowLimit(testData.windowLimit) === undefined ? existing.window_limit : parseWindowLimit(testData.windowLimit),
         isActive,
       });

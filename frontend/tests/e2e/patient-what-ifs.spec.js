@@ -262,7 +262,7 @@ test.describe('What a patient found [1.151.0]', () => {
     const owner = await clientWithProfile();
     const { appointment, slot } = await book(owner);
     const res = await ctx.put(`${API}/appointments/${appointment.id}/reschedule`, {
-      headers: auth(owner.token), data: { scheduledDate: slot.date, scheduledTime: slot.time, reason: 'Schedule conflict' },
+      headers: auth(owner.token), data: { arrivalAcknowledged: true, scheduledDate: slot.date, scheduledTime: slot.time, reason: 'Schedule conflict' },
     });
     expect(res.status()).toBe(409);
     expect((await res.json()).message).toMatch(/already in that window/i);

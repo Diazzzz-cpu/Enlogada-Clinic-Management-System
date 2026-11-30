@@ -10,6 +10,7 @@ import DecorBlobs from '../../components/public/DecorBlobs';
 import Reveal from '../../components/public/Reveal';
 import api from '../../config/api';
 import { formatCurrency } from '../../lib/currency';
+import { resultReadyWords } from '../../lib/duration';
 import { Search, Info, Phone, CalendarCheck, X, Package } from 'lucide-react';
 import { Table, TableBody, TableHead, TableHeader, TableRow, TableCell } from '../../components/ui/table';
 import PackageComparison from '../../components/public/PackageComparison';
@@ -219,9 +220,13 @@ const ServicesPage = ({ onNavigate }) => {
                     id="packages-heading"
                     icon={Package}
                     tint="bg-azure-100 text-azure-700"
-                    title="Package deals"
+                    title="Prenatal packages"
                     count={packages.length}
                   />
+                  {/* [1.202.0] The clinic: the packages are "for pregnant patients only". */}
+                  <p data-testid="prenatal-package-note" className="-mt-2 mb-4 text-sm text-ink-soft">
+                    For pregnant patients. Bring your prenatal book.
+                  </p>
 
                   {/* [1.182.0] One comparison instead of five cards: nine of the ten tests are in
                       more than one package, so the cards were read line against line. "Save" is
@@ -253,6 +258,7 @@ const ServicesPage = ({ onNavigate }) => {
                           <TableRow className="hover:bg-transparent">
                             <TableHead scope="col">Test</TableHead>
                             <TableHead scope="col" className="text-right">Price</TableHead>
+                            <TableHead scope="col">Result</TableHead>
                             <TableHead scope="col">Preparation</TableHead>
                           </TableRow>
                         </TableHeader>
@@ -269,6 +275,12 @@ const ServicesPage = ({ onNavigate }) => {
                               </TableCell>
                               <TableCell label="Price" className="whitespace-nowrap text-right font-bold tabular-nums text-azure-700">
                                 {formatCurrency(item.price)}
+                              </TableCell>
+                              {/* [1.202.0] How long until the result is ready: "usually", "about", never a promise. */}
+                              <TableCell label="Result" className="text-fine text-ink-soft">
+                                {item.result_minutes ? (
+                                  <span data-testid="service-result-time">{resultReadyWords(item.result_minutes)}</span>
+                                ) : '—'}
                               </TableCell>
                               {/* What the patient has to do beforehand, on the page they read
                                   BEFORE booking. [1.24.0] put it on the booking picker, the

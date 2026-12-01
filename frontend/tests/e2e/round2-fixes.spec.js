@@ -128,6 +128,21 @@ test.describe('B1 the logbook', () => {
     await expect(page.getByTestId('logbook-note')).toContainText('not an official DOH form');
     await expect(page.getByTestId('logbook-line').first()).toBeVisible({ timeout: 15000 });
   });
+
+  // [1.206.0] A department is offered only its own department, and the server refuses another.
+  test('a department\'s Logbook offers only its own department', async ({ page }) => {
+    const other = await ctx.get(`${API}/reports/logbook`, { headers: auth(lab), params: { from: today, to: today, department: 'Ultrasound' } });
+    expect(other.status(), 'the server refuses a department the lab does not cover').toBe(403);
+
+    await signInTo(page, 'lab@enlogada.com', 'Patient Records');
+    await page.getByTestId('logbook-tab').click();
+    await expect(page.getByTestId('logbook')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Department' }).click();
+    await expect(page.getByRole('option')).toHaveText(['Laboratory']);
+    await page.keyboard.press('Escape');
+    // Printing and exporting the logbook are Admin and Super Admin's.
+    await expect(page.getByTestId('logbook').getByRole('button', { name: 'Print' })).toHaveCount(0);
+  });
 });
 
 test.describe('B3 a record turning 18', () => {

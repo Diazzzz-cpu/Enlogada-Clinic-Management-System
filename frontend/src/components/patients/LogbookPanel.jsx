@@ -14,14 +14,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { ReportDocument, ReportSection, ReportTable } from '../reports/ReportDocument';
 import { printReport } from '../../lib/reportPrint';
-import { todayStr } from '../../lib/date';
+import { todayStr, daysAgoStr } from '../../lib/date';
 import { CAME_IN, ageSex, LOGBOOK_COLUMNS } from '../../lib/logbook';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../config/api';
 
 const PAGE_SIZE = 25;
 const DEPARTMENTS = [['Laboratory', 'Laboratory'], ['Ultrasound', 'Ultrasound'], ['Xray', 'X-Ray']];
-const firstOfMonth = () => `${todayStr().slice(0, 8)}01`;
+// [1.206.0] The last 30 days, not the month so far: on the 1st that was one empty day.
+const monthAgo = () => daysAgoStr(29);
 
 /**
  * Patient Records → Logbook. [1.203.0] One line per test performed, for a date range and a department,
@@ -31,9 +32,14 @@ const firstOfMonth = () => `${todayStr().slice(0, 8)}01`;
  * ReportDocument) or export it (Excel, CSV), each logged. It is not an official DOH form, and says so.
  */
 export default function LogbookPanel() {
-  const { hasRole } = useAuth();
+  const { hasRole, user } = useAuth();
   const canExport = hasRole('Admin') || hasRole('SuperAdmin');
-  const [from, setFrom] = useState(firstOfMonth);
+  // [1.206.0] Only the departments this person covers are offered (null: every one, Admin and Super
+  // Admin). The server already refuses any other (logbookService `scope`, 403); the list no longer offers it.
+  const mine = user?.departments ?? null;
+  const offered = DEPARTMENTS.filter(([value]) => mine === null || mine.includes(value));
+  const allLabel = mine === null ? 'All departments' : offered.length === 1 ? offered[0][1] : 'All my departments';
+  const [from, setFrom] = useState(monthAgo);
   const [to, setTo] = useState(todayStr);
   const [department, setDepartment] = useState('All');
   const [page, setPage] = useState(1);
@@ -96,8 +102,8 @@ export default function LogbookPanel() {
         <Select value={department} onValueChange={setDepartment}>
           <SelectTrigger className="w-full sm:w-44" aria-label="Department"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="All">All my departments</SelectItem>
-            {DEPARTMENTS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+            <SelectItem value="All">{allLabel}</SelectItem>
+            {offered.length > 1 && offered.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Button variant="outline" onClick={() => load(1)}>

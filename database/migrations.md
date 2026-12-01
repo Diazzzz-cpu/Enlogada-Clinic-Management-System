@@ -1,5 +1,15 @@
 # Database Migration & Schema History
 
+## [1.206.0] - 2026-12-01 (The Logbook offers a department only its own)
+
+No schema. A department's Logbook listed Laboratory, Ultrasound and X-Ray in its department picker. The server
+already refused another department (`logbookService` `scope`: 403 "You do not cover Ultrasound."), so nothing
+leaked, but the list suggested it could. `LogbookPanel` now offers only the departments the account covers
+(`user.departments`; `null`, Admin and Super Admin, is all of them): one department reads as its name with no
+other choice. And the Logbook opens on the last 30 days instead of the month so far, which on the 1st was a
+single empty day. Printing and exporting stay Admin and Super Admin's. `round2-fixes.spec.js` holds both
+halves (the 403, the one option, no Print for the lab).
+
 ## [1.205.0] - 2026-12-01 (Patient Records holds no test results)
 
 No schema. The clinic keeps a patient's record as who they are, when they came and which tests they had; it

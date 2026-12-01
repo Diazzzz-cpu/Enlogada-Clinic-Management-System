@@ -13,16 +13,24 @@ const { canonicalEmail } = require('../validations/email');
 /**
  * One adult per patient account, kept by the server. [1.187.0]
  *
- * The daily sweep (jobs/adultAccountScheduler.js):
+ * The daily sweep (jobs/adultAccountScheduler.js) does nothing until the rule has begun
+ * (`one_adult_rule_since`, set by accountTransition.js --confirm). From then, each day it:
  *   1. marks an account's owner where it is plain: the only adult profile carrying the account's
  *      name. A record the desk renames to match is picked up the next day;
- *   2. once the rule has begun (`one_adult_rule_since`, set by accountTransition.js --confirm),
- *      schedules anyone turning 18 since to leave the account on their 18th birthday;
- *   3. takes out every record whose time has come, once nothing is open for them (a visit being
+ *   2. schedules anyone turning 18 since the rule began to leave the account on their 18th birthday;
+ *   3. [1.203.0] tells an account, once, 30 days before a patient on it turns 18 (noticeComingAdults,
+ *      stamped patients.adult_soon_notice_sent_at): by email, with no name, saying the date and that
+ *      the clinic can record the patient's own address;
+ *   4. takes out every record whose time has come, once nothing is open for them (a visit being
  *      worked on, a booking to come, a proof or an HMO decision waiting), trying again each day.
  *
- * The account is told by email, with no name and no reason beyond age. No invitation is sent: the
- * desk invites the patient to their own account when they come in (docs/ASSUMED_CLINIC_ANSWERS.md).
+ * When a record is taken out (unlinkAsSystem), the account is told by email, with no name and no reason
+ * beyond age. [1.203.0] The new adult is then invited to their own account, but only at an address
+ * STAFF recorded on the record (patients.email_recorded_by: the desk's registration, the correction
+ * dialog or an invitation; a patient editing their own profile clears it), and never at the account's
+ * own address or a staff address (patientInvitationService.inviteNewAdult). Without such an address
+ * nothing is sent to anyone new: the Desk's Today lists them as "Now 18, no account yet"
+ * (patients.adult_unlinked_at) and the desk invites them when they come in.
  * From the 18th birthday the account already cannot book, pay or read results for them
  * (accountHolderGuard), however long the unlink waits.
  */

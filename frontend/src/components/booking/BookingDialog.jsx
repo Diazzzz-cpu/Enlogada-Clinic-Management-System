@@ -699,11 +699,12 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
                               </span>
                             </label>
 
-                            <div className="flex justify-between pt-2 border-t border-line">
+                            {/* [1.203.0] Wraps on a narrow phone at large text: Submit ran past the edge at 320 px. */}
+                            <div className="flex flex-wrap justify-between gap-2 pt-2 border-t border-line">
                               <Button type="button" variant="outline" onClick={() => setBookingStep(1)}>
                                 &larr; Back
                               </Button>
-                              <Button type="submit" loading={isBooking} className="font-bold">
+                              <Button type="submit" loading={isBooking} className="font-bold max-sm:h-auto max-sm:whitespace-normal">
                                 Submit Schedule Request
                               </Button>
                             </div>

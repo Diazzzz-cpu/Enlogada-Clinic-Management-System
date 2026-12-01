@@ -295,7 +295,7 @@ test.describe('Senior Citizen discount in the booking dialog', () => {
     const dialog = await openBooking(page);
     await dialog.locator('#slotpicker-label').fill(slot.date);
     await dialog.locator(`[data-testid="slot-${slot.time}"]`).click();
-    await dialog.getByRole('checkbox').first().check();
+    await dialog.locator('input[type="checkbox"]:enabled:visible').first().check();
     await dialog.getByRole('button', { name: BOOKING_STEP_TWO }).click();
     return dialog;
   }

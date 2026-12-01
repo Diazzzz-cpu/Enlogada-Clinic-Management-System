@@ -41,6 +41,26 @@
   `--pool=vmThreads`; `frontend/README.md` states the supported Node versions (24 and 25) and why. Not run on
   Node 24 here: fetching an official Node 24 build to try it was refused by a safety check.
 
+- **4. A run's window is purged even when its own purge did not finish.** Round 2's leftovers (three unpaid,
+  HMO-held bookings on the seeded patient Elena Cabrera) came from the 08:24 batch of reruns. That batch's
+  teardown printed "E2E purge: 86 visit(s), 68 throwaway account(s)" and nothing more, and the database shows
+  the purge stopped there: every Activity Log line, notification and the cash count from that window survived,
+  with two walk-ins with no fixture number and a paid walk-in. The rest of its visits went with the NEXT runs,
+  which find throwaway accounts by email and fixtures by number whatever their date; what only the window
+  finds stayed, because every later window began later. Why that purge stopped is not recoverable (only its
+  first line was kept; a caught error would have printed "purge failed", which a reproduction confirms). Two
+  defects, both fixed: the teardown took the first "E2E purge" line as success, ignoring the exit status and
+  whether the purge reached its end; and a window whose purge did not finish was never tried again.
+  `globalTeardown.js` now counts a purge done only on "E2E purge complete." and a clean exit
+  (`tests/e2e/purgeOutcome.js`, unit-tested), keeps an unfinished window in `frontend/.e2e-purge-pending.json`
+  (git-ignored; `test-results/` is emptied by Playwright at the start of a run), and cleans it first next time.
+  `purgeE2eData.js --until` bounds every time test to `[since, until)` and drops the dateless handles (email
+  domain, fixture number, fixture names), so a past window's purge touches nothing outside it; without
+  `--until` it reads exactly as before. `purge-window.spec.js` books an unpaid HMO-held booking for the seeded
+  patient and a walk-in with no fixture number, shows a later window's purge misses them, then cleans their
+  window through the teardown's own `retryPending` and checks a booking made just before it survives. The
+  08:24 window's remains were purged with it.
+
 ## [1.203.0] - 2026-12-01 (Four fixes: a logbook, the Senior option, an account at 18, the alert bar)
 
 Schema with its own script, folded into `schema.sql`:

@@ -248,6 +248,8 @@ One: `rm -f docs/round2-ui/palettes/*`, refused by a safety check; not retried (
 - No test is known to fail on main or on round2-ui.
 - Not fixed: an E2E rerun's teardown left three unpaid HMO-held bookings on the seeded patient Elena Cabrera
   (removed by hand; worth a look at `purgeE2eData.js` for HMO-claimed visits).
+  (Fixed in [1.204.0]: not HMO-specific. That batch's purge stopped after its first line and the teardown
+  read it as success; only the window could find the seeded patient's bookings. See database/migrations.md.)
 - Not fixed (environment): `npm run test:unit` fails under Node 25.9 with the default vitest pool.
   (Fixed in [1.204.0], and the cause was a lowercase drive letter, not Node 25.9.)
 

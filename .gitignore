@@ -6,6 +6,8 @@ node_modules/
 # Testing
 coverage/
 frontend/test-results/
+# [1.204.0] An E2E run whose purge did not finish: its window, cleaned by the next run's teardown.
+frontend/.e2e-purge-pending.json
 frontend/playwright-report/
 frontend/blob-report/
 

@@ -19,6 +19,17 @@
  * Invoked automatically by the Playwright global teardown. Also runnable by hand:
  *   node src/scripts/purgeE2eData.js --since=2026-08-14T09:00:00.000Z
  *   node src/scripts/purgeE2eData.js --since=... --dry-run
+ *   node src/scripts/purgeE2eData.js --since=... --until=...     a PAST run's window, and nothing outside it
+ *
+ * [1.204.0] --until bounds every time test to [since, until). The teardown uses it for a run whose own
+ * purge did not finish: that run's window is kept (frontend/.e2e-purge-pending.json) and cleaned by the
+ * next teardown. Without it a run whose purge stopped part way left, for good, everything only the window
+ * can find: bookings made for the SEEDED patient and walk-ins without the fixture number. Every other
+ * handle (the test email domain, the fixture number, fixture names) is found again by the next run; the
+ * window is not, because the next run's begins later. Found as three unpaid HMO-held bookings on the
+ * seeded patient, two walk-ins and that run's whole Activity Log, all from one batch of reruns.
+ * Bounded, the purge uses the window ALONE (no email, number or name handle), so it touches nothing
+ * created outside it.
  */
 const fs = require('fs');
 const path = require('path');
@@ -35,6 +46,12 @@ function arg(name) {
   const raw = process.argv.find((a) => a.startsWith(`--${name}=`));
   return raw ? raw.split('=')[1] : null;
 }
+
+/**
+ * [1.204.0] "Created in the run": `col` inside [since, until). `until` is 'infinity' unless the purge is
+ * bounded, so an unbounded purge reads exactly as `col >= since` did. Placeholders, never values.
+ */
+const inRun = (col, since, until) => `(${col} >= ${since}::timestamptz AND ${col} < ${until}::timestamptz)`;
 
 /**
  * Deletes upload files the run left behind, once their rows are gone.
@@ -59,24 +76,26 @@ function arg(name) {
 // Walk-in patients left parentless by the visit deletion, created in the run's window or carrying the
 // fixture number. [1.173.0] A function, because the early return for "no visits, no accounts" skipped
 // it, and an aged record (e2eAgeRecord) has neither.
-const FIXTURE_PATIENTS_SQL = `
+const fixturePatientsSql = (bounded) => `
   FROM patients p
   WHERE p.user_id IS NULL
     -- Or carrying the fixture number, whatever date it claims: a spec ages a record ten years
     -- (e2eAgeRecord) to test the archive rule, which put it outside the window for good.
-    AND (p.created_at >= $1::timestamptz OR p.contact_number = '${FIXTURE_CONTACT}')
+    -- [1.204.0] Not when bounded: a past window is cleaned by its window alone.
+    AND (${inRun('p.created_at', '$1', '$2')}${bounded ? '' : ` OR p.contact_number = '${FIXTURE_CONTACT}'`})
     AND NOT EXISTS (SELECT 1 FROM patient_visits pv WHERE pv.patient_id = p.id)`;
 
-async function purgeFixturePatients(since, dryRun = false) {
+async function purgeFixturePatients(run, dryRun = false) {
+  const sql = fixturePatientsSql(run.bounded);
   if (dryRun) {
-    const { rows } = await db.query(`SELECT COUNT(*)::int AS n ${FIXTURE_PATIENTS_SQL}`, [since]);
+    const { rows } = await db.query(`SELECT COUNT(*)::int AS n ${sql}`, [run.since, run.until]);
     logger.info(`E2E purge: ${rows[0].n} parentless fixture patient(s) (DRY RUN)`);
     return;
   }
-  await db.query(`DELETE ${FIXTURE_PATIENTS_SQL}`, [since]);
+  await db.query(`DELETE ${sql}`, [run.since, run.until]);
 }
 
-async function purgeOrphanedUploads(since, dryRun) {
+async function purgeOrphanedUploads({ since, until }, dryRun) {
   const targets = [
     { dir: 'hmo-cards', sql: 'SELECT card_file_path AS p FROM hmo_requests WHERE card_file_path IS NOT NULL' },
     // [1.106.0] Every booking the suite makes as a patient now uploads one.
@@ -104,6 +123,7 @@ async function purgeOrphanedUploads(since, dryRun) {
     { dir: 'avatars', sql: 'SELECT avatar_path AS p FROM users WHERE avatar_path IS NOT NULL' },
   ];
   const cutoff = Date.parse(since);
+  const ceiling = until === 'infinity' ? Infinity : Date.parse(until);
   let removed = 0;
 
   for (const { dir, sql } of targets) {
@@ -115,7 +135,8 @@ async function purgeOrphanedUploads(since, dryRun) {
       if (referenced.has(name)) continue;
       const full = path.join(root, name);
       try {
-        if (fs.statSync(full).mtimeMs < cutoff) continue; // predates the run; not ours to delete
+        const { mtimeMs } = fs.statSync(full);
+        if (mtimeMs < cutoff || mtimeMs >= ceiling) continue; // outside the run; not ours to delete
         if (!dryRun) fs.unlinkSync(full);
         removed += 1;
       } catch (err) {
@@ -210,6 +231,7 @@ async function purgeNameScopedFixtures() {
 
 async function main() {
   const since = arg('since');
+  const untilArg = arg('until');
   const dryRun = process.argv.includes('--dry-run');
 
   if (process.env.NODE_ENV === 'production') {
@@ -220,6 +242,13 @@ async function main() {
     logger.error('--since=<ISO timestamp> is required (the moment the test run started).');
     process.exit(1);
   }
+  if (untilArg !== null && (Number.isNaN(Date.parse(untilArg)) || Date.parse(untilArg) <= Date.parse(since))) {
+    logger.error('--until=<ISO timestamp> must be a moment after --since (the end of the run being cleaned).');
+    process.exit(1);
+  }
+  // [1.204.0] One window for every time test below; unbounded unless --until was given.
+  const run = { since, until: untilArg || 'infinity', bounded: untilArg !== null };
+  const span = run.bounded ? ` from ${since} to ${untilArg}` : '';
 
   // Visits in scope: anything owned by a throwaway account, plus anything at all created since
   // the run began.
@@ -237,29 +266,35 @@ async function main() {
     SELECT pv.id FROM patient_visits pv
     JOIN patients p ON p.id = pv.patient_id
     LEFT JOIN users u ON u.id = p.user_id
-    WHERE u.email LIKE $1
-       OR pv.created_at >= $2::timestamptz
+    WHERE ${inRun('pv.created_at', '$1', '$2')}
        -- [1.173.0] A visit a spec moved to an earlier day (e2eBackdateVisit) falls outside the
        -- window, and kept its patient with it: a fixture left over from an earlier run then shared
        -- a name with the next run's, and visit-needs-tests found two. A patient the run created is
        -- the run's, whatever day its visit now claims.
-       OR p.created_at >= $2::timestamptz
-       OR p.contact_number = '${FIXTURE_CONTACT}'
+       OR ${inRun('p.created_at', '$1', '$2')}
+       ${run.bounded ? '' : `OR u.email LIKE $3 OR p.contact_number = '${FIXTURE_CONTACT}'`}
   `;
-  const visitIds = (await db.query(visitScope, [E2E_EMAIL_PATTERN, since])).rows.map((r) => r.id);
-  const userIds = (await db.query('SELECT id FROM users WHERE email LIKE $1', [E2E_EMAIL_PATTERN])).rows.map((r) => r.id);
+  // Each query takes only the parameters it uses: Postgres cannot type one it never sees.
+  const byWindow = [run.since, run.until];
+  const byWindowOrAddress = run.bounded ? byWindow : [...byWindow, E2E_EMAIL_PATTERN];
+  const visitIds = (await db.query(visitScope, byWindowOrAddress)).rows.map((r) => r.id);
+  // [1.204.0] Bounded, only the accounts made inside the window: a past run's, never the current run's.
+  const userIds = (await db.query(
+    `SELECT id FROM users WHERE email LIKE $1${run.bounded ? ` AND ${inRun('created_at', '$2', '$3')}` : ''}`,
+    run.bounded ? [E2E_EMAIL_PATTERN, run.since, run.until] : [E2E_EMAIL_PATTERN]
+  )).rows.map((r) => r.id);
 
-  logger.info(`E2E purge: ${visitIds.length} visit(s), ${userIds.length} throwaway account(s)${dryRun ? ' (DRY RUN)' : ''}`);
+  logger.info(`E2E purge${span}: ${visitIds.length} visit(s), ${userIds.length} throwaway account(s)${dryRun ? ' (DRY RUN)' : ''}`);
   if (dryRun) {
-    await purgeFixturePatients(since, true);
-    await purgeOrphanedUploads(since, true);
+    await purgeFixturePatients(run, true);
+    await purgeOrphanedUploads(run, true);
     process.exit(0);
   }
   // Portal invitations the run sent [1.136.0], before anything they point at. By address and by
   // window, and ahead of the early return below: an invitation is often all a spec leaves.
   await db.query(
-    'DELETE FROM patient_invitations WHERE email LIKE $1 OR created_at >= $2::timestamptz',
-    [E2E_EMAIL_PATTERN, since]
+    `DELETE FROM patient_invitations WHERE ${inRun('created_at', '$1', '$2')}${run.bounded ? '' : ' OR email LIKE $3'}`,
+    byWindowOrAddress
   );
 
   if (visitIds.length === 0 && userIds.length === 0) {
@@ -268,10 +303,12 @@ async function main() {
     // leaves one behind with nothing in the database pointing at it.
     // The name-scoped fixtures still have to go. They are not tied to a visit or an account, so
     // "no visits" never meant "nothing was created" — it only meant nothing the window can see.
-    await purgeFixturePatients(since);
-    await purgeNameScopedFixtures();
-    await purgeOrphanedUploads(since, false);
-    logger.info('Nothing to purge beyond fixtures.');
+    await purgeFixturePatients(run);
+    // [1.204.0] Name-scoped fixtures carry no date; a past window leaves them to the current run.
+    if (!run.bounded) await purgeNameScopedFixtures();
+    await purgeOrphanedUploads(run, false);
+    // [1.204.0] The teardown reads this line as the purge having finished; nothing else counts.
+    logger.info(`Nothing to purge beyond fixtures. E2E purge complete.${run.bounded ? ` (${span.trim()})` : ''}`);
     process.exit(0);
   }
 
@@ -301,7 +338,10 @@ async function main() {
 
   // Emailed codes for test addresses. By ADDRESS rather than by account, because a pending sign-up
   // has no account yet — it is exactly the row the run made and never finished. [1.73.0]
-  await db.query('DELETE FROM auth_codes WHERE email LIKE $1', [E2E_EMAIL_PATTERN]);
+  await db.query(
+    `DELETE FROM auth_codes WHERE email LIKE $1${run.bounded ? ` AND ${inRun('created_at', '$2', '$3')}` : ''}`,
+    run.bounded ? [E2E_EMAIL_PATTERN, run.since, run.until] : [E2E_EMAIL_PATTERN]
+  );
 
   if (userIds.length) {
     const u = [userIds];
@@ -319,21 +359,23 @@ async function main() {
     await db.query('DELETE FROM users WHERE id = ANY($1)', u);
   }
 
-  await purgeFixturePatients(since);
+  await purgeFixturePatients(run);
 
-  await purgeNameScopedFixtures();
+  if (!run.bounded) await purgeNameScopedFixtures();
 
   // Notifications the run itself generated. These are addressed to the seeded STAFF accounts —
   // a test payment notifies the real cashier and superadmin — so deleting the throwaway client
   // accounts above leaves them behind entirely. That was the last remaining leak: ~200 rows per
   // run, invisible because no test ever looks at them, and this is the fan-out table that reached
   // a quarter of a million rows in the first place. notification_reads cascades from the event.
-  await db.query('DELETE FROM notification_events WHERE created_at >= $1::timestamptz', [since]);
-  await db.query('DELETE FROM notification_events ne WHERE NOT EXISTS (SELECT 1 FROM notification_reads nr WHERE nr.event_id = ne.id)');
+  await db.query(`DELETE FROM notification_events WHERE ${inRun('created_at', '$1', '$2')}`, [run.since, run.until]);
+  if (!run.bounded) {
+    await db.query('DELETE FROM notification_events ne WHERE NOT EXISTS (SELECT 1 FROM notification_reads nr WHERE nr.event_id = ne.id)');
+  }
 
   // Cash counts the run made. [1.150.0] A recount in the run superseded whatever was there, so what
   // it replaced becomes current again: the day reads as it did before the run.
-  await db.query('DELETE FROM cash_counts WHERE counted_at >= $1::timestamptz', [since]);
+  await db.query(`DELETE FROM cash_counts WHERE ${inRun('counted_at', '$1', '$2')}`, [run.since, run.until]);
   await db.query(
     `UPDATE cash_counts c SET is_current = TRUE
       WHERE NOT EXISTS (SELECT 1 FROM cash_counts x WHERE x.business_date = c.business_date AND x.is_current)
@@ -342,12 +384,14 @@ async function main() {
   );
 
   // Audit entries written by the run, for the same reason: the actor is a seeded staff account.
-  await db.query('DELETE FROM audit_log WHERE created_at >= $1::timestamptz', [since]);
+  await db.query(`DELETE FROM audit_log WHERE ${inRun('created_at', '$1', '$2')}`, [run.since, run.until]);
 
   // Last, so it sees the post-delete state: a file is orphaned only once its row is gone.
-  await purgeOrphanedUploads(since, false);
+  await purgeOrphanedUploads(run, false);
 
-  logger.info('E2E purge complete.');
+  // [1.204.0] The teardown reads this line as the purge having finished; nothing else counts.
+  // The mark first and whole, whatever follows it: purgeOutcome.js looks for it verbatim.
+  logger.info(`E2E purge complete.${run.bounded ? ` (${span.trim()})` : ''}`);
   process.exit(0);
 }
 

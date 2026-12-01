@@ -44,6 +44,11 @@ slower every run until they hit the 30s timeout.
 
 - `E2E_SKIP_PURGE=1 npm test` keeps the data when you need to inspect a failure.
 - Cleanup never fails the run. If it errors it logs the reason and leaves the data in place.
+- A purge counts as done only when it prints `E2E purge complete.` and exits cleanly (`purgeOutcome.js`).
+  One that did not has its window kept in `frontend/.e2e-purge-pending.json` (git-ignored), and the next
+  run's teardown cleans that window first, bounded to it with `--until` [1.204.0]. Without that, what only
+  the window finds (bookings for the SEEDED patient, walk-ins without the fixture number) stayed for good.
+  By hand: `node src/scripts/purgeE2eData.js --since=… --until=… --dry-run`, then without `--dry-run`.
 - Seed a demo dataset *before* running the suite and it survives — it falls outside the window.
 
 ## Prerequisites

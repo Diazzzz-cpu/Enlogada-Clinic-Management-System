@@ -383,4 +383,56 @@ function licenceRosterXlsx(report, startDate, endDate) {
   }]);
 }
 
-module.exports = { operationsXlsx, summaryXlsx, hmoClaimsXlsx, staffWorkloadXlsx, testsPerformedXlsx, licenceRosterXlsx, dayLabel, hourLabel };
+
+/** [1.203.0] A logbook line in words, for the exports: the same words the screen uses. */
+const CAME_IN_WORDS = { walk_in: 'Walk-in', online: 'Booked online', clinic: 'Booked at the clinic' };
+const stamp = (v) => {
+  if (!v) return '';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+function logbookRow(l) {
+  return {
+    when: stamp(l.visitAt),
+    ticket: l.ticket || '',
+    patient: l.patientName,
+    ageSex: `${l.age ?? ''}${l.age !== null && l.age !== undefined && l.sex ? ' / ' : ''}${l.sex || ''}`,
+    test: l.test,
+    department: l.departmentLabel,
+    doctor: [l.doctor, l.doctorPrc ? `PRC ${l.doctorPrc}` : null].filter(Boolean).join(', '),
+    cameIn: CAME_IN_WORDS[l.cameInAs] || '',
+    released: l.releasedAt ? `${l.markedDone ? 'Marked done' : 'Released'} ${stamp(l.releasedAt)}` : '',
+    releasedBy: l.releasedBy || '',
+    collected: l.collectedAt ? `${l.collectedBy}, ${stamp(l.collectedAt)}${l.receiptShown ? ', receipt shown' : ', no receipt shown'}` : '',
+  };
+}
+
+/** [1.203.0] The logbook: one line per test performed. Not an official DOH form, and it says so. */
+function logbookXlsx(report, startDate, endDate) {
+  return workbook(report.title || 'Logbook', startDate, endDate, [{
+    title: report.department ? `Tests performed: ${report.departmentLabel}` : 'Tests performed: all departments',
+    note: report.note,
+    blocks: [{
+      type: 'table',
+      columns: [
+        { key: 'when', header: 'Date and time', kind: 'text' },
+        { key: 'ticket', header: 'Ticket', kind: 'text' },
+        { key: 'patient', header: 'Patient', kind: 'text' },
+        { key: 'ageSex', header: 'Age / sex', kind: 'text' },
+        { key: 'test', header: 'Test', kind: 'text' },
+        { key: 'department', header: 'Department', kind: 'text' },
+        { key: 'doctor', header: 'Requesting doctor', kind: 'text' },
+        { key: 'cameIn', header: 'Walk-in or booked', kind: 'text' },
+        { key: 'released', header: 'Report released', kind: 'text' },
+        { key: 'releasedBy', header: 'Released by', kind: 'text' },
+        { key: 'collected', header: 'Collected by', kind: 'text' },
+      ],
+      rows: report.lines.map(logbookRow),
+      empty: 'No test was performed in this period.',
+    }],
+  }]);
+}
+
+module.exports = { operationsXlsx, summaryXlsx, hmoClaimsXlsx, staffWorkloadXlsx, testsPerformedXlsx, licenceRosterXlsx, logbookXlsx, logbookRow, dayLabel, hourLabel };

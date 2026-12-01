@@ -17,7 +17,8 @@ export default function PriorityBadge({ reason, note = null, className }) {
       data-reason={reason}
       // [1.202.0] Why ASAP, typed by the desk, on hover; the badge itself says that it is ASAP.
       title={note || undefined}
-      className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-micro font-bold uppercase tracking-wide text-amber-900', className)}
+      // [1.203.0] May wrap: kept on one line, "Priority · Senior citizen" widened the Desk's ticket column past 1280 px.
+      className={cn('inline-flex max-w-full items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-micro font-bold uppercase leading-tight tracking-wide text-amber-900', className)}
     >
       Priority · {REASON[reason]}
     </span>

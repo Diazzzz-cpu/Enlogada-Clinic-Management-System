@@ -287,7 +287,7 @@ test.describe('Booking atomicity (API)', () => {
       scheduledTime: await claimSlot(), testIds, providerId, withCard: true
     });
 
-    expect(res.status()).toBe(201);
+    expect(res.status(), await res.text()).toBe(201);
     const body = await res.json();
     expect(body.data.hmoRequest).toBeTruthy();
     expect(body.data.hmoRequest.status).toBe('Pending');
@@ -481,7 +481,7 @@ test.describe('Booking atomicity (API)', () => {
 
     const time = String(await claimSlot()).slice(0, 5);
     const res = await bookWithCard({ scheduledTime: time, testIds, providerId, withCard: true });
-    expect(res.status()).toBe(201);
+    expect(res.status(), await res.text()).toBe(201);
     const held = new Date((await res.json()).data.appointment.held_until);
 
     expect(dateStr(held), 'held until its own day').toBe(BOOKING_DATE);

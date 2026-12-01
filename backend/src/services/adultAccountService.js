@@ -48,7 +48,8 @@ class AdultAccountService {
       await patientRepository.lockPatient(row.id);
       const now = await patientRepository.findPatientById(row.id);
       if (!now || String(now.user_id) !== String(row.user_id)) return null;
-      const updated = await patientRepository.unlinkFromUser(row.id, row.user_id, { actorId: null, clearEmail });
+      // [1.203.0] Marked as taken out at 18, for the Desk's "Now 18, no account yet".
+      const updated = await patientRepository.unlinkFromUser(row.id, row.user_id, { actorId: null, clearEmail, adult: true });
       if (!updated) return null;
       await patientInvitationRepository.revokeOpenForPatient(row.id, { actorId: null, reason: 'unlinked' });
       await auditService.log({
@@ -65,7 +66,43 @@ class AdultAccountService {
     accountEmailService.sendAdultRecordUnlinked({ to: row.account_email, firstName: row.account_first_name })
       .then((r) => { if (r?.error) logger.warn(`Adult record unlinked notice could not be sent: ${r.error}`); })
       .catch((err) => logger.error('Adult record unlinked notice could not be sent', err));
+    // [1.203.0] Their own account, where it can: an invitation to an address staff recorded on the record.
+    // Without one nothing goes to anyone new, and the Desk's Today lists them.
+    try {
+      // Required here: patientInvitationService requires services this file's callers load first.
+      const patientInvitationService = require('./patientInvitationService');
+      const outcome = await patientInvitationService.inviteNewAdult(row.id, { accountEmail: row.account_email });
+      if (outcome !== 'sent') logger.info(`New adult PT-${row.id} not invited automatically: ${outcome}`);
+    } catch (err) {
+      logger.error(`New adult PT-${row.id}: the invitation could not be sent`, err);
+    }
     return true;
+  }
+
+  /**
+   * [1.203.0] Thirty days before an 18th birthday, the account is told, once, with no name: the patient
+   * turns 18 on that date and will need their own account, and the clinic can record their own address.
+   */
+  async noticeComingAdults({ onlyPatientId = null } = {}) {
+    let told = 0;
+    const due = (await adultAccountRepository.comingAdults(30))
+      .filter((r) => onlyPatientId === null || Number(r.id) === Number(onlyPatientId));
+    for (const row of due) {
+      if (!(await adultAccountRepository.claimSoonNotice(row.id))) continue;
+      const r = await accountEmailService.sendAdultSoon({ to: row.account_email, firstName: row.account_first_name, turns18On: row.turns_18_on })
+        .catch((err) => ({ error: err.message }));
+      if (r?.error || r?.missing) {
+        await adultAccountRepository.releaseSoonNotice(row.id);
+        logger.warn(`Turning-18 notice for PT-${row.id} could not be sent: ${r.error || 'mail not configured'}`);
+        continue;
+      }
+      await auditService.log({
+        actorName: ACTOR, action: 'patient.adult_soon_notice', entityType: 'patient', entityId: Number(row.id),
+        description: `Told the account ${row.account_email} that a patient on it turns 18 on ${row.turns_18_on} (no name in the email).`,
+      });
+      told += 1;
+    }
+    return told;
   }
 
   /**
@@ -84,8 +121,9 @@ class AdultAccountService {
       });
     }
     const scheduled = await adultAccountRepository.scheduleNewAdults(since);
+    const soon = await this.noticeComingAdults();
     const { unlinked, waiting } = await this.processDue();
-    return { owners: owners.length, scheduled: scheduled.length, unlinked, waiting };
+    return { owners: owners.length, scheduled: scheduled.length, soon, unlinked, waiting };
   }
 
   /**

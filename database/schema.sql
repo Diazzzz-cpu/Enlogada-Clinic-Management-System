@@ -272,6 +272,14 @@ CREATE TABLE patients (
     senior_id_number VARCHAR(50),
     senior_id_set_by INT,
     senior_id_set_at TIMESTAMP,
+    -- [1.203.0] Who put the record's own email on it: a member of staff, or nobody known (the patient typed
+    -- it, or it came before this was recorded). The system invites a new adult only at an address staff
+    -- recorded. The 30-day "turns 18" notice, sent once; and when the system took the record out of an
+    -- account at 18 (cleared when it joins one again): the Desk's "Now 18, no account yet".
+    email_recorded_by INT,
+    email_recorded_at TIMESTAMP,
+    adult_soon_notice_sent_at TIMESTAMP,
+    adult_unlinked_at TIMESTAMP,
     CONSTRAINT fk_patients_user FOREIGN KEY (user_id) REFERENCES users(id),
     CONSTRAINT fk_patients_type FOREIGN KEY (patient_type_id) REFERENCES patient_types(id),
     CONSTRAINT fk_patients_archived_by FOREIGN KEY (archived_by) REFERENCES users(id),
@@ -282,8 +290,10 @@ CREATE TABLE patients (
     CONSTRAINT chk_patients_account_consent_basis CHECK (account_consent_basis IN
       ('own_address', 'patient_in_person', 'patient_by_phone', 'guardian_of_minor', 'responsible_for_patient')),
     CONSTRAINT fk_patients_pwd_id_set_by FOREIGN KEY (pwd_id_set_by) REFERENCES users(id) ON DELETE SET NULL,
-    CONSTRAINT fk_patients_senior_id_set_by FOREIGN KEY (senior_id_set_by) REFERENCES users(id) ON DELETE SET NULL
+    CONSTRAINT fk_patients_senior_id_set_by FOREIGN KEY (senior_id_set_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_patients_email_recorded_by FOREIGN KEY (email_recorded_by) REFERENCES users(id) ON DELETE SET NULL
 );
+CREATE INDEX idx_patients_adult_unlinked ON patients (adult_unlinked_at) WHERE adult_unlinked_at IS NOT NULL;
 CREATE INDEX idx_patients_adult_unlink_due ON patients (adult_unlink_due_on) WHERE adult_unlink_due_on IS NOT NULL;
 
 -- An invitation to the patient portal, for a record the clinic holds. [1.136.0]

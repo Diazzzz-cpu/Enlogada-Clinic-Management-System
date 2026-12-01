@@ -1,5 +1,49 @@
 # Database Migration & Schema History
 
+## [1.203.0] - 2026-12-01 (Four fixes: a logbook, the Senior option, an account at 18, the alert bar)
+
+Schema with its own script, folded into `schema.sql`:
+
+```bash
+node src/scripts/migrateRound2Fixes.js   # patients.email_recorded_by/_at, adult_soon_notice_sent_at, adult_unlinked_at (--rollback reverses it)
+```
+
+The brief is `docs/ROUND2_BRIEF.md`, Part B.
+
+- **B1. The logbook** (Patient Records → Logbook, `components/patients/LogbookPanel.jsx`;
+  `services/logbookService.js`, `repositories/logbookRepository.js`). What already existed: Visit History is one
+  row per VISIT for the front desk (ticket, patient, type, tests, status, date), with no age and sex, no doctor,
+  no releaser, no collection and no print or export; the patient's file lists finished visits for one patient,
+  for those who cannot read results, and does not print. So the logbook is new: one line per test performed (a
+  first authorised report, or an X-ray marked done), by the visit's date: date and time, ticket, patient, age
+  and sex, test, requesting doctor, walk-in or booked, who released it and when, who collected it ([1.202.0]).
+  No findings and no file. `GET /reports/logbook` (server-paged, `results:read`, the account's own departments;
+  Admin and Super Admin all), `?format=xlsx|csv` and `GET /reports/logbook/all` (Admin and Super Admin, by role
+  in the service), `POST /reports/logbook/printed`; each export and print is `report.exported` /
+  `report.printed`. Every page and file says "From the clinic's own records. This is not an official DOH form."
+  From a patient's name, **Visit history** (`GET /reports/logbook/patient/:id`) lists that patient's lines and
+  prints (any reader may print one patient's; logged).
+- **B2. The Senior Citizen discount when booking.** Always shown, as radio buttons; under 60 it is disabled with
+  "The Senior Citizen discount is for patients 60 and over (RA 9994). This profile is 28." beside it
+  (`aria-describedby`); an age that cannot be worked out leaves it choosable. The age is `SENIOR_AGE` once per
+  side: `lib/statutoryDiscount.js` and `utils/priority.js` (read by `discountService.assertEligible`), held
+  together by `tests/unit/statutoryDiscount.test.js`. The server's rule is unchanged.
+- **B3. A record gets its own account at 18, where it can.** The daily job (`adultAccountService.sweep`) now
+  emails the account 30 days before an 18th birthday, once, with no name (`sendAdultSoon`,
+  `patient.adult_soon_notice_sent_at`). When the record leaves the account, the system invites it to its own
+  account (`patientInvitationService.inviteNewAdult`: own_address, no secret, date of birth to accept, the
+  per-address cap) **only at an address staff recorded** (`patients.email_recorded_by`, stamped by the desk's
+  registration, the correction dialog and an invitation; cleared when the patient types it; not backfilled),
+  that is not the account's and not a staff address. Without one nothing goes to anyone new: the unlinked
+  email says the patient gives their address at the front desk, the Desk's Today lists "Now 18, no account yet"
+  (`GET /patients/now-adult`, `data-need="now-adult"`), and Patient Records marks the row (`now-adult`).
+- **B4. The no-result alert bar** (`OverdueResultsBanner`): one slim line for the whole clinic, "N tests past
+  their result time" and a count per department (`overdue-department`), "Show" for the list (ticket, patient,
+  test, how long past, the worklist button). One line from `sm`, two on a phone, whatever the numbers; no
+  dismiss. `GET /results/overdue` carries each test's `past` minutes ([1.202.0]).
+- Specs: `round2-fixes.spec.js` (new); `discounts.spec.js` and `phone-layout.spec.js` gain the Senior option;
+  `second-walk.spec.js` and `patient-what-ifs.spec.js` follow the new banner and the radio buttons.
+
 ## [1.202.0] - 2026-12-01 (The clinic's answers of 30 Nov 2026)
 
 Schema with its own script, folded into `schema.sql`:

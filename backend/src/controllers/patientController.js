@@ -89,6 +89,8 @@ class PatientController {
         // [1.187.0] The account owner's own profile. A patient account only.
         thisIsMe: isClient ? thisIsMe : undefined,
       });
+      // [1.203.0] An address the desk typed on a new record is one staff recorded.
+      if (!isClient && patient.email) await patientService.noteEmailRecordedBy(patient.id, req.user.userId);
 
       return res.status(201).json({
         status: 'success',
@@ -274,6 +276,16 @@ class PatientController {
         message: patient.senior_id_number ? 'Senior citizen ID recorded.' : 'Senior citizen ID removed.',
         data: { patient },
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.203.0] GET /patients/now-adult: records taken out of an account at 18, with no account of their own yet. */
+  async getNowAdult(req, res, next) {
+    try {
+      const patients = await patientService.nowAdultWithoutAccount();
+      return res.status(200).json({ status: 'success', data: { patients } });
     } catch (err) {
       next(err);
     }

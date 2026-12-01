@@ -11,6 +11,7 @@ import api from '../../config/api';
 import { ageFromBirthdate, formatAppointmentDate } from '../../lib/date';
 import { readOnlineBooking } from '../../lib/onlineBooking';
 import { beThereByLabel } from '../../lib/arrivalWindows';
+import { seniorRefusal } from '../../lib/statutoryDiscount';
 import { useClinic } from '../../lib/clinic';
 import { DOCUMENT_MAX_EDGE } from '../../lib/cardImage';
 import { useEvidenceFile } from '../../hooks/useEvidenceFile';
@@ -167,10 +168,12 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
   // [1.107.0] When the doctor's request is required: referralService.referralRequirement's rule,
   // said here so the field is marked before the patient submits rather than refused after.
   const needsDoctorRequest = isHmo;
-  // [1.146.0] Senior Citizen is offered to a profile 60 or over (the server checks it again); PWD to
-  // anyone. An online booking is paid before the visit, so the discount is claimed here or never.
+  // [1.146.0] PWD for anyone. An online booking is paid before the visit, so the discount is claimed here or
+  // never. [1.203.0] Senior Citizen is ALWAYS shown: hidden for a younger profile it read as broken. Under
+  // 60 it is disabled, with the reason beside it in words; an age that cannot be worked out leaves it
+  // choosable, and the server decides (discountService.assertEligible, the same SENIOR_AGE).
   const profileAge = ageFromBirthdate(selectedProfile?.birthdate);
-  const canDeclareSenior = profileAge === null || profileAge >= 60;
+  const seniorBlocked = seniorRefusal(profileAge);
   const declaring = bookingData.discountKind === 'senior' || bookingData.discountKind === 'pwd';
 
   const handleBookAppointment = async (e) => {
@@ -197,6 +200,11 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
     }
     if (hmo && !cardPhoto.file) {
       setBookingError('Please attach a photo of your HMO card to claim HMO coverage.');
+      return;
+    }
+    // [1.203.0] A restored draft cannot carry a Senior Citizen choice the profile may not make.
+    if (bookingData.discountKind === 'senior' && seniorBlocked) {
+      setBookingError(seniorBlocked);
       return;
     }
     if (declaring && !bookingData.discountIdNumber.trim()) {
@@ -597,26 +605,51 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
                                 photo of the ID: the clinic checks it before your payment is confirmed, and the front
                                 desk asks to see it when you arrive.
                               </p>
-                              <Select
-                                value={bookingData.discountKind}
-                                onValueChange={(val) => setBookingData({
-                                  ...bookingData,
-                                  discountKind: val,
-                                  // [1.202.0] Pre-filled with the number the clinic noted on the record, never over one typed.
-                                  discountIdNumber: bookingData.discountIdNumber.trim()
-                                    ? bookingData.discountIdNumber
-                                    : (val === 'senior' ? selectedProfile?.senior_id_number : val === 'pwd' ? selectedProfile?.pwd_id_number : '') || '',
+                              {/* [1.203.0] Radio buttons, not a dropdown: a disabled choice and why it is
+                                  disabled have to be readable without opening anything, on a phone too. */}
+                              <div role="radiogroup" aria-label="Senior Citizen or PWD discount" className="space-y-1.5">
+                                {[
+                                  ['none', 'No discount'],
+                                  ['senior', 'Senior Citizen (OSCA ID)'],
+                                  ['pwd', 'Person with disability (PWD ID)'],
+                                ].map(([val, label]) => {
+                                  const blocked = val === 'senior' && Boolean(seniorBlocked);
+                                  return (
+                                    <div key={val}>
+                                      <label
+                                        htmlFor={`booking-discount-${val}`}
+                                        data-testid={`booking-discount-${val}`}
+                                        className={`flex items-center gap-2.5 rounded-xl border border-line px-3 py-2 text-sm ${blocked ? 'cursor-not-allowed bg-slate-50 text-slate-400' : 'cursor-pointer has-[:checked]:border-brand-400 has-[:checked]:bg-brand-50'}`}
+                                      >
+                                        <input
+                                          type="radio"
+                                          id={`booking-discount-${val}`}
+                                          name="booking-discount-kind"
+                                          value={val}
+                                          checked={bookingData.discountKind === val}
+                                          disabled={isBooking || blocked}
+                                          aria-describedby={blocked ? 'booking-senior-reason' : undefined}
+                                          onChange={() => setBookingData({
+                                            ...bookingData,
+                                            discountKind: val,
+                                            // [1.202.0] Pre-filled with the number the clinic noted on the record, never over one typed.
+                                            discountIdNumber: bookingData.discountIdNumber.trim()
+                                              ? bookingData.discountIdNumber
+                                              : (val === 'senior' ? selectedProfile?.senior_id_number : val === 'pwd' ? selectedProfile?.pwd_id_number : '') || '',
+                                          })}
+                                          className="h-4 w-4 flex-shrink-0 accent-brand-500"
+                                        />
+                                        <span className="font-semibold">{label}</span>
+                                      </label>
+                                      {blocked && (
+                                        <p id="booking-senior-reason" data-testid="booking-senior-reason" className="m-0 mt-1 pl-1 text-fine text-slate-600">
+                                          {seniorBlocked}
+                                        </p>
+                                      )}
+                                    </div>
+                                  );
                                 })}
-                              >
-                                <SelectTrigger className="rounded-xl" aria-label="Senior Citizen or PWD discount">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="none">No discount</SelectItem>
-                                  {canDeclareSenior && <SelectItem value="senior">Senior Citizen (OSCA ID)</SelectItem>}
-                                  <SelectItem value="pwd">Person with disability (PWD ID)</SelectItem>
-                                </SelectContent>
-                              </Select>
+                              </div>
                             </div>
 
                             {declaring && (
@@ -666,11 +699,12 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
                               </span>
                             </label>
 
-                            <div className="flex justify-between pt-2 border-t border-line">
+                            {/* [1.203.0] Wraps on a narrow phone at large text: Submit ran past the edge at 320 px. */}
+                            <div className="flex flex-wrap justify-between gap-2 pt-2 border-t border-line">
                               <Button type="button" variant="outline" onClick={() => setBookingStep(1)}>
                                 &larr; Back
                               </Button>
-                              <Button type="submit" loading={isBooking} className="font-bold">
+                              <Button type="submit" loading={isBooking} className="font-bold max-sm:h-auto max-sm:whitespace-normal">
                                 Submit Schedule Request
                               </Button>
                             </div>

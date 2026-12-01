@@ -133,6 +133,8 @@ class VisitService {
           }
         }
         const created = await patientRepository.createPatient(record);
+        // [1.203.0] The desk typed this address on a new record: an address staff recorded.
+        if (created.email && requestingUser?.userId) await patientRepository.setEmailRecordedBy(created.id, requestingUser.userId);
         const queueNumber = await visitRepository.getNextQueueNumber();
         const visit = await visitRepository.createVisit({
           patientId: created.id, visitType, notes, queueNumber, createdBy, ...referral,

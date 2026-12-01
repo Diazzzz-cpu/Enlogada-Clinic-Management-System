@@ -323,8 +323,8 @@ test.describe('What a patient found [1.151.0]', () => {
     await dialog.locator(`[data-testid="slot-${slot.time}"]`).click();
     await dialog.locator('input[type="checkbox"]:enabled:visible').first().check();
     await dialog.getByRole('button', { name: BOOKING_STEP_TWO }).click();
-    await dialog.getByRole('combobox', { name: /senior citizen or pwd/i }).click();
-    await page.getByRole('option', { name: /senior citizen/i }).click();
+    // [1.203.0] Radio buttons now, so a disabled Senior Citizen choice can say why (the control changed).
+    await dialog.getByRole('radio', { name: /senior citizen/i }).check();
     await dialog.locator('#booking-discount-id-number').fill('OSCA-1234');
 
     // Closed for the same patient, it is all still there.

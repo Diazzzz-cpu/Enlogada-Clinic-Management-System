@@ -17,6 +17,7 @@ const {
 const { NotFoundError, ValidationError, ConflictError } = require('../errors');
 const { localDateStr } = require('../utils/csvExport');
 const { assertNoProofWaiting } = require('./billLock');
+const { SENIOR_AGE } = require('../utils/priority');
 const fs = require('fs');
 const path = require('path');
 const { DISCOUNT_ID_UPLOAD_ROOT } = require('../config/upload');
@@ -198,9 +199,10 @@ class DiscountService {
     const now = new Date();
     let age = now.getFullYear() - born.getFullYear();
     if (now.getMonth() < born.getMonth() || (now.getMonth() === born.getMonth() && now.getDate() < born.getDate())) age -= 1;
-    if (age < 60) {
+    // [1.203.0] The age is SENIOR_AGE (utils/priority.js), the one figure the booking dialog's is held to.
+    if (age < SENIOR_AGE) {
       throw new ValidationError(
-        `The ${discount.name} discount is for patients 60 and over, and this patient's record says ${age}. If the birthdate is wrong, correct it on the patient's record first.`
+        `The ${discount.name} discount is for patients ${SENIOR_AGE} and over, and this patient's record says ${age}. If the birthdate is wrong, correct it on the patient's record first.`
       );
     }
   }

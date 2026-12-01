@@ -25,7 +25,8 @@ export default function MarkPregnant({ visit, onDone }) {
     }
   };
   return (
-    <Button type="button" variant="outline" size="xs" loading={saving} onClick={mark} data-testid="mark-pregnant" aria-label={`Record ${name} as pregnant`}>
+    // [1.203.0] Wraps to two lines: the Desk's Actions column is narrow at 1280 px, and the words stay whole.
+    <Button type="button" variant="outline" size="xs" loading={saving} onClick={mark} data-testid="mark-pregnant" aria-label={`Record ${name} as pregnant`} className="h-auto max-w-[8.5rem] whitespace-normal py-1 text-left leading-tight">
       {/* [1.202.0] The clinic: "we ask for the prenatal book". */}
       Pregnant (prenatal book seen)
     </Button>

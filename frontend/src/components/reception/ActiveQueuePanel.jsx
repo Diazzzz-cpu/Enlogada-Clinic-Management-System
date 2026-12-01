@@ -17,6 +17,7 @@ import Pagination from '../ui/pagination';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import PriorityBadge from '../ui/priority-badge';
+import { whoIsSeenFirst } from '../../lib/priority';
 import MarkPregnant from './MarkPregnant';
 import MarkAsap from './MarkAsap';
 
@@ -140,7 +141,7 @@ export default function ActiveQueuePanel({ queue, hmo, testAssignment, showSearc
             <PanelBody flush>
               {/* [1.194.0] The ticket number is arrival; the order is the queue's (priority first). */}
               <p data-testid="queue-order-note" className="m-0 border-b border-line px-4 py-2 text-fine text-slate-500">
-                Ticket numbers follow arrival. Senior citizens, PWDs, pregnant patients and ASAP requests (marked Priority) are seen first, so the list is in the order patients are seen.
+                Ticket numbers follow arrival. {whoIsSeenFirst()} (marked Priority) are seen first, so the list is in the order patients are seen.
               </p>
               <Table stack>
                 <TableHeader sticky>

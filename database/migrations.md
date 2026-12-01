@@ -1,5 +1,19 @@
 # Database Migration & Schema History
 
+## [1.204.0] - 2026-12-01 (Five follow-ups to round 2)
+
+- **1. ASAP is in the list of priority reasons.** `constants/queueOrder.js` `PRIORITY_REASONS` still said
+  senior, pwd, pregnant: it had no reader, so nothing failed when [1.202.0] added the fourth. Every reader of the
+  reasons, and what each did before: the queue order (`QUEUE_ORDER`, `QUEUE_KEY`, `compareQueue`: the Desk, the
+  till, the worklists, the patient's people ahead) tests only `priority_reason IS NULL`, so ASAP was already
+  first; `utils/priority.js` stamped and labelled it; the schema's CHECK admitted it; the badge (Desk, till,
+  worklist) had its own map with ASAP; Mark pregnant and Mark ASAP already hid on any reason; Today's ASAP count
+  reads `asap_set_at`, not the stamp; there is no priority filter anywhere. One reader missed it: the patient's
+  booking pass said "Senior citizens, PWDs and pregnant patients are seen first", though an ASAP visit moves
+  their number too. Now `REASON_LABEL` is keyed from the list, the browser's words are `lib/priority.js`
+  (the badge, and `whoIsSeenFirst()` for the Desk's note and the pass), and unit tests hold the list, the
+  labels, the schema's CHECK, the stamp order and the browser's copy to one another.
+
 ## [1.203.0] - 2026-12-01 (Four fixes: a logbook, the Senior option, an account at 18, the alert bar)
 
 Schema with its own script, folded into `schema.sql`:

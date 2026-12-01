@@ -2,7 +2,7 @@
  * The queue's order, written once. [1.194.0]
  *
  * RA 9994 and RA 10754 give senior citizens and PWDs priority, and the clinic adds pregnant patients
- * (CHANGE 3). The rule: a priority patient is next as soon as the department is free, ahead of every
+ * (CHANGE 3) and [1.202.0] ASAP requests. The rule: a priority patient is next as soon as the department is free, ahead of every
  * regular patient waiting; among priority patients, arrival order; a test already under way is never
  * interrupted. Arrival (patient_visits.created_at) stays server-set, and nobody can set a position.
  *
@@ -13,7 +13,14 @@
  * tests hold to the same order).
  */
 
-const PRIORITY_REASONS = ['senior', 'pwd', 'pregnant'];
+/**
+ * Every reason a visit may be a priority, in the order one is stamped (utils/priority.js). [1.204.0]
+ * 'asap' was added in [1.202.0] everywhere but here: this list had no reader, so it went stale without
+ * anything failing. It has readers now: `REASON_LABEL` is keyed from it, and the unit tests hold the
+ * schema's CHECK, the stamp order and the browser's labels (lib/priority.js) to it. The order itself
+ * never reads the reason, only whether there is one, so a new reason is a priority by being stamped.
+ */
+const PRIORITY_REASONS = ['senior', 'pwd', 'pregnant', 'asap'];
 
 /** The ORDER BY terms, for a visit aliased `alias`: priority first, then arrival, then id. */
 const QUEUE_ORDER = (alias = 'pv') => `(${alias}.priority_reason IS NULL), ${alias}.created_at, ${alias}.id`;

@@ -7,6 +7,8 @@
  * visit joins the queue (registration for a walk-in, check-in for a booking).
  */
 
+const { PRIORITY_REASONS } = require('../constants/queueOrder');
+
 const SENIOR_AGE = 60;
 
 /** Whole years from a YYYY-MM-DD birthdate to a YYYY-MM-DD day; null when either is missing. */
@@ -35,7 +37,9 @@ function priorityReason({ birthdate, day, pwdIdNumber = null, pregnant = false, 
   return null;
 }
 
-const REASON_LABEL = { senior: 'Senior citizen', pwd: 'PWD', pregnant: 'Pregnant', asap: 'ASAP' };
+const WORDS = { senior: 'Senior citizen', pwd: 'PWD', pregnant: 'Pregnant', asap: 'ASAP' };
+/** [1.204.0] Keyed from PRIORITY_REASONS, so a reason without words is a missing label, not a silent one. */
+const REASON_LABEL = Object.fromEntries(PRIORITY_REASONS.map((r) => [r, WORDS[r]]));
 
 /** [1.202.0] An ASAP request needs a typed reason of at least this many characters. */
 const ASAP_REASON_MIN = 10;

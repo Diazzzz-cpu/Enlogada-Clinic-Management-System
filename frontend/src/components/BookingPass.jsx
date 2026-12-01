@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { QrCode, AlertCircle, ExternalLink, Clock } from 'lucide-react';
 import DataBadge from './ui/data-badge';
+import { whoIsSeenFirst } from '../lib/priority';
 import { formatCurrency } from '../lib/currency';
 
 /**
@@ -173,7 +174,8 @@ const BookingPass = ({
         {/* [1.194.0] The ticket number is arrival, not the place in line: priority goes first. */}
         {(
           <p data-testid="pass-priority-note" className="m-0 max-w-[16rem] text-center text-micro text-ink-soft sm:text-left">
-            Senior citizens, PWDs and pregnant patients are seen first, so the number ahead of you can go up.
+            {/* [1.204.0] Every reason, ASAP included: an ASAP visit moves this number too. */}
+            {whoIsSeenFirst()} are seen first, so the number ahead of you can go up.
           </p>
         )}
 

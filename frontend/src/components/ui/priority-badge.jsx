@@ -2,7 +2,8 @@ import React from 'react';
 import { cn } from '../../lib/utils';
 
 // [1.202.0] ASAP: the fourth reason ("we prioritize patients with asap request"), set by the desk with a reason.
-const REASON = { senior: 'Senior citizen', pwd: 'PWD', pregnant: 'Pregnant', asap: 'ASAP' };
+// [1.204.0] The words live in lib/priority.js, held by a unit test to the server's list of reasons.
+import { PRIORITY_LABEL as REASON } from '../../lib/priority';
 
 /**
  * A visit that is a priority in the queue, and why. [1.194.0] RA 9994 (senior citizens), RA 10754

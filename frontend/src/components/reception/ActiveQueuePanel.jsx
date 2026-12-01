@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import PriorityBadge from '../ui/priority-badge';
 import MarkPregnant from './MarkPregnant';
+import MarkAsap from './MarkAsap';
 
 /**
  * The Active Queue: who is waiting, and every action the front desk takes on them.
@@ -139,7 +140,7 @@ export default function ActiveQueuePanel({ queue, hmo, testAssignment, showSearc
             <PanelBody flush>
               {/* [1.194.0] The ticket number is arrival; the order is the queue's (priority first). */}
               <p data-testid="queue-order-note" className="m-0 border-b border-line px-4 py-2 text-fine text-slate-500">
-                Ticket numbers follow arrival. Senior citizens, PWDs and pregnant patients (marked Priority) are seen first, so the list is in the order patients are seen.
+                Ticket numbers follow arrival. Senior citizens, PWDs, pregnant patients and ASAP requests (marked Priority) are seen first, so the list is in the order patients are seen.
               </p>
               <Table stack>
                 <TableHeader sticky>
@@ -190,7 +191,7 @@ export default function ActiveQueuePanel({ queue, hmo, testAssignment, showSearc
                               ? <DataBadge variant="queue" label="Queue ticket">{visit.queue_number}</DataBadge>
                               : <span className="whitespace-nowrap text-fine text-slate-500">Not checked in</span>}
                             {/* [1.194.0] Priority goes ahead of the queue; the ticket number is arrival. */}
-                            <PriorityBadge reason={visit.priority_reason} />
+                            <PriorityBadge reason={visit.priority_reason} note={visit.asap_reason} />
                           </div>
                           {/* [1.62.0] Under the ticket rather than in a column of its own: the
                               receptionist is asked "how much longer?" while looking at this row,
@@ -309,6 +310,8 @@ export default function ActiveQueuePanel({ queue, hmo, testAssignment, showSearc
                               <UndoCheckIn visit={visit} onDone={() => queue.refresh()} />
                             )}
                             {canRecordPregnant && <MarkPregnant visit={visit} onDone={() => queue.refresh()} />}
+                            {/* [1.202.0] ASAP: the same permission (PUT /visits/:id/asap asks visits:create). */}
+                            {canRecordPregnant && <MarkAsap visit={visit} onDone={() => queue.refresh()} />}
                             {/* No Cancel. [1.131.0] A paid visit is final, and an unpaid one is
                                 removed on its own if it is not paid by the end of the day. */}
                           </div>

@@ -104,7 +104,7 @@ test('the portal says the result is given at the clinic, with nothing to open', 
 
 test('for a child it is booked at the desk: refused online, alone or in any package', async () => {
   const child = await ctx.post(`${API}/patients`, {
-    headers: auth(account.token), data: { firstName: 'Mika', lastName: adult.last_name, birthdate: childBirthdate(), sex: 'Male' },
+    headers: auth(account.token), data: { firstName: 'Mika', lastName: adult.last_name, birthdate: childBirthdate(), sex: 'Female' }, // [1.202.0] every package is for female patients now
   });
   expect(child.status(), await child.text()).toBe(201);
   const kid = (await child.json()).data.patient;
@@ -121,7 +121,7 @@ test('for a child it is booked at the desk: refused online, alone or in any pack
   expect((await alone.json()).message).toMatch(/booked at the clinic's front desk/);
 
   const packages = (await (await ctx.get(`${API}/packages`)).json()).data.packages;
-  const inPackage = await book({ packageIds: [packages.find((p) => !p.sexLimit).id] });
+  const inPackage = await book({ packageIds: [packages.find((p) => p.sexLimit !== 'Male').id] });
   expect(inPackage.status()).toBe(409);
   const refusal = await inPackage.json();
   expect(refusal.details.clinicOnlyPackages).toBeTruthy();

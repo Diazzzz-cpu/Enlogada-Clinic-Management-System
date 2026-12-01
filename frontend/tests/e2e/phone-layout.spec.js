@@ -441,7 +441,8 @@ test('a patient\'s picker says which tests are for the other sex, at 320 px', as
   const dialog = page.getByRole('dialog');
   await dialog.locator('button[aria-expanded]').filter({ hasText: /^Ultrasound/i }).click();
   await expect(dialog.getByTestId('picker-sex-limit').first()).toBeVisible();
-  await expect(dialog.getByTestId('package-sex-limit')).toBeVisible();
+  // [1.202.0] Every package is for female patients now, so each says so; the first is enough here.
+  await expect(dialog.getByTestId('package-sex-limit').first()).toBeVisible();
   expect(await sideways(page)).toEqual([]);
 });
 
@@ -540,7 +541,7 @@ test('the arrival windows fit a 320 px phone at 130% text', async ({ page }) => 
   const dialog = await openBooking(page);
   await dialog.locator('#slotpicker-label').fill(nthWorkingDay(40));
   await expect(dialog.locator('[data-testid^="slot-"]').first()).toBeVisible({ timeout: 15000 });
-  await expect(dialog.getByTestId('slots-arrival-note')).toContainText('order of arrival');
+  await expect(dialog.getByTestId('slots-arrival-note')).toContainText('served in the order they arrive');
   expect(await sideways(page), 'the windows').toEqual([]);
 });
 
@@ -591,7 +592,9 @@ test('a booking card with its arrival window fits a 320 px phone at 130% text', 
     await openPortalTab(page, 'appointments');
     const card = page.getByTestId('appointment-card').first();
     await expect(card.getByTestId('appointment-scheduled-time')).toHaveText('10:00 AM to 12:00 PM', { timeout: 15000 });
-    await expect(card.getByTestId('appointment-arrival-note')).toContainText('order of arrival');
+    // [1.202.0] The time to be there stands out on the card, and fits the phone too.
+    await expect(card.getByTestId('be-there-by')).toContainText('Be at the clinic by 9:40 AM');
+    await expect(card.getByTestId('appointment-arrival-note')).toContainText('served in the order they arrive');
     expect(await sideways(page), 'the booking card').toEqual([]);
   } finally {
     removeUnpaid(appointmentId);

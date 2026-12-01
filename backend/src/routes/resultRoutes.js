@@ -53,6 +53,8 @@ router.post('/:visitTestId/withdraw', verifyToken, authorizeStaff, authorizePerm
 // grant it — leaving the clinic with no way to answer "I never got it". The service refuses
 // anything not already released, so this cannot become a side door around authorisation.
 router.post('/:visitTestId/email', verifyToken, authorizeStaff, authorizePermissions('results:release'), resultController.emailResult);
+// [1.202.0] Who collected the printed report, and that the receipt was shown: whoever may release it.
+router.post('/:visitTestId/collected', verifyToken, authorizeStaff, authorizePermissions('results:release'), resultController.recordCollection);
 
 // View patient result history (staff or client viewing own patient)
 router.get('/history/:patientId', verifyToken, authorizeRoles('SuperAdmin', 'Admin', 'Laboratory Staff', 'Xray Staff', 'Ultrasound Staff', 'Client'), authorizePermissions('results:read'), resultController.getPatientHistory);

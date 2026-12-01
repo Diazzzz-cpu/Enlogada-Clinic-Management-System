@@ -10,6 +10,7 @@ import BookingConfirmation from '../BookingConfirmation';
 import api from '../../config/api';
 import { ageFromBirthdate, formatAppointmentDate } from '../../lib/date';
 import { readOnlineBooking } from '../../lib/onlineBooking';
+import { beThereByLabel } from '../../lib/arrivalWindows';
 import { useClinic } from '../../lib/clinic';
 import { DOCUMENT_MAX_EDGE } from '../../lib/cardImage';
 import { useEvidenceFile } from '../../hooks/useEvidenceFile';
@@ -33,6 +34,9 @@ const EMPTY_BOOKING = {
   // [1.146.0] A Senior Citizen or PWD discount, declared with the ID number and a photo of the ID.
   discountKind: 'none',
   discountIdNumber: '',
+  // [1.202.0] The patient's tick: "I will be at the clinic by 9:40 AM. I understand patients who arrive
+  // before me are served first." Cleared whenever the window changes, so it is always for the time shown.
+  arrivalAcknowledged: false,
 };
 
 /**
@@ -74,6 +78,8 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
   // the page still needs to say about it: bump it to make the grid refetch after a 409, when the
   // slot the patient chose turned out to have gone.
   const [slotsRefreshKey, setSlotsRefreshKey] = useState(0);
+  // [1.202.0] The window chosen, as availability describes it: when to be there, and the tick to give.
+  const [chosenWindow, setChosenWindow] = useState(null);
 
   // [1.153.0] No payment account published means no online booking, so say so before the form. Read
   // each time the dialog opens. A failed read leaves it open: the server has the last word.
@@ -201,6 +207,13 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
       setBookingError('Please attach a photo of your ID: the clinic checks it before the discount is given.');
       return;
     }
+    // [1.202.0] The same rule the server holds: a booking holds no place in line, and the patient says so.
+    if (!bookingData.arrivalAcknowledged) {
+      setBookingError(chosenWindow?.beThereBy
+        ? `Please tick that you will be at the clinic by ${beThereByLabel(chosenWindow)}, and that patients who arrive before you are served first.`
+        : 'Please tick that you will be at the clinic in time, and that patients who arrive before you are served first.');
+      return;
+    }
 
     setIsBooking(true);
     try {
@@ -217,6 +230,7 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
       fd.append('scheduledTime', scheduledTime);
       // The [] suffix matters: it makes a single test arrive as a one-element array rather
       // than a bare string, which a plain repeated field would not.
+      fd.append('arrivalAcknowledged', 'true');
       testIds.forEach((id) => fd.append('testIds[]', String(parseInt(id, 10))));
       packageIds.forEach((id) => fd.append('packageIds[]', String(parseInt(id, 10))));
       if (doctorRequest.file) fd.append('doctorRequest', doctorRequest.file, doctorRequest.file.name);
@@ -266,13 +280,17 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
         scheduledTime: bookingData.scheduledTime,
         // [1.193.0] The window's end, so the confirmation says the whole window.
         windowEnd: appt.window_end || null,
+        // [1.202.0] When to be there, as the server worked it out for this booking.
+        beThereBy: appt.be_there_by || chosenWindow?.beThereBy || null,
+        arrivalSentence: appt.arrival_sentence || chosenWindow?.arrivalSentence || null,
         amountDue,
         // What the pay panel asks the patient to confirm before paying. [1.122.0] The rows the
         // server wrote, named from the catalogue the picker showed.
-        tests: visitTests.map((vt) => ({
-          name: (testCatalog || []).find((t) => String(t.id) === String(vt.test_id))?.name || 'Test',
-          price: vt.price_at_time,
-        })),
+        tests: visitTests.map((vt) => {
+          const listed = (testCatalog || []).find((t) => String(t.id) === String(vt.test_id));
+          // [1.202.0] Its result time and department, for "Results are usually ready about ..." and "Laboratory first".
+          return { name: listed?.name || 'Test', price: vt.price_at_time, result_minutes: listed?.result_minutes ?? null, category_name: listed?.category_name ?? null };
+        }),
         // [1.151.0] A re-sent booking files no new claim, but may be waiting on the first one.
         isHmo: !!hmoRequest || Boolean(response.data.data.hmoPending)
       });
@@ -439,7 +457,8 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
                               date={bookingData.scheduledDate}
                               time={bookingData.scheduledTime}
                               onDateChange={(d) => setBookingData({ ...bookingData, scheduledDate: d, scheduledTime: '' })}
-                              onTimeChange={(t) => setBookingData({ ...bookingData, scheduledTime: t })}
+                              onTimeChange={(t) => setBookingData({ ...bookingData, scheduledTime: t, arrivalAcknowledged: false })}
+                              onWindow={setChosenWindow}
                               refreshKey={slotsRefreshKey}
                               // [1.192.0] Each window is measured against the tests chosen.
                               testIds={bookingData.testIds}
@@ -580,7 +599,14 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
                               </p>
                               <Select
                                 value={bookingData.discountKind}
-                                onValueChange={(val) => setBookingData({ ...bookingData, discountKind: val })}
+                                onValueChange={(val) => setBookingData({
+                                  ...bookingData,
+                                  discountKind: val,
+                                  // [1.202.0] Pre-filled with the number the clinic noted on the record, never over one typed.
+                                  discountIdNumber: bookingData.discountIdNumber.trim()
+                                    ? bookingData.discountIdNumber
+                                    : (val === 'senior' ? selectedProfile?.senior_id_number : val === 'pwd' ? selectedProfile?.pwd_id_number : '') || '',
+                                })}
                               >
                                 <SelectTrigger className="rounded-xl" aria-label="Senior Citizen or PWD discount">
                                   <SelectValue />
@@ -618,6 +644,27 @@ const BookingDialog = ({ selectedProfileId, selectedProfile, testCatalog, packag
                                 />
                               </>
                             )}
+
+                            {/* [1.202.0] It cannot be missed: a booking holds no place in line, and the
+                                patient ticks that they know it, for the time worked out for their window. */}
+                            <label
+                              htmlFor="booking-arrival-acknowledged"
+                              data-testid="arrival-acknowledgement"
+                              className="flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-brand-500 bg-brand-50 p-3"
+                            >
+                              <input
+                                type="checkbox"
+                                id="booking-arrival-acknowledged"
+                                checked={Boolean(bookingData.arrivalAcknowledged)}
+                                onChange={(e) => setBookingData({ ...bookingData, arrivalAcknowledged: e.target.checked })}
+                                disabled={isBooking}
+                                className="mt-0.5 h-4 w-4 flex-shrink-0 rounded text-brand-600 focus:ring-brand-500"
+                              />
+                              <span className="text-sm font-semibold text-brand-900">
+                                {chosenWindow?.acknowledgement
+                                  || 'I will be at the clinic before my window starts. I understand patients who arrive before me are served first.'}
+                              </span>
+                            </label>
 
                             <div className="flex justify-between pt-2 border-t border-line">
                               <Button type="button" variant="outline" onClick={() => setBookingStep(1)}>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Clock, AlertTriangle } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { formatDuration, minutesSince } from '../../lib/duration';
+import { formatDuration, minutesSince, resultTimeWords } from '../../lib/duration';
 
 // How long a patient has been waiting, shown the same way in every queue.
 //
@@ -27,16 +27,16 @@ const THRESHOLDS = [
 // the same formatting. Re-exported here so existing importers are unaffected.
 export { minutesSince };
 export const formatWaitDuration = formatDuration;
-// [1.148.0] `overTarget` is the department's turnaround target in minutes when a test has waited
-// past it (worklists only, lib/turnaroundTarget.js). Said in this badge rather than a second one:
-// two red badges side by side read as two problems, and it is one, the wait.
+// [1.148.0] `overTarget` is the minutes a test has waited past (worklists only, lib/turnaroundTarget.js):
+// since [1.202.0] the test's own result time, or the department's target for a test without one. Said in
+// this badge rather than a second one: two red badges side by side read as two problems, and it is one.
 const WaitBadge = ({ since, overTarget = null, className }) => {
   const minutes = minutesSince(since);
   // An unparseable or absent timestamp renders nothing rather than "NaNm" or a misleading 0m.
   if (minutes === null) return null;
 
   const level = overTarget
-    ? { ...THRESHOLDS[0], label: `Past the department's ${overTarget}-minute target` }
+    ? { ...THRESHOLDS[0], label: `Past its result time (${resultTimeWords(overTarget)})` }
     : THRESHOLDS.find((t) => minutes >= t.minAge) ?? THRESHOLDS[THRESHOLDS.length - 1];
   const Icon = level.icon;
 
@@ -53,7 +53,7 @@ const WaitBadge = ({ since, overTarget = null, className }) => {
       )}
     >
       <Icon aria-hidden="true" className="w-3 h-3 flex-shrink-0" />
-      {formatWaitDuration(minutes)} waiting{overTarget ? `, over the ${overTarget}-min target` : ''}
+      {formatWaitDuration(minutes)} waiting{overTarget ? `, past its ${resultTimeWords(overTarget)} result time` : ''}
     </span>
   );
 };

@@ -1,6 +1,6 @@
 const { sendEmail } = require('../config/email');
 const { formatTime12 } = require('../constants/clockFormat');
-const { windowLabel, arrivalSentence } = require('../utils/arrivalWindows');
+const { windowLabel } = require('../utils/arrivalWindows');
 const logger = require('../config/logger');
 const env = require('../config/environment');
 
@@ -53,12 +53,18 @@ async function windowText(date, time) {
   const { resolveDay } = require('./appointmentService');
   const arrivalWindowService = require('./arrivalWindowService');
   try {
-    const window = await arrivalWindowService.windowOf(await resolveDay(String(date).slice(0, 10)), time);
-    if (window) return { label: windowLabel(window), sentence: arrivalSentence(window) };
+    const day = await resolveDay(String(date).slice(0, 10));
+    const window = await arrivalWindowService.windowOf(day, time);
+    if (window) {
+      // [1.202.0] When to be there, said the one way (arrivalWindowService.arrivalFor).
+      const arrival = arrivalWindowService.arrivalFor(window, await arrivalWindowService.settings(), day);
+      return { label: windowLabel(window), sentence: arrival.sentence, beThereBy: readableTime(arrival.beThereBy) };
+    }
   } catch { /* said from the start alone below */ }
   return {
     label: `from ${readableTime(time)}`,
-    sentence: `Come from ${readableTime(time)}. Patients are served in order of arrival.`,
+    sentence: `Come from ${readableTime(time)}. Patients are served in the order they arrive.`,
+    beThereBy: null,
   };
 }
 
@@ -76,7 +82,14 @@ const shell = (heading, inner) => `
   </div>
 `;
 
+// [1.202.0] "Be at the clinic by" stands out above everything else: a booking holds no place in line.
+const beThereBlock = (window) => (window.beThereBy ? `
+  <p data-be-there-by style="margin:16px 0;padding:12px 14px;border:2px solid #769046;border-radius:8px;font-size:16px;">
+    Be at the clinic by <strong style="font-size:18px;">${esc(window.beThereBy)}</strong>
+  </p>` : '');
+
 const detailTable = ({ reference, date, window, queueNumber }) => `
+  ${beThereBlock(window)}
   <table style="border-collapse:collapse;margin:16px 0;font-size:14px;">
     <tr><td style="padding:4px 16px 4px 0;color:#64748b;">Reference</td>
         <td style="padding:4px 0;"><strong>${esc(reference)}</strong></td></tr>
@@ -197,7 +210,10 @@ class AppointmentEmailService {
     // an email sent at 23:50 and read at 00:10 means two different dates to writer and reader.
     return sendEmail({
       to,
-      subject: `Reminder: your appointment on ${readableDate(date)}, ${window.label}`,
+      // [1.202.0] The "be there by" time in the subject line too: the one thing a patient must not miss.
+      subject: window.beThereBy
+        ? `Reminder: be at the clinic by ${window.beThereBy} on ${readableDate(date)}`
+        : `Reminder: your appointment on ${readableDate(date)}, ${window.label}`,
       html: shell(`Hello ${patientName},`, `
         <p>This is a reminder of your appointment on
            <strong>${esc(readableDate(date))}</strong>, <strong>${esc(window.label)}</strong>.</p>
@@ -383,7 +399,7 @@ class AppointmentEmailService {
         ${toReturn ? `<p style="font-size:14px;">You sent more than the bill. The clinic recorded the bill,
            and <strong>${esc(toReturn)}</strong> will be handed back to you at the counter on your
            appointment day.</p>` : ''}
-        <p style="font-size:14px;">Come in your arrival window. Patients are served in order of arrival, and the queue number is given at the front desk.</p>
+        <p style="font-size:14px;">Booking does not hold a place in line: patients are served in the order they arrive, so coming early means a shorter wait. The queue number is given at the front desk.</p>
       `),
     });
   }

@@ -35,6 +35,8 @@ import { UserCheck, UserPlus, AlertCircle, History, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import LoadingState from '../../components/ui/loading-state';
 import { formatCurrency } from '../../lib/currency';
+import { useLastArrival, pastLastArrival } from '../../hooks/useLastArrival';
+import { clock } from '../../lib/arrivalWindows';
 
 /**
  * The front desk: the Desk to work from, and Visit History to look back. [1.75.0]
@@ -112,6 +114,8 @@ const ReceptionistDashboard = ({ activeNav = 'reception-queue', onSelectNav, int
   // Existing Patient Lookup State (Module 7: patient record lookup)
   const lookup = usePatientLookup();
 
+  // [1.202.0] The last patient the clinic accepts; after it, starting a walk-in visit says so.
+  const lastArrival = useLastArrival();
   const checkIn = useAppointmentCheckIn({
     // What a successful admission means to the rest of the screen. The hook does not know the
     // queue or the box exist; it reports what happened and this decides.
@@ -532,6 +536,46 @@ const ReceptionistDashboard = ({ activeNav = 'reception-queue', onSelectNav, int
           wide={checkIn.target?.type === 'walkin'}
           confirmDisabled={checkIn.target?.type === 'walkin' && (!checkIn.walkInChosen || Boolean(checkIn.repeatMessage) || Boolean(checkIn.sexLimitMessage))}
         >
+          {/* [1.202.0] The packages are for pregnant patients: the desk asks whether the prenatal book was seen. */}
+          {checkIn.target?.type === 'appointment' && checkIn.target.data.has_package
+            && checkIn.target.data.sex === 'Female' && !checkIn.target.data.pregnant_recorded && (
+            <label htmlFor="checkin-prenatal-seen" data-testid="prenatal-book-question" className="flex cursor-pointer items-start gap-2 rounded-lg border border-line bg-sunken p-2.5 text-note text-slate-700">
+              <input
+                id="checkin-prenatal-seen"
+                type="checkbox"
+                className="mt-1"
+                checked={checkIn.prenatalSeen}
+                disabled={checkIn.submitting}
+                onChange={(e) => checkIn.setPrenatalSeen(e.target.checked)}
+              />
+              <span>
+                <span className="font-semibold">This booking has a prenatal package. Prenatal book seen</span>
+                <span className="block text-fine text-slate-500">Tick when you have seen it: she is recorded as pregnant and seen ahead of regular patients.</span>
+              </span>
+            </label>
+          )}
+          {/* [1.202.0] After the last arrival time the desk is told, and may go on. */}
+          {checkIn.target?.type === 'walkin' && pastLastArrival(lastArrival) && (
+            <div data-testid="last-arrival-note" className="alert alert-warning">
+              <span>The clinic accepts patients until {clock(lastArrival)}. You can still start this visit.</span>
+            </div>
+          )}
+          {checkIn.target?.type === 'walkin' && checkIn.walkInPackageIds.length > 0 && checkIn.target.data.sex === 'Female' && (
+            <label htmlFor="walkin-prenatal-seen" data-testid="prenatal-book-question" className="flex cursor-pointer items-start gap-2 rounded-lg border border-line bg-sunken p-2.5 text-note text-slate-700">
+              <input
+                id="walkin-prenatal-seen"
+                type="checkbox"
+                className="mt-1"
+                checked={checkIn.prenatalSeen}
+                disabled={checkIn.submitting}
+                onChange={(e) => checkIn.setPrenatalSeen(e.target.checked)}
+              />
+              <span>
+                <span className="font-semibold">This visit has a prenatal package. Prenatal book seen</span>
+                <span className="block text-fine text-slate-500">Tick when you have seen it: she is recorded as pregnant and seen ahead of regular patients.</span>
+              </span>
+            </label>
+          )}
           {checkIn.target?.type === 'walkin' && (
             <div className="space-y-1.5">
               <span className="field-label">

@@ -1,7 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { signIn } from './helpers/auth.js';
-import { openPortalTab, openBooking, BOOKING_STEP_TWO } from './helpers/portal.js';
+import { openPortalTab, openBooking, BOOKING_STEP_TWO, tickArrival } from './helpers/portal.js';
 import { appointmentForm, bookableTestId, removeUnpaid } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
@@ -262,7 +262,7 @@ test.describe('What a patient found [1.151.0]', () => {
     const owner = await clientWithProfile();
     const { appointment, slot } = await book(owner);
     const res = await ctx.put(`${API}/appointments/${appointment.id}/reschedule`, {
-      headers: auth(owner.token), data: { scheduledDate: slot.date, scheduledTime: slot.time, reason: 'Schedule conflict' },
+      headers: auth(owner.token), data: { arrivalAcknowledged: true, scheduledDate: slot.date, scheduledTime: slot.time, reason: 'Schedule conflict' },
     });
     expect(res.status()).toBe(409);
     expect((await res.json()).message).toMatch(/already in that window/i);
@@ -321,7 +321,7 @@ test.describe('What a patient found [1.151.0]', () => {
     let dialog = await openBooking(page);
     await dialog.locator('#slotpicker-label').fill(slot.date);
     await dialog.locator(`[data-testid="slot-${slot.time}"]`).click();
-    await dialog.getByRole('checkbox').first().check();
+    await dialog.locator('input[type="checkbox"]:enabled:visible').first().check();
     await dialog.getByRole('button', { name: BOOKING_STEP_TWO }).click();
     await dialog.getByRole('combobox', { name: /senior citizen or pwd/i }).click();
     await page.getByRole('option', { name: /senior citizen/i }).click();
@@ -349,8 +349,9 @@ test.describe('What a patient found [1.151.0]', () => {
     const dialog = await openBooking(page);
     await dialog.locator('#slotpicker-label').fill(slot.date);
     await dialog.locator(`[data-testid="slot-${slot.time}"]`).click();
-    await dialog.getByRole('checkbox').first().check();
+    await dialog.locator('input[type="checkbox"]:enabled:visible').first().check();
     await dialog.getByRole('button', { name: BOOKING_STEP_TWO }).click();
+    await tickArrival(dialog); // [1.202.0] the patient's tick
     await dialog.getByRole('button', { name: /submit schedule request/i }).click();
     await expect(dialog.getByText(/APT-[A-Z0-9]+/).first()).toBeVisible({ timeout: 20000 });
 
@@ -401,6 +402,8 @@ test.describe('What a patient found [1.151.0]', () => {
     await dialog.locator('#slotpicker-label').fill(wanted.date);
     await dialog.locator(`[data-testid="slot-${wanted.time}"]`).click();
     await dialog.getByLabel('Schedule conflict').check();
+    // [1.202.0] Moving asks for the patient's tick again.
+    await dialog.getByTestId('arrival-acknowledgement').locator('input').check();
 
     const rival = await clientWithProfile();
     await labRoomForOne();
@@ -423,8 +426,9 @@ test.describe('What a patient found [1.151.0]', () => {
     const dialog = await openBooking(page);
     await dialog.locator('#slotpicker-label').fill(slot.date);
     await dialog.locator(`[data-testid="slot-${slot.time}"]`).click();
-    await dialog.getByRole('checkbox').first().check();
+    await dialog.locator('input[type="checkbox"]:enabled:visible').first().check();
     await dialog.getByRole('button', { name: BOOKING_STEP_TWO }).click();
+    await tickArrival(dialog); // [1.202.0] the patient's tick
 
     const rival = await clientWithProfile();
     await labRoomForOne();

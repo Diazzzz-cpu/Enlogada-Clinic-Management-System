@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import api from '../config/api';
+import { laboratoryFirst, LAB_FIRST_SENTENCE } from '../lib/visitAdvice';
 
 /**
  * The front desk's check-in: verifying a booking reference (typed or scanned), and admitting
@@ -54,6 +55,8 @@ export function useAppointmentCheckIn({ onCheckedIn } = {}) {
   const toggleWalkInPackage = toggleIn(setWalkInPackageIds);
   const walkInChosen = walkInTestIds.length + walkInPackageIds.length > 0;
   const [submitting, setSubmitting] = useState(false);
+  // [1.202.0] A booking with a prenatal package: was the prenatal book seen? Yes records her as pregnant.
+  const [prenatalSeen, setPrenatalSeen] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -90,6 +93,7 @@ export function useAppointmentCheckIn({ onCheckedIn } = {}) {
     setWalkInPackageIds([]);
     setRepeatMessage('');
     setSexLimitAsk(null);
+    setPrenatalSeen(false);
     setTarget({ type, data });
   };
 
@@ -108,6 +112,10 @@ export function useAppointmentCheckIn({ onCheckedIn } = {}) {
     try {
       if (target.type === 'appointment') {
         const { id: appointmentId, is_paid: isPaid, first_name, last_name, categories } = target.data;
+        // [1.202.0] Recorded before the check-in, so the check-in's priority stamp includes it.
+        if (prenatalSeen && target.data.patient_visit_id) {
+          await api.put(`/visits/${target.data.patient_visit_id}/pregnant`, { pregnant: true });
+        }
         // Confirming the appointment is the front desk's HALF of the release rule. The backend
         // releases the ticket to the modalities only once payment has also landed — this screen
         // no longer PATCHes the visit status itself, which used to push unpaid visits straight
@@ -124,6 +132,8 @@ export function useAppointmentCheckIn({ onCheckedIn } = {}) {
         setReference('');
         setResult(null);
         setGuidance({ patientName: `${first_name} ${last_name}`, categories: categories || [] });
+        // [1.202.0] Laboratory first, then Ultrasound: advice, said with the ticket.
+        if (laboratoryFirst(categories || [])) setNotice((n) => `${n} ${LAB_FIRST_SENTENCE}`);
         outcome = { type: 'appointment' };
       } else {
         const patient = target.data;
@@ -140,6 +150,8 @@ export function useAppointmentCheckIn({ onCheckedIn } = {}) {
           packageIds: walkInPackageIds.map((id) => parseInt(id, 10)),
           ...(repeatOk === true ? { confirmRepeatTests: true } : {}),
           ...(sexLimitReason ? { sexLimitReason } : {}),
+          // [1.202.0] A prenatal package, and the desk saw the prenatal book: she is recorded as pregnant.
+          ...(prenatalSeen && walkInPackageIds.length ? { pregnant: true } : {}),
         });
         outcome = { type: 'walkin', patient, visit: vRes.data.data.visit };
       }
@@ -193,6 +205,7 @@ export function useAppointmentCheckIn({ onCheckedIn } = {}) {
     confirmSexLimit: (reason) => confirm(Boolean(sexLimitAsk?.repeatOk), reason),
     dismissSexLimit: () => setSexLimitAsk(null),
     walkInTestIds, walkInPackageIds, toggleWalkInTest, toggleWalkInPackage, walkInChosen,
+    prenatalSeen, setPrenatalSeen,
     verify, scanned, toggleScanMode, request, cancel, confirm,
     clearResult, reportError, applyToResult,
   };

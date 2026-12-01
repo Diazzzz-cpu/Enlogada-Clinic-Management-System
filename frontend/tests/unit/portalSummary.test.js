@@ -133,6 +133,16 @@ describe('attentionItems', () => {
     expect(items[0].detail).toContain('1,450.00');
   });
 
+  // [1.202.0] A booking holds no place in line: the day before and the day itself, when to be there.
+  it('says when to be at the clinic, the day before and the day itself only', () => {
+    const tomorrow = booking({ is_paid: true, be_there_by: '09:40', arrival_sentence: 'Be at the clinic by 9:40 AM, ...' });
+    const [item] = attentionItems({ appointments: [tomorrow], patientId: 7, today: TODAY });
+    expect(item).toMatchObject({ id: 'arrive-1', title: 'Tomorrow: be at the clinic by 9:40 AM', tab: 'appointments' });
+    const later = booking({ id: 2, is_paid: true, be_there_by: '09:40', scheduled_date: dateOf(9, 18) });
+    expect(attentionItems({ appointments: [later], patientId: 7, today: TODAY }).map((i) => i.id)).toEqual([]);
+    expect(attentionItems({ appointments: [tomorrow], patientId: 7, today: '2026-09-15' })[0].title).toBe('Today: be at the clinic by 9:40 AM');
+  });
+
   it('tells the next visit what to do beforehand', () => {
     const items = attentionItems({
       appointments: [booking({ is_paid: true, preparation_notes: ['Nothing to eat for 8 hours.', 'Wear a loose top.'] })],

@@ -123,6 +123,8 @@ test.describe('HMO card evidence (UI)', () => {
     test.skip(!slots.length, 'No available slot to book.');
 
     const form = new FormData();
+
+    form.append('arrivalAcknowledged', 'true'); // [1.202.0] the patient's tick
     form.append('patientId', String(patientId));
     form.append('scheduledDate', date);
     form.append('scheduledTime', slots[0].time);

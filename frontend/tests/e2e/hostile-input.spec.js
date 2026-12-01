@@ -120,6 +120,7 @@ test.describe('Hostile input [1.172.0]', () => {
 
     // A doctor's request on a booking.
     const req = new FormData();
+    req.append('arrivalAcknowledged', 'true'); // [1.202.0] the patient's tick
     req.append('patientId', String(patient.id));
     req.append('scheduledDate', nthWorkingDay(255));
     req.append('scheduledTime', '09:00');

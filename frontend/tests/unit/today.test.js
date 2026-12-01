@@ -156,11 +156,12 @@ describe('departmentNeeds', () => {
     expect(row.title).toBe('2 waiting for exam · 1 ready to release');
   });
 
-  // [1.148.0] Past the department's target, when the clinic has set one, from when it was ready.
-  it('says how many are past the target, and turns red', () => {
+  // [1.148.0] Past the target, from when it was ready. [1.202.0] Each test's own result time: the rule changed
+  // from "the department's N-minute target" to "past their result time".
+  it('says how many are past their result time, and turns red', () => {
     const timed = pending.map((t) => ({ ...t, target_minutes: 60, ready_at: t.visit_created_at }));
     const [row] = departmentNeeds({ category: 'Laboratory', pending: timed, nav: 'lab-ops', now: at(10, 5) });
-    expect(row.detail).toBe('2 tests past the 60-minute target. Oldest: Ana Reyes, CBC, waiting 1h 25m');
+    expect(row.detail).toBe('2 tests past their result time. Oldest: Ana Reyes, CBC, waiting 1h 25m');
     expect(row.tone).toBe('rose');
     // No target set: measured, not judged.
     const [plain] = departmentNeeds({ category: 'Laboratory', pending, nav: 'lab-ops', now: at(10, 5) });

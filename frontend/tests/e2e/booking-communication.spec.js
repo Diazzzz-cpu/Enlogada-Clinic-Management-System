@@ -120,7 +120,7 @@ test.describe('Booking communication and preparation', () => {
     const appt = (await booked.json()).data.appointment;
     const later = slots[1] || slots[0];
     const moved = await ctx.put(`${API}/appointments/${appt.id}/reschedule`, {
-      headers: auth(clientToken), data: { scheduledDate: date, scheduledTime: later.time, reason: 'Schedule conflict' },
+      headers: auth(clientToken), data: { arrivalAcknowledged: true, scheduledDate: date, scheduledTime: later.time, reason: 'Schedule conflict' },
     });
     expect(moved.status()).toBe(200);
 

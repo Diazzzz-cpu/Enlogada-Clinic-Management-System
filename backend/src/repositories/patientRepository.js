@@ -561,6 +561,21 @@ class PatientRepository {
   }
 
   /** [1.194.0] A PWD ID on the record (null clears it), with who set it and when. */
+  /** [1.202.0] The senior citizen ID number on the record, as setPwdId does the PWD ID. */
+  async setSeniorId(patientId, idNumber, setBy) {
+    const { rows } = await db.query(
+      `UPDATE patients
+          SET senior_id_number = $2::text,
+              senior_id_set_by = CASE WHEN $2::text IS NULL THEN NULL ELSE $3::int END,
+              senior_id_set_at = CASE WHEN $2::text IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END,
+              updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+        RETURNING *`,
+      [patientId, idNumber, setBy]
+    );
+    return rows[0] || null;
+  }
+
   async setPwdId(patientId, idNumber, setBy) {
     const { rows } = await db.query(
       `UPDATE patients

@@ -67,7 +67,7 @@ test('a booking is planned a reminder for the evening before, and a move plans i
     expect(planned.action, 'days away: not yet').toBe('wait');
 
     const res = await ctx.put(`${API}/appointments/${appt.id}/reschedule`, {
-      headers: auth, data: { scheduledDate: moved, scheduledTime: later.time, reason: 'Schedule conflict' },
+      headers: auth, data: { arrivalAcknowledged: true, scheduledDate: moved, scheduledTime: later.time, reason: 'Schedule conflict' },
     });
     expect(res.status(), await res.text()).toBe(200);
     expect(planFor(appt.appointment_reference)?.dueAt, 'the reminder follows the booking').toBe(eveningBefore(moved));

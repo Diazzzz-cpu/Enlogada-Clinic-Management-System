@@ -211,7 +211,7 @@ test.describe('HMO claims and packages [1.158.0]', () => {
     const { token } = await registerClient(ctx, { ...person, email, password: 'Password123!' });
     const patient = (await (await ctx.post(`${API}/patients`, {
       headers: auth(token),
-      data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT },
+      data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1991-09-19', sex: 'Female', contactNumber: FIXTURE_CONTACT }, // [1.202.0] packages are for female patients
     })).json()).data.patient;
 
     const date = nthWorkingDay(190);

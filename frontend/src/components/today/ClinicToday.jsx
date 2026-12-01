@@ -101,7 +101,9 @@ export default function ClinicToday({ queue, paid, yesterday, online, ops, analy
                 r.awaitingExam > 0 && `${r.awaitingExam} awaiting exam`,
                 r.awaitingRelease > 0 && `${r.awaitingRelease} to release`,
               ].filter(Boolean).join(' · ') || 'Nothing waiting';
-              const within = r.targetMinutes && r.medianMinutes !== null ? r.medianMinutes <= r.targetMinutes : null;
+              const within = r.perTest
+                ? (r.measured > 0 && r.withinTarget !== null ? Number(r.withinTarget) >= r.measured : null)
+                : r.targetMinutes && r.medianMinutes !== null ? r.medianMinutes <= r.targetMinutes : null;
               return (
                 <TableRow key={r.category}>
                   <TableCell label="Department" className="pl-5 font-semibold text-slate-900">{categoryLabel(r.category)}</TableCell>
@@ -111,7 +113,18 @@ export default function ClinicToday({ queue, paid, yesterday, online, ops, analy
                     {r.medianMinutes === null ? <span className="text-slate-400">Not measured</span> : formatDuration(r.medianMinutes)}
                   </TableCell>
                   <TableCell label="Target" className="pr-5 text-right">
-                    {analytics.failed ? '—' : r.targetMinutes ? (
+                    {analytics.failed ? '—' : r.perTest ? (
+                      r.measured > 0 ? (
+                        <span
+                          className={cn(
+                            'inline-flex items-center rounded-md px-1.5 py-0.5 text-micro font-semibold tabular-nums ring-1 ring-inset',
+                            within === false ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                          )}
+                        >
+                          {r.withinTarget} of {r.measured} within result time
+                        </span>
+                      ) : <span className="text-fine text-slate-400">Each test&apos;s result time</span>
+                    ) : r.targetMinutes ? (
                       <span
                         className={cn(
                           'inline-flex items-center rounded-md px-1.5 py-0.5 text-micro font-semibold tabular-nums ring-1 ring-inset',

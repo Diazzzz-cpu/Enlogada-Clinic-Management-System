@@ -79,7 +79,7 @@ test.describe('At the same moment [1.169.0]', () => {
   });
   const appointmentOf = async (res) => (await res.json()).data.appointment;
   const move = (token, id, date, time) => ctx.put(`${API}/appointments/${id}/reschedule`, {
-    headers: auth(token), data: { scheduledDate: date, scheduledTime: time, reason: 'Schedule conflict' },
+    headers: auth(token), data: { arrivalAcknowledged: true, scheduledDate: date, scheduledTime: time, reason: 'Schedule conflict' },
   });
   const override = (body) => ctx.put(`${API}/schedule/overrides`, { headers: auth(superAdmin), data: body });
   // [1.192.0] A booking is for an arrival window, and a window's room is minutes per department, not

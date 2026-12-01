@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   windowsForDay, windowFor, isWindowStart, bookingMinutes, windowRoom, tooLongSentence, allowedByTests, arrivalSentence, hhmm, minuteOf,
+  beThereBy, acknowledgementSentence,
 } = require('../../src/utils/arrivalWindows');
 const { departmentMinutes, totalMinutes, durationLabel } = require('../../src/utils/visitMinutes');
 
@@ -20,8 +21,9 @@ test('a weekday is 8-10, 10-12, 1-3 and 3-5; a Saturday 8-10 and 10-12', () => {
 test('an override that changes the hours clips the windows', () => {
   assert.deepEqual(span(windowsForDay({ openMinutes: 480, closeMinutes: 660, ...LUNCH })), ['08:00-10:00', '10:00-11:00']);
   assert.deepEqual(span(windowsForDay({ openMinutes: 540, closeMinutes: 1020, ...LUNCH })), ['09:00-11:00', '11:00-12:00', '13:00-15:00', '15:00-17:00']);
-  // A sliver under 30 minutes after a full window is not a window of its own.
-  assert.deepEqual(span(windowsForDay({ openMinutes: 480, closeMinutes: 615, ...LUNCH })), ['08:00-10:00']);
+  // A sliver after a full window is not a window of its own. [1.202.0] It joins the window before it (the
+  // clinic's rule: a last piece shorter than half a window), where it was dropped before.
+  assert.deepEqual(span(windowsForDay({ openMinutes: 480, closeMinutes: 615, ...LUNCH })), ['08:00-10:15']);
   assert.deepEqual(windowsForDay({ openMinutes: 600, closeMinutes: 600 }), []);
 });
 
@@ -66,9 +68,28 @@ test('morning-only tests leave out the afternoon; OGTT keeps only the first wind
   assert.equal(ws.filter((w) => allowedByTests(w, [null, undefined])).length, 4);
 });
 
+// [1.202.0] The clinic's last patient is accepted before 3:30 PM: windows run to that time, and the short
+// last piece joins the one before it. Saturday is unchanged.
+test('windows end at the last arrival time, and a short last piece joins the one before it', () => {
+  assert.deepEqual(span(windowsForDay({ openMinutes: 480, closeMinutes: 1020, lastArrival: 930, ...LUNCH })), ['08:00-10:00', '10:00-12:00', '13:00-15:30']);
+  assert.deepEqual(span(windowsForDay({ openMinutes: 480, closeMinutes: 720, lastArrival: 930, ...LUNCH })), ['08:00-10:00', '10:00-12:00']);
+  // A last piece of half a window or more stays its own window.
+  assert.deepEqual(span(windowsForDay({ openMinutes: 480, closeMinutes: 1020, lastArrival: 960, ...LUNCH })), ['08:00-10:00', '10:00-12:00', '13:00-15:00', '15:00-16:00']);
+});
+
+// [1.202.0] A booking holds no place in line: the patient is told when to be there, and why.
+test('be there by: the window start less the lead, never before opening', () => {
+  const opts = { leadMinutes: 20, openMinutes: 480 };
+  assert.equal(hhmm(beThereBy({ start: 600, end: 720 }, opts)), '09:40');
+  assert.equal(hhmm(beThereBy({ start: 480, end: 600 }, opts)), '08:00');
+  assert.equal(hhmm(beThereBy({ start: 490, end: 600 }, opts)), '08:00');
+});
+
 test('the one sentence a patient is told', () => {
-  assert.equal(arrivalSentence({ start: 480, end: 600 }), 'Come any time from 8:00 AM to 10:00 AM. Patients are served in order of arrival.');
-  assert.equal(arrivalSentence({ start: 780, end: 900 }), 'Come any time from 1:00 PM to 3:00 PM. Patients are served in order of arrival.');
+  const opts = { leadMinutes: 20, openMinutes: 480 };
+  assert.equal(arrivalSentence({ start: 600, end: 720 }, opts), 'Be at the clinic by 9:40 AM, 20 minutes before your window (10:00 AM to 12:00 PM) starts. Booking does not hold a place in line: patients are served in the order they arrive, so coming early means a shorter wait.');
+  assert.equal(arrivalSentence({ start: 480, end: 600 }, opts), 'Be at the clinic when it opens at 8:00 AM. Booking does not hold a place in line: patients are served in the order they arrive, so coming early means a shorter wait.');
+  assert.equal(acknowledgementSentence({ start: 780, end: 930 }, opts), 'I will be at the clinic by 12:40 PM. I understand patients who arrive before me are served first.');
 });
 
 test('a visit\'s minutes: ultrasound and X-ray add up; the lab is its longest test plus 2 a further test', () => {

@@ -81,7 +81,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
   const linesOf = async (visitId) => (await (await ctx.get(`${API}/tests/visit-tests/${visitId}`, { headers: auth(desk) })).json()).data.visitTests;
   const checkIn = (id) => ctx.patch(`${API}/appointments/${id}/status`, { headers: auth(desk), data: { status: 'Confirmed' } });
   const move = (token, id, date, time) => ctx.put(`${API}/appointments/${id}/reschedule`, {
-    headers: auth(token), data: { scheduledDate: date, scheduledTime: time, reason: 'Schedule conflict' },
+    headers: auth(token), data: { arrivalAcknowledged: true, scheduledDate: date, scheduledTime: time, reason: 'Schedule conflict' },
   });
   const paidLabLine = async () => {
     const { visit } = await walkIn([labTests[0].id]);
@@ -376,7 +376,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
         ctx.post(`${API}/patients`, { headers: auth(desk), data: { patientTypeId: 1, firstName: 'Ana', lastName: 'Cruz', birthdate: '1990-01-01', sex: 'Robot' } }),
         ctx.post(`${API}/discounts/visit/1`, { headers: auth(till), data: { discountTypeId: 'pwd', idNumber: 'X'.repeat(10000) } }),
         ctx.post(`${API}/cash-counts`, { headers: auth(till), data: { changeFund: -500, pieces: { 1000: -2 } } }),
-        ctx.put(`${API}/appointments/abc/reschedule`, { headers: auth(c.token), data: { scheduledDate: '2027-01-01', scheduledTime: '08:00' } }),
+        ctx.put(`${API}/appointments/abc/reschedule`, { headers: auth(c.token), data: { arrivalAcknowledged: true, scheduledDate: '2027-01-01', scheduledTime: '08:00' } }),
         ctx.post(`${API}/hmo/request`, { headers: auth(desk), data: { hmoProviderId: 'x', memberNumber: '', visitTestIds: 'all' } }),
       ];
       const codes = (await Promise.all(tries)).map((r) => r.status());

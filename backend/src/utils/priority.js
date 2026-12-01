@@ -20,17 +20,25 @@ function ageOn(birthdate, day) {
 }
 
 /**
- * @param {{ birthdate: string, day: string, pwdIdNumber?: string|null, pregnant?: boolean, sex?: string }} who
- * @returns {'senior'|'pwd'|'pregnant'|null}
+ * [1.202.0] ASAP is the fourth reason ("we prioritize patients with asap request"): set by the desk on the
+ * visit with a typed reason, after the three the record or the visit already says.
+ *
+ * @param {{ birthdate: string, day: string, pwdIdNumber?: string|null, pregnant?: boolean, sex?: string, asap?: boolean }} who
+ * @returns {'senior'|'pwd'|'pregnant'|'asap'|null}
  */
-function priorityReason({ birthdate, day, pwdIdNumber = null, pregnant = false, sex = null }) {
+function priorityReason({ birthdate, day, pwdIdNumber = null, pregnant = false, sex = null, asap = false }) {
   const age = ageOn(birthdate, day);
   if (age !== null && age >= SENIOR_AGE) return 'senior';
   if (pwdIdNumber && String(pwdIdNumber).trim()) return 'pwd';
   if (pregnant && sex === 'Female') return 'pregnant';
+  if (asap) return 'asap';
   return null;
 }
 
-const REASON_LABEL = { senior: 'Senior citizen', pwd: 'PWD', pregnant: 'Pregnant' };
+const REASON_LABEL = { senior: 'Senior citizen', pwd: 'PWD', pregnant: 'Pregnant', asap: 'ASAP' };
 
-module.exports = { SENIOR_AGE, ageOn, priorityReason, REASON_LABEL };
+/** [1.202.0] An ASAP request needs a typed reason of at least this many characters. */
+const ASAP_REASON_MIN = 10;
+const ASAP_REASON_MAX = 300;
+
+module.exports = { SENIOR_AGE, ageOn, priorityReason, REASON_LABEL, ASAP_REASON_MIN, ASAP_REASON_MAX };

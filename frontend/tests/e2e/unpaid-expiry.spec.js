@@ -126,7 +126,7 @@ test.describe('Unpaid is temporary', () => {
     expect(refused.status()).toBe(409);
     expect((await refused.json()).message).toMatch(/not paid in time.*walk-in/i);
     const movedRes = await ctx.put(`${API}/appointments/${kept.id}/reschedule`, {
-      headers: auth(client), data: { scheduledDate: date, scheduledTime: slots[1].time, reason: 'Could not pay in time' },
+      headers: auth(client), data: { arrivalAcknowledged: true, scheduledDate: date, scheduledTime: slots[1].time, reason: 'Could not pay in time' },
     });
     expect(movedRes.status(), await movedRes.text()).toBe(200);
     expect(new Date((await movedRes.json()).data.appointment.held_until).getTime(), 'a fresh time to pay').toBeGreaterThan(Date.now());

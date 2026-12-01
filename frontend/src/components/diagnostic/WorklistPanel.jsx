@@ -24,9 +24,9 @@ import PriorityBadge, { OtherDepartments } from '../ui/priority-badge';
 const PAGE_SIZE = 10;
 
 /**
- * The department's target, when one of these tests has waited past it [1.148.0]: said inside the
- * wait badge (see WaitBadge's `overTarget`), only when the clinic has set one (TURNAROUND_TARGETS),
- * counted from when the test was paid for and the patient was here.
+ * The result time a test has waited past [1.148.0] [1.202.0]: said inside the wait badge (see WaitBadge's
+ * `overTarget`). The test's own result time, or the department's TURNAROUND_TARGETS for one without, counted
+ * from when the test was paid for and the patient was here.
  */
 const pastTarget = (tests) => overTarget(tests, new Date())[0]?.target_minutes ?? null;
 
@@ -256,10 +256,10 @@ export default function WorklistPanel({ worklist, entry, examDone }) {
                             <span>{name}</span>
                             {/* The oldest ticket is usually the one to pick up next. */}
                             <WaitBadge since={first.visit_created_at} overTarget={pastTarget(tests)} />
-                            <PriorityBadge reason={first.priority_reason} />
+                            <PriorityBadge reason={first.priority_reason} note={first.asap_reason} />
                           </div>
                           <PatientDetails test={first} />
-                          <OtherDepartments list={first.other_departments} />
+                          <OtherDepartments list={first.other_departments} department={worklist.category} />
                         </TableCell>
                         <TestCells test={first} entry={entry} examDone={examDone} canRecord={canRecord} canRelease={canRelease} />
                       </TableRow>

@@ -21,6 +21,8 @@ import { bookingDay } from '../../lib/portalSummary';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import PortalNote from './PortalNote';
 import { bookingWindowLabel } from '../../lib/arrivalWindows';
+import { resultsReadySentence } from '../../lib/duration';
+import { laboratoryFirst, LAB_FIRST_SENTENCE } from '../../lib/visitAdvice';
 
 // [1.167.0] Below `sm` a booking is a section of the list, not a card inside it: no frame, split
 // from the next by a line. From `sm` it keeps its card. Desktop is unchanged.
@@ -158,7 +160,20 @@ export default function AppointmentsTab({ bookings, visits = null }) {
             {/* Inline variant — this is a dense list of cards, and the stacked
                 two-line form belongs on the pass below rather than repeated in
                 every row header. */}
-            <AppointmentTime scheduledTime={appt.scheduled_time} windowEnd={appt.window_end} variant="inline" />
+            {/* [1.202.0] While it is ahead, the time to be there stands out: a booking holds no place in line. */}
+            <AppointmentTime
+              scheduledTime={appt.scheduled_time}
+              windowEnd={appt.window_end}
+              beThereBy={isOpen ? appt.be_there_by : null}
+              arrivalSentence={isOpen ? appt.arrival_sentence : null}
+              variant="inline"
+            />
+            {isOpen && resultsReadySentence(appt.booked_tests) && (
+              <span data-testid="results-ready-note" className="mt-0.5 block text-fine text-slate-500">{resultsReadySentence(appt.booked_tests)}</span>
+            )}
+            {isOpen && laboratoryFirst(appt.booked_tests || []) && (
+              <span data-testid="lab-first" className="mt-0.5 block text-fine font-semibold text-slate-700">{LAB_FIRST_SENTENCE}</span>
+            )}
             {/* Why it moved. [1.105.0] Most useful when the clinic moved it for them. */}
             {isOpen && appt.reschedule_reason && (
               <span className="mt-0.5 block text-fine text-slate-500">

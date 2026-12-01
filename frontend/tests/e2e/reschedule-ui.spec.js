@@ -96,6 +96,9 @@ test('a patient reschedules from their own booking list', async ({ page }) => {
   await dialog.getByRole('radio', { name: 'Other' }).check();
   await expect(confirm, '"Other" with nothing written').toBeDisabled();
   await dialog.getByRole('textbox', { name: 'Other reason' }).fill('Out of town that week');
+  // [1.202.0] And the patient ticks, again, that they will be there by the new window's time.
+  await expect(confirm, 'not ticked yet').toBeDisabled();
+  await dialog.getByTestId('arrival-acknowledgement').locator('input').check();
   await expect(confirm).toBeEnabled();
   await dialog.getByRole('radio', { name: 'Feeling unwell' }).check();
   await expect(confirm).toBeEnabled();

@@ -19,8 +19,12 @@ export function clock(minute) {
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-/** The windows of an open day, as the server cuts them. */
-export function windowsForDay({ openMinutes, closeMinutes, windowMinutes = 120, lunchStart = null, lunchEnd = null, minMinutes = 30 }) {
+/**
+ * The windows of an open day, as the server cuts them: to the last arrival time ([1.202.0], 3:30 PM) when
+ * that is before closing, a last piece shorter than half a window joining the one before it.
+ */
+export function windowsForDay({ openMinutes, closeMinutes: dayClose, windowMinutes = 120, lunchStart = null, lunchEnd = null, lastArrival = null }) {
+  const closeMinutes = Number.isFinite(lastArrival) && lastArrival > openMinutes ? Math.min(dayClose, lastArrival) : dayClose;
   if (!Number.isFinite(openMinutes) || !Number.isFinite(closeMinutes) || closeMinutes <= openMinutes) return [];
   const length = Number.isFinite(windowMinutes) && windowMinutes >= 15 ? windowMinutes : 120;
   const hasLunch = Number.isFinite(lunchStart) && Number.isFinite(lunchEnd) && lunchStart < lunchEnd;
@@ -33,7 +37,7 @@ export function windowsForDay({ openMinutes, closeMinutes, windowMinutes = 120, 
     if (to <= from) continue;
     for (let start = from; start < to; start += length) {
       const end = Math.min(start + length, to);
-      if (end - start < minMinutes && start !== from) continue;
+      if (end - start < length / 2 && start !== from) { out[out.length - 1].end = end; continue; }
       out.push({ index: out.length, start, end, morning: start < noon });
     }
   }
@@ -49,8 +53,38 @@ export function windowLabel(w) {
   return `${clock(start)} to ${clock(end)}`;
 }
 
-/** "Come any time from 8:00 AM to 10:00 AM. Patients are served in order of arrival." */
-export const arrivalSentence = (w) => `Come any time from ${windowLabel(w)}. Patients are served in order of arrival.`;
+/** [1.202.0] When to be at the clinic: the window's start less the lead, never earlier than opening. */
+export function beThereBy(w, { leadMinutes = 20, openMinutes = null } = {}) {
+  const lead = Number.isFinite(leadMinutes) && leadMinutes >= 0 ? leadMinutes : 20;
+  const by = w.start - lead;
+  return Number.isFinite(openMinutes) ? Math.max(by, openMinutes) : by;
+}
+
+const atOpening = (w, options) => Number.isFinite(options?.openMinutes) && beThereBy(w, options) <= options.openMinutes;
+
+const NO_PLACE_IN_LINE = 'Booking does not hold a place in line: patients are served in the order they arrive, so coming early means a shorter wait.';
+
+/**
+ * [1.202.0] The one sentence: "Be at the clinic by 9:40 AM, 20 minutes before your window (10:00 AM to
+ * 12:00 PM) starts. Booking does not hold a place in line: ..."; at opening, "Be at the clinic when it
+ * opens at 8:00 AM." and the same second sentence. The server's words, held to it by a test.
+ */
+export function arrivalSentence(w, { leadMinutes = 20, openMinutes = null } = {}) {
+  const lead = Number.isFinite(leadMinutes) && leadMinutes >= 0 ? leadMinutes : 20;
+  if (atOpening(w, { leadMinutes: lead, openMinutes })) return `Be at the clinic when it opens at ${clock(openMinutes)}. ${NO_PLACE_IN_LINE}`;
+  return `Be at the clinic by ${clock(beThereBy(w, { leadMinutes: lead, openMinutes }))}, ${lead} minutes before your window (${windowLabel(w)}) starts. ${NO_PLACE_IN_LINE}`;
+}
+
+/** [1.202.0] The tick before booking: "I will be at the clinic by 9:40 AM. I understand ..." */
+export const acknowledgementSentence = (w, options = {}) => (
+  `I will be at the clinic by ${clock(beThereBy(w, options))}. I understand patients who arrive before me are served first.`
+);
+
+/** [1.202.0] "9:40 AM" from a booking row's `be_there_by` ("HH:MM"), or '' when the row has none. */
+export function beThereByLabel(booking) {
+  const m = minuteOf(booking?.be_there_by ?? booking?.beThereBy);
+  return Number.isFinite(m) ? clock(m) : '';
+}
 
 /**
  * A booking's window from what a booking row carries: its stored start (`scheduled_time`) and, when the

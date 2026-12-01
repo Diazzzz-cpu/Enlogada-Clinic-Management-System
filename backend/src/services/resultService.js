@@ -202,11 +202,12 @@ class ResultService {
       throw error;
     }
     assertStaffAllowedCategory(requestingUser, categoryName);
-    // [1.148.0] Each row carries its department's turnaround target (TURNAROUND_TARGETS), or null
-    // when the clinic has set none, so the worklist can flag a test that has waited past it.
-    const target = TURNAROUND_TARGET_MINUTES[categoryName] ?? null;
+    // [1.148.0] Each row carries the target its wait is judged against, or null when there is none, so
+    // the worklist can flag a test that has waited past it. [1.202.0] The test's own result time first
+    // (tests.result_minutes); the department's TURNAROUND_TARGETS only for a test without one.
+    const fallback = TURNAROUND_TARGET_MINUTES[categoryName] ?? null;
     const rows = await resultRepository.findPendingByCategory(categoryName);
-    return rows.map((row) => ({ ...row, target_minutes: target }));
+    return rows.map((row) => ({ ...row, target_minutes: row.result_minutes ?? fallback }));
   }
 
   /**
@@ -688,6 +689,43 @@ class ResultService {
    * an email, and the whole point of 'Waiting for Release' is that authorisation is a separate,
    * deliberate act.
    */
+  /**
+   * [1.202.0] A printed report handed over at the clinic ("we ask for the receipt... sign the log book"):
+   * who collected it, the patient or a representative by name, and that the receipt was shown. Recorded on
+   * the report's latest released version, once; logged as result.collected. [1.59.0] records emailing; this
+   * is the in-person half the clinic's log book holds.
+   */
+  async recordCollection({ visitTestId, byPatient, name, receiptShown }, requestingUser) {
+    await assertStaffOwnsVisitTest(requestingUser, visitTestId);
+    const fail = (status, message) => {
+      const error = new Error(message);
+      error.statusCode = status;
+      return error;
+    };
+    if (typeof byPatient !== 'boolean') throw fail(400, 'Say who collected the report: the patient, or someone else.');
+    const who = String(name ?? '').trim().replace(/\s+/g, ' ');
+    if (!byPatient && who.length < 2) throw fail(400, 'Give the name of the person who collected the report.');
+    if (who.length > 120) throw fail(400, 'Keep the name under 120 characters.');
+    if (typeof receiptShown !== 'boolean') throw fail(400, 'Say whether the receipt was shown.');
+    const result = await resultRepository.findLatestAuthorisedByVisitTestId(visitTestId);
+    if (!result) throw fail(409, 'This test has no released report, so there is nothing to hand over yet.');
+    if (result.collected_at) throw fail(409, 'This report is already recorded as collected.');
+    const marked = await resultRepository.markCollected(result.id, {
+      byPatient, name: who, receiptShown, by: requestingUser?.userId || null,
+    });
+    if (!marked) throw fail(409, 'This report is already recorded as collected.');
+    const ownership = await resultRepository.findOwnershipInfoByVisitTestId(visitTestId);
+    await auditService.log({
+      actorId: requestingUser?.userId,
+      action: 'result.collected',
+      entityType: 'test_result',
+      entityId: result.id,
+      description: `${ownership?.test_name || 'Report'} for ${ownership?.patient_first_name || ''} ${ownership?.patient_last_name || ''}`.trim()
+        + `: collected by ${byPatient ? 'the patient' : who}${receiptShown ? ', receipt shown' : ', receipt NOT shown'}`,
+    });
+    return marked;
+  }
+
   async emailResult({ visitTestId }, requestingUser) {
     await assertStaffOwnsVisitTest(requestingUser, visitTestId);
     await assertDepartmentIssuesReports(visitTestId);

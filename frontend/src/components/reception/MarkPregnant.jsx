@@ -16,7 +16,7 @@ export default function MarkPregnant({ visit, onDone }) {
     setSaving(true);
     try {
       await api.put(`/visits/${visit.id}/pregnant`, { pregnant: true });
-      toastSuccess(`${name} is recorded as pregnant, and seen ahead of regular patients.`);
+      toastSuccess(`${name} is recorded as pregnant (prenatal book seen), and seen ahead of regular patients.`);
       onDone?.();
     } catch (err) {
       toastError(err.response?.data?.message || `Couldn't record ${name} as pregnant.`);
@@ -26,7 +26,8 @@ export default function MarkPregnant({ visit, onDone }) {
   };
   return (
     <Button type="button" variant="outline" size="xs" loading={saving} onClick={mark} data-testid="mark-pregnant" aria-label={`Record ${name} as pregnant`}>
-      Pregnant
+      {/* [1.202.0] The clinic: "we ask for the prenatal book". */}
+      Pregnant (prenatal book seen)
     </Button>
   );
 }

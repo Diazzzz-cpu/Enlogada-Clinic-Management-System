@@ -101,6 +101,8 @@ class PaymentService {
       queueNumber: visitInfo.queue_number,
       // [1.124.0] So the till can refuse a cancelled visit, and say why.
       visitStatus: visitInfo.visit_status,
+      // [1.202.0] The senior citizen and PWD ID numbers on the record: the till's discount is pre-filled.
+      idNumbersOnRecord: { senior: visitInfo.senior_id_number || null, pwd: visitInfo.pwd_id_number || null },
       patientType: visitInfo.patient_type_name,
       items: formattedItems,
       // [1.159.0] A package the HMO covers only part of: each test is at its own price, and the bill

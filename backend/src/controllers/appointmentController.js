@@ -139,6 +139,8 @@ class AppointmentController {
         discountIdFile: discountId,
         // [1.183.0] Staff only, for a single test limited to the other sex; the guard ignores it for a patient.
         sexLimitReason: req.body.sexLimitReason,
+        // [1.202.0] The patient's tick that they will be there by their window's time; staff are exempt.
+        arrivalAcknowledged: req.body.arrivalAcknowledged,
       });
 
       const { appointment, visitTests, hmoRequest, payment, alreadyBooked, amountDue = null, hmoPending = false, testsAdded = false } = result;
@@ -270,7 +272,7 @@ class AppointmentController {
 
       const appointment = await appointmentService.rescheduleAppointment(
         id,
-        { scheduledDate, scheduledTime: scheduledTime.slice(0, 5), reason },
+        { scheduledDate, scheduledTime: scheduledTime.slice(0, 5), reason, arrivalAcknowledged: req.body.arrivalAcknowledged },
         req.user
       );
 

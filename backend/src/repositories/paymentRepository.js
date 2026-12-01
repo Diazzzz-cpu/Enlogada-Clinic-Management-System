@@ -326,6 +326,8 @@ class PaymentRepository {
              pv.queue_number,
              pv.status AS visit_status,
              pv.discount_id_number,
+             -- [1.202.0] The ID numbers on the record, so the till's discount is pre-filled with them.
+             p.senior_id_number, p.pwd_id_number,
              -- [1.146.0] A discount the patient declared online is not granted until its ID is checked.
              pv.discount_granted_by, pv.discount_id_file_path,
              dt.id   as discount_type_id,

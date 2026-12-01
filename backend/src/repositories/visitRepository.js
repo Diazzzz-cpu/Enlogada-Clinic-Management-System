@@ -891,6 +891,45 @@ class VisitRepository {
     return rows[0] || null;
   }
 
+  /** [1.202.0] The desk marks a visit ASAP with a reason, or takes it back (reason null). */
+  async setAsap(visitId, reason, by) {
+    const { rows } = await db.query(
+      `UPDATE patient_visits
+          SET asap_reason = $2::text,
+              asap_set_by = CASE WHEN $2::text IS NULL THEN NULL ELSE $3::int END,
+              asap_set_at = CASE WHEN $2::text IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END,
+              updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+        RETURNING *`,
+      [visitId, reason, by]
+    );
+    return rows[0] || null;
+  }
+
+  /** [1.202.0] Clears a visit's priority stamp, so it can be stamped again from what is left. */
+  async clearPriority(visitId) {
+    await db.query(
+      `UPDATE patient_visits SET priority_reason = NULL, priority_set_by = NULL, priority_set_at = NULL,
+              updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1`,
+      [visitId]
+    );
+  }
+
+  /** [1.202.0] The visits the desk marked ASAP today (still marked), newest first, for an Admin's Today. */
+  async findAsapToday() {
+    const { rows } = await db.query(
+      `SELECT pv.id, pv.queue_number, pv.asap_reason, pv.asap_set_at, p.first_name, p.last_name,
+              NULLIF(CONCAT_WS(' ', u.first_name, u.last_name), '') AS set_by_name
+         FROM patient_visits pv
+         JOIN patients p ON p.id = pv.patient_id
+         LEFT JOIN users u ON u.id = pv.asap_set_by
+        WHERE pv.asap_set_at >= CURRENT_DATE AND pv.asap_set_at < CURRENT_DATE + 1
+        ORDER BY pv.asap_set_at DESC`
+    );
+    return rows;
+  }
+
   /** [1.194.0] The desk records the visit's patient as pregnant (or takes it back). */
   async setPregnant(visitId, pregnant, by) {
     const { rows } = await db.query(

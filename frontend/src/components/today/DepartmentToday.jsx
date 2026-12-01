@@ -36,7 +36,9 @@ export default function DepartmentToday({ category, ops, analytics, needs, headi
         icon={Timer}
         tone="indigo"
         captionTone="slate"
-        caption={target ? `Target ${target} min, set by the clinic` : 'From payment to release'}
+        caption={sla?.per_test_target
+          ? `${Number(sla.within_target) || 0} of ${Number(sla.released) || 0} within their result time`
+          : target ? `Target ${target} min, set by the clinic` : 'From payment to release'}
       />
       <MetricCard
         label="Amended today"

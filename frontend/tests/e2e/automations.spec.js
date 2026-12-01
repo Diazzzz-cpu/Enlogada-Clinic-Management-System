@@ -117,7 +117,7 @@ test.describe('What the server does by itself', () => {
     const next = await nextSlot();
     const moved = await ctx.put(`${API}/appointments/${appt.id}/reschedule`, {
       headers: auth(client.token),
-      data: { scheduledDate: next.date, scheduledTime: next.time, reason: 'Missed it, so a new time.' },
+      data: { arrivalAcknowledged: true, scheduledDate: next.date, scheduledTime: next.time, reason: 'Missed it, so a new time.' },
     });
     expect(moved.status(), await moved.text()).toBe(200);
     expect(planned('missedBooking', appt.id), 'moved, so nothing is owed').toBeUndefined();
@@ -193,18 +193,22 @@ test.describe('What the server does by itself', () => {
     for (const row of pending) {
       expect(row.ready_at, 'paid and here').toBeTruthy();
       expect(row).toHaveProperty('target_minutes');
+      // [1.202.0] Each test is judged against its own result time when it has one.
+      if (row.result_minutes) expect(row.target_minutes).toBe(row.result_minutes);
     }
-    const target = pending[0]?.target_minutes ?? null;
     const now = Date.now();
-    const late = target === null ? [] : pending.filter((r) => Math.floor((now - new Date(r.ready_at).getTime()) / 60000) > target);
+    const late = pending.filter((r) => r.target_minutes !== null && Math.floor((now - new Date(r.ready_at).getTime()) / 60000) > r.target_minutes);
+    const words = (m) => (m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${m} minutes`);
 
     await signIn(page, 'lab@enlogada.com', PASSWORD);
     await openScreen(page, 'Laboratory Worklist');
     const badges = page.getByTestId('worklist-over-target');
     if (late.length) {
       // Oldest first, so the first page holds the longest waits.
-      // One badge says it: the wait, and that it is past the target.
-      await expect(badges.first()).toContainText(new RegExp(`waiting, over the ${target}-min target$`), { timeout: 20000 });
+      // One badge says it: the wait, and that it is past the test's result time ([1.202.0] the rule changed
+      // from the department's N-minute target).
+      const times = [...new Set(late.map((r) => words(r.target_minutes)))].join('|');
+      await expect(badges.first()).toContainText(new RegExp(`waiting, past its (${times}) result time$`), { timeout: 20000 });
     } else {
       await expect(page.getByRole('heading', { name: 'Laboratory Worklist' })).toBeVisible({ timeout: 20000 });
       await expect(badges, 'no target set, or nothing past it: nothing flagged').toHaveCount(0);

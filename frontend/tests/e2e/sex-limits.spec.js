@@ -176,7 +176,7 @@ test.describe('the rule, at the API', () => {
       data: { categoryId: cbc.category_id, name: cbc.name, price: Number(cbc.price), sexLimit: 'Male' },
     });
     expect(res.status()).toBe(409);
-    expect((await res.json()).message).toMatch(/^Package E:/);
+    expect((await res.json()).message).toMatch(/^Package [A-E]:/); // [1.202.0] every package is Female now, so the first refused is any of them
   });
 
   test('a save that leaves the limit out keeps it; sending it empty would clear it', async () => {

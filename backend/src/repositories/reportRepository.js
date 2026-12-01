@@ -564,7 +564,9 @@ ${CLAIM_LINES}      )
         SELECT tc.name AS category_name,
                EXTRACT(EPOCH FROM (tr.authorised_at - pay.paid_at)) / 60    AS dept_minutes,
                EXTRACT(EPOCH FROM (tr.authorised_at - pv.created_at)) / 60  AS total_minutes,
-               COALESCE(($3::jsonb ->> tc.name)::numeric, NULL)             AS target_minutes
+               -- [1.202.0] The test's own result time first; the department's target for a test without one.
+               COALESCE(t.result_minutes::numeric, ($3::jsonb ->> tc.name)::numeric) AS target_minutes,
+               (t.result_minutes IS NOT NULL)                               AS own_target
           FROM test_results tr
           JOIN visit_tests vt     ON vt.id = tr.visit_test_id
           JOIN tests t            ON t.id = vt.test_id
@@ -587,7 +589,8 @@ ${CLAIM_LINES}      )
         SELECT tc.name,
                EXTRACT(EPOCH FROM (vt.performed_at - pay.paid_at)) / 60,
                EXTRACT(EPOCH FROM (vt.performed_at - pv.created_at)) / 60,
-               COALESCE(($3::jsonb ->> tc.name)::numeric, NULL)
+               COALESCE(t.result_minutes::numeric, ($3::jsonb ->> tc.name)::numeric),
+               (t.result_minutes IS NOT NULL)
           FROM visit_tests vt
           JOIN tests t            ON t.id = vt.test_id
           JOIN test_categories tc ON tc.id = t.category_id
@@ -605,6 +608,9 @@ ${CLAIM_LINES}      )
              COALESCE(PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY dept_minutes), 0)::int  AS p90_turnaround_minutes,
              COALESCE(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY total_minutes), 0)::int AS median_total_minutes,
              MAX(target_minutes)::int                                            AS target_minutes,
+             -- [1.202.0] True when the tests were judged against their own result times, so a screen says
+             -- "each test's result time" rather than one department figure.
+             BOOL_OR(own_target)                                                 AS per_test_target,
              COUNT(*) FILTER (
                WHERE target_minutes IS NOT NULL AND dept_minutes <= target_minutes
              )::int                                                              AS within_target,

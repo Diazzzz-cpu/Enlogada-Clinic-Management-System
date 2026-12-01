@@ -80,7 +80,13 @@ export const DOCTOR_REQUEST_PNG = Buffer.from(
  */
 export function appointmentForm(body, { doctorRequest = true, hmoCard = false } = {}) {
   const form = new FormData();
-  for (const [key, value] of Object.entries(body)) {
+  // [1.202.0] A patient's booking carries their tick that they will be there by the window's time (a
+  // booking holds no place in line). Sent on every booking: staff are exempt and the server ignores it for
+  // them. A spec checking the refusal passes `arrivalAcknowledged: false`, which is then left out.
+  const withTick = body.arrivalAcknowledged === false
+    ? Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'arrivalAcknowledged'))
+    : { arrivalAcknowledged: true, ...body };
+  for (const [key, value] of Object.entries(withTick)) {
     if (value === undefined || value === null) continue;
     if (Array.isArray(value)) {
       value.forEach((v) => form.append(`${key}[]`, String(v)));

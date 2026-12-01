@@ -165,6 +165,34 @@ class VisitController {
     }
   }
 
+  /**
+   * [1.202.0] PUT /visits/:id/asap { reason }: the desk marks the visit ASAP (a reason of at least 10
+   * characters). DELETE /visits/:id/asap { reason }: takes it off, with a reason. Both logged.
+   */
+  async setAsap(req, res, next) {
+    try {
+      const asap = req.method !== 'DELETE';
+      const visit = await visitService.setAsap(parseInt(req.params.id, 10), { asap, reason: req.body?.reason }, req.user);
+      return res.status(200).json({
+        status: 'success',
+        message: asap ? 'Marked ASAP: a priority in the queue.' : 'ASAP taken off.',
+        data: { visit },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.202.0] GET /visits/asap-today: how many visits were marked ASAP today, and the latest few. */
+  async getAsapToday(req, res, next) {
+    try {
+      const data = await visitService.getAsapToday();
+      return res.status(200).json({ status: 'success', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async updateStatus(req, res, next) {
     try {
       const { id } = req.params;

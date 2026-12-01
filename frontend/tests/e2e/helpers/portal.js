@@ -67,4 +67,16 @@ export async function attachDoctorRequest(dialog) {
     buffer: DOCTOR_REQUEST_PNG,
   });
   await expect(dialog.getByAltText("The doctor's request you attached")).toBeVisible({ timeout: 10000 });
+  // [1.202.0] Step 2 is where the patient ticks that they will be there by their window's time.
+  await tickArrival(dialog);
+}
+
+/**
+ * [1.202.0] Ticks "I will be at the clinic by ...": a booking holds no place in line, and the dialog (and the
+ * server) refuse a patient's booking without it. Call it on step 2, after the window is chosen.
+ */
+export async function tickArrival(dialog) {
+  const box = dialog.getByTestId('arrival-acknowledgement').locator('input[type="checkbox"]');
+  await box.scrollIntoViewIfNeeded();
+  if (!(await box.isChecked())) await box.check();
 }

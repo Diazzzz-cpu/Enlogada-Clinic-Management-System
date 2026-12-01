@@ -15,6 +15,9 @@ import { DateField, BIRTHDATE_YEAR_RANGE } from '../ui/date-field';
 import { todayStr } from '../../lib/date';
 import { useAuth } from '../../contexts/AuthContext';
 import PortalAccessDialog from '../patients/PortalAccessDialog';
+import { useLastArrival, pastLastArrival } from '../../hooks/useLastArrival';
+import { clock } from '../../lib/arrivalWindows';
+import { laboratoryFirst, LAB_FIRST_SENTENCE } from '../../lib/visitAdvice';
 
 /**
  * Registering a patient who walked in, and issuing their queue ticket.
@@ -60,6 +63,7 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
   const [visitNotes, setVisitNotes] = useState('');
   // [1.194.0] Recorded by the desk, for a female patient only, with no document: a priority.
   const [pregnant, setPregnant] = useState(false);
+  const lastArrival = useLastArrival();
   const [registrationSuccess, setRegistrationSuccess] = useState('');
   // [1.136.0] Who was just registered, so the desk can invite them to the portal while they are
   // still standing there. Only for whoever may send an invitation.
@@ -151,8 +155,14 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
           ? `${walkInTestIds.length} test${walkInTestIds.length === 1 ? '' : 's'}`
           : null,
       ].filter(Boolean);
+      // [1.202.0] Laboratory first, then Ultrasound, for a visit with both: advice, said with the ticket.
+      const chosenTests = [
+        ...walkInTestIds.map((id) => (testCatalog || []).find((t) => String(t.id) === String(id))),
+        ...walkInPackageIds.flatMap((id) => (packages.find((p) => String(p.id) === String(id))?.tests || [])),
+      ].filter(Boolean);
       setRegistrationSuccess(
         `Walk-in registered. Queue ticket: ${visit.queue_number}. ${parts.join(' and ')} attached.`
+          + (laboratoryFirst(chosenTests) ? ` ${LAB_FIRST_SENTENCE}` : '')
       );
       const who = asRecord || newPatient;
       setRegistered({ patientId: visit.patient_id, name: `${who.first_name ?? who.firstName} ${who.last_name ?? who.lastName}` });
@@ -205,6 +215,8 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
   };
 
   const Frame = bare ? 'div' : Panel;
+  // [1.202.0] After the last arrival time the desk is told, and may go on.
+  const lateArrival = pastLastArrival(lastArrival);
   return (
               <Frame className={bare ? undefined : 'max-w-6xl p-6'}>
                 {!bare && (
@@ -216,6 +228,12 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
                 </div>
                 )}
 
+                {lateArrival && !registrationSuccess && (
+                  <div data-testid="last-arrival-note" className="mb-4 alert alert-warning">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                    <span>The clinic accepts patients until {clock(lastArrival)}. You can still register this patient.</span>
+                  </div>
+                )}
                 {registrationSuccess && (
                   <div ref={registrationSuccessRef} role="status" className="mb-4 alert alert-success">
                     <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
@@ -525,10 +543,20 @@ const WalkInRegistration = ({ patientTypes, testCatalog, packages = [], onRegist
                       onChange={(e) => setPregnant(e.target.checked)}
                     />
                     <span>
-                      <span className="font-semibold">Pregnant</span>
-                      <span className="block text-fine text-slate-500">For a female patient: she is seen ahead of regular patients. No document needed.</span>
+                      {/* [1.202.0] The clinic: "we ask for the prenatal book". */}
+                      <span className="font-semibold">Pregnant (prenatal book seen)</span>
+                      <span className="block text-fine text-slate-500">For a female patient whose prenatal book you have seen: she is seen ahead of regular patients.</span>
                     </span>
                   </label>
+                  {/* [1.202.0] The packages are for pregnant patients: asked whenever one is on the visit. */}
+                  {walkInPackageIds.length > 0 && !pregnant && (
+                    <div data-testid="prenatal-book-question" className="alert alert-info flex-wrap">
+                      <span className="min-w-0 flex-1">This visit has a prenatal package. Was the prenatal book seen?</span>
+                      <Button type="button" size="sm" variant="outline" disabled={isRegistering} onClick={() => setPregnant(true)}>
+                        Yes, prenatal book seen
+                      </Button>
+                    </div>
+                  )}
 
                   </div>
                   </div>

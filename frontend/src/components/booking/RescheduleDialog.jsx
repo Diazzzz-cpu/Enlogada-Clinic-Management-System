@@ -51,7 +51,9 @@ const toDateInput = (value) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGone }) => {
+// [1.202.0] `forPatient`: the patient moving their own booking ticks again that they will be there by the
+// new window's time (the server refuses a patient's move without it). Staff moving one are exempt.
+const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGone, forPatient = false }) => {
   const currentDate = toDateInput(appointment?.scheduled_date);
   const currentTime = appointment?.scheduled_time?.slice(0, 5) || '';
 
@@ -59,6 +61,8 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
   const [time, setTime] = useState(currentTime);
   // [1.193.0] The chosen window as the picker labels it ("1:00 PM to 3:00 PM").
   const [newWindow, setNewWindow] = useState('');
+  const [chosenWindow, setChosenWindow] = useState(null);
+  const [acknowledged, setAcknowledged] = useState(false);
   const [choice, setChoice] = useState('');
   const [otherReason, setOtherReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -77,6 +81,7 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
     setOtherReason('');
     setError('');
     setSubmitting(false);
+    setAcknowledged(false);
   }, [open, currentDate, currentTime]);
 
   const unchanged = date === currentDate && time === currentTime;
@@ -84,7 +89,7 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
 
   const submit = async (e) => {
     e.preventDefault();
-    if (submitting || !time || !reason) return;
+    if (submitting || !time || !reason || (forPatient && !acknowledged)) return;
     setSubmitting(true);
     setError('');
     try {
@@ -92,6 +97,7 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
         scheduledDate: date,
         scheduledTime: time,
         reason,
+        ...(forPatient && { arrivalAcknowledged: true }),
       });
       onRescheduled?.(res.data.data.appointment);
       onOpenChange(false);
@@ -157,8 +163,9 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
           <SlotPicker
             date={date}
             time={time}
-            onDateChange={(d) => { setDate(d); setTime(''); }}
-            onTimeChange={setTime}
+            onDateChange={(d) => { setDate(d); setTime(''); setAcknowledged(false); }}
+            onTimeChange={(t) => { setTime(t); setAcknowledged(false); }}
+            onWindow={setChosenWindow}
             currentDate={currentDate}
             currentTime={currentTime}
             disabled={submitting}
@@ -203,6 +210,27 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
             )}
           </fieldset>
 
+          {forPatient && time && !unchanged && (
+            <label
+              htmlFor="reschedule-arrival-acknowledged"
+              data-testid="arrival-acknowledgement"
+              className="flex cursor-pointer items-start gap-2.5 rounded-xl border-2 border-brand-500 bg-brand-50 p-3"
+            >
+              <input
+                type="checkbox"
+                id="reschedule-arrival-acknowledged"
+                checked={acknowledged}
+                onChange={(e) => setAcknowledged(e.target.checked)}
+                disabled={submitting}
+                className="mt-0.5 h-4 w-4 flex-shrink-0 rounded text-brand-600 focus:ring-brand-500"
+              />
+              <span className="text-sm font-semibold text-brand-900">
+                {chosenWindow?.acknowledgement
+                  || 'I will be at the clinic before my window starts. I understand patients who arrive before me are served first.'}
+              </span>
+            </label>
+          )}
+
           {error && (
             <div role="alert" className="alert alert-error">
               <AlertCircle />
@@ -218,7 +246,7 @@ const RescheduleDialog = ({ open, onOpenChange, appointment, onRescheduled, onGo
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting} className="max-sm:w-full">
               Keep current time
             </Button>
-            <Button type="submit" loading={submitting} disabled={!time || unchanged || !reason} className="max-sm:w-full">
+            <Button type="submit" loading={submitting} disabled={!time || unchanged || !reason || (forPatient && !acknowledged)} className="max-sm:w-full">
               Confirm new time
             </Button>
           </div>

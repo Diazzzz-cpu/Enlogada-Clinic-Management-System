@@ -99,7 +99,8 @@ test.describe('Booking: choosing what to book', () => {
     test.skip(active.length === 0, 'Need at least one active package — run seedRealCatalogue.js.');
 
     const dialog = await openBooking(page);
-    await expect(dialog.getByText(/Package deals/i)).toBeVisible();
+    // [1.202.0] The packages are prenatal packages (the clinic's answer); the heading follows the rule.
+    await expect(dialog.getByText(/Prenatal packages/i)).toBeVisible();
 
     for (const p of active) {
       await expect(
@@ -147,7 +148,7 @@ test.describe('Booking: choosing what to book', () => {
     await slot.click();
 
     // The package's own checkbox, addressed through its row rather than by position.
-    await dialog.getByRole('checkbox').first().check();
+    await dialog.locator('input[type="checkbox"]:enabled:visible').first().check();
 
     await attachDoctorRequest(dialog);
     const submit = dialog.getByRole('button', { name: /submit schedule request/i });

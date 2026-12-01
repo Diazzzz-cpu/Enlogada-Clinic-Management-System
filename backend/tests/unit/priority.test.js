@@ -37,3 +37,11 @@ test('the queue: priority first, then arrival, and the SQL says the same', () =>
   assert.equal(QUEUE_ORDER('pv'), '(pv.priority_reason IS NULL), pv.created_at, pv.id');
   assert.equal(QUEUE_KEY('ahead'), '((ahead.priority_reason IS NULL), ahead.created_at, ahead.id)');
 });
+
+// [1.202.0] ASAP, the fourth reason: set by the desk with a reason, after the other three.
+test('ASAP is the fourth reason, after senior, PWD and pregnant', () => {
+  assert.equal(priorityReason({ birthdate: '1990-01-01', day: '2026-11-29', asap: true }), 'asap');
+  assert.equal(priorityReason({ birthdate: '1960-01-01', day: '2026-11-29', asap: true }), 'senior');
+  assert.equal(priorityReason({ birthdate: '1990-01-01', day: '2026-11-29', pregnant: true, sex: 'Female', asap: true }), 'pregnant');
+  assert.equal(priorityReason({ birthdate: '1990-01-01', day: '2026-11-29' }), null);
+});

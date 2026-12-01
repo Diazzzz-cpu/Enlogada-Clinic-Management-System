@@ -267,6 +267,11 @@ CREATE TABLE patients (
     pwd_id_number VARCHAR(50),
     pwd_id_set_by INT,
     pwd_id_set_at TIMESTAMP,
+    -- [1.202.0] The senior citizen ID number, noted at the desk like the PWD ID ("we note the senior id
+    -- num"), and who set it. A discount at the till or declared online is pre-filled with it.
+    senior_id_number VARCHAR(50),
+    senior_id_set_by INT,
+    senior_id_set_at TIMESTAMP,
     CONSTRAINT fk_patients_user FOREIGN KEY (user_id) REFERENCES users(id),
     CONSTRAINT fk_patients_type FOREIGN KEY (patient_type_id) REFERENCES patient_types(id),
     CONSTRAINT fk_patients_archived_by FOREIGN KEY (archived_by) REFERENCES users(id),
@@ -276,7 +281,8 @@ CREATE TABLE patients (
     CONSTRAINT fk_patients_account_unlinked_by FOREIGN KEY (account_unlinked_by) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT chk_patients_account_consent_basis CHECK (account_consent_basis IN
       ('own_address', 'patient_in_person', 'patient_by_phone', 'guardian_of_minor', 'responsible_for_patient')),
-    CONSTRAINT fk_patients_pwd_id_set_by FOREIGN KEY (pwd_id_set_by) REFERENCES users(id) ON DELETE SET NULL
+    CONSTRAINT fk_patients_pwd_id_set_by FOREIGN KEY (pwd_id_set_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_patients_senior_id_set_by FOREIGN KEY (senior_id_set_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX idx_patients_adult_unlink_due ON patients (adult_unlink_due_on) WHERE adult_unlink_due_on IS NOT NULL;
 
@@ -412,7 +418,13 @@ CREATE TABLE patient_visits (
     priority_reason VARCHAR(10),
     priority_set_by INT,
     priority_set_at TIMESTAMP,
-    CONSTRAINT chk_visits_priority_reason CHECK (priority_reason IS NULL OR priority_reason IN ('senior', 'pwd', 'pregnant')),
+    -- [1.202.0] ASAP, the fourth priority reason ("we prioritize patients with asap request"): set by
+    -- the desk with a typed reason of at least 10 characters, and who set it.
+    asap_reason VARCHAR(300),
+    asap_set_by INT,
+    asap_set_at TIMESTAMP,
+    CONSTRAINT chk_visits_priority_reason CHECK (priority_reason IS NULL OR priority_reason IN ('senior', 'pwd', 'pregnant', 'asap')),
+    CONSTRAINT fk_visits_asap_set_by FOREIGN KEY (asap_set_by) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT fk_visits_priority_set_by FOREIGN KEY (priority_set_by) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT fk_visits_pregnant_recorded_by FOREIGN KEY (pregnant_recorded_by) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT chk_visits_booked_online CHECK (NOT booked_online OR visit_type = 'Appointment'),
@@ -488,6 +500,9 @@ CREATE TABLE appointments (
     -- A PAID booking nobody came for: the patient is emailed the morning after, once. [1.148.0]
     -- Cleared when the booking is moved, so a moved booking missed again is told again.
     missed_notice_sent_at TIMESTAMP,
+    -- [1.202.0] When the patient ticked "I will be at the clinic by ...": a booking holds no place in
+    -- line. Required of a patient's own booking and move; NULL on a staff booking.
+    arrival_acknowledged_at TIMESTAMP,
     CONSTRAINT fk_appointments_visit FOREIGN KEY (patient_visit_id) REFERENCES patient_visits(id),
     CONSTRAINT chk_appointments_status CHECK (status IN ('Pending', 'Confirmed', 'Completed', 'Cancelled', 'No Show'))
 );
@@ -581,11 +596,15 @@ CREATE TABLE tests (
     -- their tests take; and which arrival windows it may be booked in (morning, or the first only).
     estimated_minutes SMALLINT,
     window_limit VARCHAR(10),
+    -- [1.202.0] How long until the RESULT is ready (the clinic: 1 to 3 hours), not the time in the room.
+    -- Judges the no-result alert and "past target"; TURNAROUND_TARGETS is the fallback without it.
+    result_minutes SMALLINT,
     CONSTRAINT fk_tests_category FOREIGN KEY (category_id) REFERENCES test_categories(id),
     CONSTRAINT chk_tests_price CHECK (price >= 0),
     CONSTRAINT chk_tests_sex_limit CHECK (sex_limit IN ('Female', 'Male')),
     CONSTRAINT chk_tests_estimated_minutes CHECK (estimated_minutes IS NULL OR estimated_minutes BETWEEN 1 AND 480),
     CONSTRAINT chk_tests_window_limit CHECK (window_limit IS NULL OR window_limit IN ('morning', 'first')),
+    CONSTRAINT chk_tests_result_minutes CHECK (result_minutes IS NULL OR result_minutes BETWEEN 1 AND 1440),
     CONSTRAINT uq_tests_category_name UNIQUE (category_id, name)
 );
 
@@ -829,7 +848,18 @@ CREATE TABLE test_results (
     -- [1.196.0] When a released report's file and text were removed after the clinic's retention period
     -- (none is set, so nothing is purged). The row stays as the log.
     purged_at TIMESTAMP,
+    -- [1.202.0] Who collected the printed report ("we ask for the receipt... sign the log book"): the
+    -- patient, or a representative by name, and that the receipt was shown; recorded by whom.
+    collected_at TIMESTAMP,
+    collected_by_patient BOOLEAN,
+    collected_by_name VARCHAR(120),
+    collected_receipt_shown BOOLEAN,
+    collected_recorded_by INT,
 
+    CONSTRAINT fk_test_results_collected_recorded_by FOREIGN KEY (collected_recorded_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT chk_test_results_collected CHECK (
+        collected_at IS NULL OR (collected_by_patient IS NOT NULL AND collected_receipt_shown IS NOT NULL
+          AND (collected_by_patient OR NULLIF(TRIM(collected_by_name), '') IS NOT NULL))),
     CONSTRAINT uq_test_results_verification_code UNIQUE (verification_code),
     CONSTRAINT chk_results_verification_code CHECK (
         verification_code IS NULL
@@ -1143,7 +1173,8 @@ CREATE TABLE clinic_settings (
 );
 
 -- [1.192.0] Arrival windows: per department, the minutes of a full window open to bookings. No row: the
--- booking share of each window (clinic_settings.booking_share_percent, 40), the rest held for walk-ins.
+-- booking share of each window (clinic_settings.booking_share_percent, 80 since [1.202.0]), the rest held
+-- for walk-ins.
 CREATE TABLE window_booking_minutes (
     category_id INT PRIMARY KEY,
     minutes_per_window SMALLINT NOT NULL,

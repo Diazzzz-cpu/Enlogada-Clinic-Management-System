@@ -45,11 +45,15 @@ test.describe('Long tests, booked online', () => {
     bps = tests.find((t) => t.name === 'BPS w/ NST');
     shortUltrasound = tests.find((t) => t.category_name === 'Ultrasound' && t.is_active && !t.sex_limit && !t.window_limit && Number(t.estimated_minutes || 15) <= 20);
     expect(bps, 'BPS w/ NST is in the catalogue').toBeTruthy();
-    expect(Number(bps.estimated_minutes), 'longer than the default 48 booking minutes').toBeGreaterThan(48);
+    expect(Number(bps.estimated_minutes), 'longer than 48 booking minutes').toBeGreaterThan(48);
+    // [1.202.0] The default share is 80% now (96 minutes a window): pin Ultrasound to the 48 this spec measures.
+    const pinned = await ctx.put(`${API}/schedule/booking-minutes/Ultrasound`, { headers: auth(admin), data: { minutesPerWindow: 48 } });
+    expect(pinned.status(), await pinned.text()).toBe(200);
   });
 
   test.afterAll(async () => {
     for (const id of made) removeUnpaid(id);
+    await ctx?.put(`${API}/schedule/booking-minutes/Ultrasound`, { headers: auth(admin), data: { minutesPerWindow: null } });
     await ctx?.dispose();
   });
 
@@ -79,7 +83,8 @@ test.describe('Long tests, booked online', () => {
     const ultrasound = categories.find((c) => c.name === 'Ultrasound');
     const created = await ctx.post(`${API}/tests`, {
       headers: auth(admin),
-      data: { categoryId: ultrasound.id, name: `E2E Long Scan ${Date.now()}`, price: 900, estimatedMinutes: 130 },
+      // [1.202.0] Longer than the longest window (1:00 to 3:30 PM, 150 minutes).
+      data: { categoryId: ultrasound.id, name: `E2E Long Scan ${Date.now()}`, price: 900, estimatedMinutes: 160 },
     });
     expect(created.status(), await created.text()).toBe(201);
     const long = (await created.json()).data.test;

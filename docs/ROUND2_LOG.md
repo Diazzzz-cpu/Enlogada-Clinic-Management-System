@@ -46,6 +46,9 @@ folder (not this run's; left alone).
     was built on Node 24. With `--pool=vmThreads` all pass. Left `package.json` alone (an environment issue,
     not the code's); every frontend unit run in this log used `npx vitest run tests/unit --pool=vmThreads`.
     Change it: add `--pool=vmThreads` to `test:unit`, or run Node 24.
+    **Corrected in [1.204.0]:** not Node 25.9. The failure follows a lowercase drive letter in the terminal's
+    folder (`c:` loads vitest twice); an uppercase `C:` passes on 25.9 with the default pool. `test:unit` now
+    carries `--pool=vmThreads`; see `frontend/README.md`.
 
 ## Commands refused or blocked
 - Part C: `rm -f docs/round2-ui/palettes/*` (clearing the first palette photographs before re-shooting them) was
@@ -246,6 +249,7 @@ One: `rm -f docs/round2-ui/palettes/*`, refused by a safety check; not retried (
 - Not fixed: an E2E rerun's teardown left three unpaid HMO-held bookings on the seeded patient Elena Cabrera
   (removed by hand; worth a look at `purgeE2eData.js` for HMO-claimed visits).
 - Not fixed (environment): `npm run test:unit` fails under Node 25.9 with the default vitest pool.
+  (Fixed in [1.204.0], and the cause was a lowercase drive letter, not Node 25.9.)
 
 ### 5. For the paper
 - Labels renamed (paper labels): "Log out" -> "Sign out" (E.3); "View Report" -> "View report" (E.4, E.7). Others

@@ -32,6 +32,15 @@
   "corrected <date>". The Logbook shows the entry as it now stands. `CONSTRAINT_MESSAGES` gained sentences for
   both collection CHECKs ([1.202.0]'s had none). `collection-correction.spec.js`.
 
+- **3. `npm run test:unit` works from any terminal.** Round 2 put its failure down to Node 25.9. It is not:
+  on Windows, from a folder spelled with a lowercase drive letter (`c:\...`, as VS Code's terminal and Git
+  Bash give it), vitest's default pools load vitest twice, once per spelling, and every file fails with
+  "Cannot read properties of undefined (reading 'config')". On the same Node 25.9 an uppercase `C:` passed 3 of
+  3 and a lowercase `c:` failed 3 of 3; `threads` and `forks` fail, `vmThreads` and `vmForks` pass, and setting
+  `root` does not help (the second copy is loaded before the config). The script, and its watch twin, carry
+  `--pool=vmThreads`; `frontend/README.md` states the supported Node versions (24 and 25) and why. Not run on
+  Node 24 here: fetching an official Node 24 build to try it was refused by a safety check.
+
 ## [1.203.0] - 2026-12-01 (Four fixes: a logbook, the Senior option, an account at 18, the alert bar)
 
 Schema with its own script, folded into `schema.sql`:

@@ -242,7 +242,7 @@ The worst of it is `notification_reads`, which is a **fan-out** table: `notifyRo
 
 ```bash
 cd backend  && npm test        # 201 unit tests, node:test, ZERO dependencies, ~1s
-cd frontend && npm run test:unit # 182 unit tests, vitest, ~1.5s
+cd frontend && npm run test:unit # 182 unit tests, vitest, ~1.5s (--pool=vmThreads: see frontend/README.md [1.204.0])
 cd frontend && npm test        # 634 Playwright E2E, ~14m, needs both dev servers
 ```
 

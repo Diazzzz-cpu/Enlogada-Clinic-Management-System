@@ -12,8 +12,8 @@
     "lint": "oxlint && node scripts/checkFillRoles.js && node scripts/checkContrast.js",
     "preview": "vite preview",
     "test": "playwright test",
-    "test:unit": "vitest run tests/unit",
-    "test:unit:watch": "vitest tests/unit",
+    "test:unit": "vitest run tests/unit --pool=vmThreads",
+    "test:unit:watch": "vitest tests/unit --pool=vmThreads",
     "test:ui": "playwright test --ui"
   },
   "dependencies": {

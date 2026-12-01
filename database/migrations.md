@@ -14,6 +14,24 @@
   (the badge, and `whoIsSeenFirst()` for the Desk's note and the pass), and unit tests hold the list, the
   labels, the schema's CHECK, the stamp order and the browser's copy to one another.
 
+- **2. Who collected a report can be corrected.** Schema with its own script, folded into `schema.sql`:
+
+  ```bash
+  node src/scripts/migrateCollectionCorrection.js   # test_results.collected_corrected_at/_by (--rollback drops them)
+  ```
+
+  [1.202.0] recorded the collection once and refused a second entry, so a wrong name typed at the counter
+  stayed wrong. `PUT /results/:visitTestId/collected` (`results:release`, own department, like recording it)
+  takes the corrected entry, a typed reason (up to 500 characters) and `was`, the entry the dialog opened on.
+  Under the row's lock: no entry yet is 409 (record it instead); an entry that no longer says `was` is 409,
+  naming what it says now (`details.current`), so a correction made meanwhile is never overwritten; a
+  "correction" that changes nothing is 400. The entry it replaces, when it was recorded and by whom, and the
+  reason go to the Activity Log (`result.collection_corrected`) in the same transaction. The row keeps the
+  hand-over time and who first recorded it, and gains `collected_corrected_at` / `_by`. History's button reads
+  "Correct collection" once an entry exists, opens on it, waits for a change and a reason, and the entry reads
+  "corrected <date>". The Logbook shows the entry as it now stands. `CONSTRAINT_MESSAGES` gained sentences for
+  both collection CHECKs ([1.202.0]'s had none). `collection-correction.spec.js`.
+
 ## [1.203.0] - 2026-12-01 (Four fixes: a logbook, the Senior option, an account at 18, the alert bar)
 
 Schema with its own script, folded into `schema.sql`:

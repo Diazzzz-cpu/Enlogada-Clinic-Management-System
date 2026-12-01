@@ -208,6 +208,10 @@ export default function ResultHistoryPanel({ worklist, entry, operations, onView
                         <span data-testid="history-collected" className="mt-1 block text-meta text-slate-600">
                           Collected by {test.collected_by_patient ? 'the patient' : test.collected_by_name}
                           {test.collected_receipt_shown ? ', receipt shown' : ', no receipt shown'} · <DateTime value={test.collected_at} />
+                          {/* [1.204.0] Corrected: the entry it replaced is in the Activity Log. */}
+                          {test.collected_corrected_at && (
+                            <span data-testid="history-collected-corrected"> · corrected <DateTime value={test.collected_corrected_at} /></span>
+                          )}
                         </span>
                       )}
                     </TableCell>
@@ -246,7 +250,8 @@ export default function ResultHistoryPanel({ worklist, entry, operations, onView
                             <span>Edit</span>
                           </Button>
                         )}
-                        {canSend && reportsHere && test.result_id && !test.collected_at && !test.purged_at && (
+                        {/* [1.204.0] Recorded once, then corrected with a reason (the same button, in its other mode). */}
+                        {canSend && reportsHere && test.result_id && !test.purged_at && (
                           <RecordCollection test={test} onDone={worklist.refresh} />
                         )}
                         {canSend && reportsHere && test.result_id && (

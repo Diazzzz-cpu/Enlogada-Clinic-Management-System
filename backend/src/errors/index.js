@@ -230,6 +230,8 @@ const CONSTRAINT_MESSAGES = {
   chk_patient_invitations_reason: 'That is not a reason an invitation can end for.',
   chk_patients_account_relationship: 'Choose what the account holder is to this patient.',
   chk_visits_booked_online: 'Only a booking can be marked as booked online.',
+  chk_test_results_collected: 'Say who collected the report (the patient, or someone else by name) and whether the receipt was shown.',
+  chk_test_results_collection_corrected: 'Nobody is recorded as having collected this report yet, so there is nothing to correct.',
 };
 
 /**

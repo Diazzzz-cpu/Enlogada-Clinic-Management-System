@@ -276,6 +276,8 @@ class ResultRepository {
              tr.emailed_at, tr.emailed_to, tr.email_count,
              -- [1.202.0] Who collected the printed report, and whether the receipt was shown.
              tr.collected_at, tr.collected_by_patient, tr.collected_by_name, tr.collected_receipt_shown,
+             -- [1.204.0] When the entry was last corrected; the entry it replaced is in the Activity Log.
+             tr.collected_corrected_at,
              -- The address the report WOULD go to on a re-send, so the screen can offer the
              -- action honestly rather than discovering there is no email after the click.
              -- Resolved the same way the send resolves it — see findPatientEmailByVisitTestId.
@@ -607,6 +609,43 @@ class ResultRepository {
           SET collected_at = CURRENT_TIMESTAMP, collected_by_patient = $2, collected_by_name = $3,
               collected_receipt_shown = $4, collected_recorded_by = $5
         WHERE id = $1 AND collected_at IS NULL
+        RETURNING *`,
+      [resultId, byPatient, byPatient ? null : name, receiptShown, by]
+    );
+    return rows[0] || null;
+  }
+
+  /**
+   * [1.204.0] The collection entry on one report version, locked for a correction, with who recorded it by
+   * name. FOR UPDATE OF tr: two corrections made at once are taken one after the other, and the second
+   * reads what the first wrote.
+   */
+  async lockCollection(resultId) {
+    const { rows } = await db.query(
+      `SELECT tr.id, tr.collected_at, tr.collected_by_patient, tr.collected_by_name, tr.collected_receipt_shown,
+              tr.collected_corrected_at,
+              to_char(tr.collected_at, 'DD Mon YYYY HH12:MI AM') AS collected_at_text,
+              NULLIF(TRIM(CONCAT_WS(' ', rb.first_name, rb.last_name)), '') AS recorded_by_name
+         FROM test_results tr
+         LEFT JOIN users rb ON rb.id = tr.collected_recorded_by
+        WHERE tr.id = $1
+          FOR UPDATE OF tr`,
+      [resultId]
+    );
+    return rows[0] || null;
+  }
+
+  /**
+   * [1.204.0] Corrects who collected a report. When it was handed over and who first recorded it stay; the
+   * correction is stamped with its own time and author. The caller writes the entry it replaces to the
+   * Activity Log, in the same transaction.
+   */
+  async correctCollection(resultId, { byPatient, name, receiptShown, by }) {
+    const { rows } = await db.query(
+      `UPDATE test_results
+          SET collected_by_patient = $2, collected_by_name = $3, collected_receipt_shown = $4,
+              collected_corrected_at = CURRENT_TIMESTAMP, collected_corrected_by = $5
+        WHERE id = $1 AND collected_at IS NOT NULL
         RETURNING *`,
       [resultId, byPatient, byPatient ? null : name, receiptShown, by]
     );

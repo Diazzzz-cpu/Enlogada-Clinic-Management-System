@@ -220,6 +220,22 @@ class ResultController {
     }
   }
 
+  /** [1.204.0] PUT /results/:visitTestId/collected { byPatient, name, receiptShown, reason, was } */
+  async correctCollection(req, res, next) {
+    try {
+      const { visitTestId } = req.params;
+      const { byPatient, name, receiptShown, reason, was } = req.body || {};
+      const result = await resultService.correctCollection({ visitTestId, byPatient, name, receiptShown, reason, was }, req.user);
+      return res.status(200).json({
+        status: 'success',
+        message: `Corrected: collected by ${result.collected_by_patient ? 'the patient' : result.collected_by_name}. The earlier entry is in the Activity Log.`,
+        data: { result },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async emailResult(req, res, next) {
     try {
       const { visitTestId } = req.params;

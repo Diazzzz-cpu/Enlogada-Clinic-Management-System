@@ -865,8 +865,14 @@ CREATE TABLE test_results (
     collected_by_name VARCHAR(120),
     collected_receipt_shown BOOLEAN,
     collected_recorded_by INT,
+    -- [1.204.0] The latest correction of that entry, and who made it. The entry it replaced and the
+    -- reason are in the Activity Log (result.collection_corrected), so nothing earlier is lost.
+    collected_corrected_at TIMESTAMP,
+    collected_corrected_by INT,
 
     CONSTRAINT fk_test_results_collected_recorded_by FOREIGN KEY (collected_recorded_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_test_results_collected_corrected_by FOREIGN KEY (collected_corrected_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT chk_test_results_collection_corrected CHECK (collected_corrected_at IS NULL OR collected_at IS NOT NULL),
     CONSTRAINT chk_test_results_collected CHECK (
         collected_at IS NULL OR (collected_by_patient IS NOT NULL AND collected_receipt_shown IS NOT NULL
           AND (collected_by_patient OR NULLIF(TRIM(collected_by_name), '') IS NOT NULL))),

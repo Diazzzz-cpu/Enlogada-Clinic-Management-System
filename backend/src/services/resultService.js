@@ -108,6 +108,27 @@ async function assertStaffMayReadVisitTest(requestingUser, visitTestId) {
 }
 
 /** May they WRITE to it? Department scope, plus the ticket-release gate. */
+/**
+ * [1.204.0] Who collected a printed report, as recorded or corrected: the patient, or someone else by name,
+ * and whether the receipt was shown. Validated once for both doors; a 400 in words.
+ */
+function collectionFail(status, message) {
+  const error = new Error(message);
+  error.statusCode = status;
+  return error;
+}
+function collectionEntry({ byPatient, name, receiptShown } = {}) {
+  if (typeof byPatient !== 'boolean') throw collectionFail(400, 'Say who collected the report: the patient, or someone else.');
+  const who = String(name ?? '').trim().replace(/\s+/g, ' ');
+  if (!byPatient && who.length < 2) throw collectionFail(400, 'Give the name of the person who collected the report.');
+  if (who.length > 120) throw collectionFail(400, 'Keep the name under 120 characters.');
+  if (typeof receiptShown !== 'boolean') throw collectionFail(400, 'Say whether the receipt was shown.');
+  return { byPatient, name: byPatient ? '' : who, receiptShown };
+}
+const sameCollection = (a, b) => a.byPatient === b.byPatient && a.receiptShown === b.receiptShown
+  && (a.byPatient || String(a.name).trim().toLowerCase() === String(b.name).trim().toLowerCase());
+const describeCollection = (e) => `${e.byPatient ? 'the patient' : e.name}, ${e.receiptShown ? 'receipt shown' : 'receipt NOT shown'}`;
+
 async function assertStaffOwnsVisitTest(requestingUser, visitTestId) {
   if (requestingUser.roles.includes('SuperAdmin') || requestingUser.roles.includes('Admin')) {
     return;
@@ -697,23 +718,16 @@ class ResultService {
    */
   async recordCollection({ visitTestId, byPatient, name, receiptShown }, requestingUser) {
     await assertStaffOwnsVisitTest(requestingUser, visitTestId);
-    const fail = (status, message) => {
-      const error = new Error(message);
-      error.statusCode = status;
-      return error;
-    };
-    if (typeof byPatient !== 'boolean') throw fail(400, 'Say who collected the report: the patient, or someone else.');
-    const who = String(name ?? '').trim().replace(/\s+/g, ' ');
-    if (!byPatient && who.length < 2) throw fail(400, 'Give the name of the person who collected the report.');
-    if (who.length > 120) throw fail(400, 'Keep the name under 120 characters.');
-    if (typeof receiptShown !== 'boolean') throw fail(400, 'Say whether the receipt was shown.');
+    const who = collectionEntry({ byPatient, name, receiptShown }).name;
     const result = await resultRepository.findLatestAuthorisedByVisitTestId(visitTestId);
-    if (!result) throw fail(409, 'This test has no released report, so there is nothing to hand over yet.');
-    if (result.collected_at) throw fail(409, 'This report is already recorded as collected.');
+    if (!result) throw collectionFail(409, 'This test has no released report, so there is nothing to hand over yet.');
+    // [1.204.0] Already recorded: a different hand-over is a correction, with a reason, never a second entry.
+    const already = 'This report is already recorded as collected. To change who collected it, correct the entry and say why.';
+    if (result.collected_at) throw collectionFail(409, already);
     const marked = await resultRepository.markCollected(result.id, {
       byPatient, name: who, receiptShown, by: requestingUser?.userId || null,
     });
-    if (!marked) throw fail(409, 'This report is already recorded as collected.');
+    if (!marked) throw collectionFail(409, already);
     const ownership = await resultRepository.findOwnershipInfoByVisitTestId(visitTestId);
     await auditService.log({
       actorId: requestingUser?.userId,
@@ -724,6 +738,57 @@ class ResultService {
         + `: collected by ${byPatient ? 'the patient' : who}${receiptShown ? ', receipt shown' : ', receipt NOT shown'}`,
     });
     return marked;
+  }
+
+  /**
+   * [1.204.0] Corrects who collected a printed report, with a typed reason. Whoever may release reports, in
+   * their own department. Never a silent overwrite:
+   *  - the request names the entry it corrects (`was`), and is refused (409) when the entry no longer says
+   *    that, because someone else corrected it after the dialog opened;
+   *  - the entry it replaces, who recorded it and the reason go to the Activity Log
+   *    (result.collection_corrected), in the same transaction as the change;
+   *  - the row keeps when it was handed over and who first recorded it, and is stamped corrected.
+   * A "correction" that changes nothing is refused (400).
+   */
+  async correctCollection({ visitTestId, byPatient, name, receiptShown, reason, was }, requestingUser) {
+    await assertStaffOwnsVisitTest(requestingUser, visitTestId);
+    const next = collectionEntry({ byPatient, name, receiptShown });
+    const why = String(reason ?? '').trim().replace(/\s+/g, ' ');
+    if (!why) throw collectionFail(400, 'Say why the entry is being corrected. It is kept in the Activity Log with the entry it replaces.');
+    if (why.length > 500) throw collectionFail(400, 'Keep the reason under 500 characters.');
+    if (!was || typeof was !== 'object') throw collectionFail(400, 'Say which entry is being corrected.');
+    const seen = collectionEntry(was);
+
+    const result = await resultRepository.findLatestAuthorisedByVisitTestId(visitTestId);
+    if (!result) throw collectionFail(409, 'This test has no released report, so there is nothing to correct.');
+    const ownership = await resultRepository.findOwnershipInfoByVisitTestId(visitTestId);
+    const report = `${ownership?.test_name || 'Report'} for ${ownership?.patient_first_name || ''} ${ownership?.patient_last_name || ''}`.trim();
+
+    return db.withTransaction(async () => {
+      const current = await resultRepository.lockCollection(result.id);
+      if (!current?.collected_at) {
+        throw collectionFail(409, 'Nobody is recorded as having collected this report yet. Record the collection instead.');
+      }
+      const now = { byPatient: current.collected_by_patient, name: current.collected_by_name || '', receiptShown: current.collected_receipt_shown };
+      if (!sameCollection(now, seen)) {
+        const error = collectionFail(409, `This entry was changed after you opened it. It now says: collected by ${describeCollection(now)}. Look at it again before correcting it.`);
+        error.details = { current: now };
+        throw error;
+      }
+      if (sameCollection(now, next)) throw collectionFail(400, 'That is what the entry already says. Change who collected it or whether the receipt was shown.');
+
+      const corrected = await resultRepository.correctCollection(result.id, { ...next, by: requestingUser?.userId || null });
+      await auditService.log({
+        actorId: requestingUser?.userId,
+        action: 'result.collection_corrected',
+        entityType: 'test_result',
+        entityId: result.id,
+        description: `${report}: who collected it corrected. `
+          + `Was: collected by ${describeCollection(now)}, recorded ${current.collected_at_text}${current.recorded_by_name ? ` by ${current.recorded_by_name}` : ''}. `
+          + `Now: collected by ${describeCollection(next)}. Reason: ${why}`,
+      });
+      return corrected;
+    });
   }
 
   async emailResult({ visitTestId }, requestingUser) {

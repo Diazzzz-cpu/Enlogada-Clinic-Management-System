@@ -149,6 +149,7 @@ node src/scripts/migrateTwoStepEnrolTicket.js    # [1.201.0] users.two_step_pend
 node src/scripts/migrateClinicAnswers.js         # [1.202.0] the clinic's answers: tests.result_minutes, last arrival 3:30, lead 20, share 80, ASAP, senior ID, report collection, packages Female (--rollback reverses it)
 node src/scripts/moveBookingsToWindows.js        # [1.202.0] again after the above: dry run, then --confirm moves a 3:00 PM booking into the 1:00-3:30 window
 node src/scripts/migrateRound2Fixes.js           # [1.203.0] patients.email_recorded_by/_at, adult_soon_notice_sent_at, adult_unlinked_at (--rollback reverses it)
+node src/scripts/migrateCollectionCorrection.js  # [1.204.0] test_results.collected_corrected_at/_by: who collected a report, corrected with a reason (--rollback drops them)
 
 # Clear accumulated E2E/fixture traffic, keeping reference data and seeded accounts.
 # Dry-run by default; --confirm actually deletes. Refuses to run under NODE_ENV=production.
@@ -1261,7 +1262,7 @@ and the bill was ₱3,214.40, since all five share six tests and a test is on a 
 
 **A record turning 18 is invited to its own account, where it can.** `[1.203.0]` 30 days before, the account is emailed (no name); on the day, once the record leaves, the system invites it at an address STAFF recorded (`patients.email_recorded_by`: the desk's registration, correction dialog or invitation; a patient's own edit clears it), never the account's or a staff address. Without one, the Desk's Today lists "Now 18, no account yet" and Patient Records marks the row. The Senior Citizen option in the booking dialog is always shown, disabled with its reason under 60 (`SENIOR_AGE`, one per side, held by a test). The no-result alert is one line for the whole clinic with the list under "Show".
 
-**Who collected a printed report is recorded.** `[1.202.0]` "We ask for the receipt... sign the log book": `POST /results/:visitTestId/collected` (`results:release`, once per version, `result.collected`), "Collected" on History. The senior citizen ID is on the record (`PUT /patients/:id/senior-id`) and pre-fills a Senior discount at the till and online. The Privacy page names the Data Protection Officer: the clinic's Administrator.
+**Who collected a printed report is recorded.** `[1.202.0]` "We ask for the receipt... sign the log book": `POST /results/:visitTestId/collected` (`results:release`, once per version, `result.collected`), "Collected" on History. `[1.204.0]` Corrected, never overwritten: `PUT` on the same path, the same people, a typed reason and `was` (the entry the dialog opened on: 409 if it changed meanwhile); the entry it replaces goes to the Activity Log (`result.collection_corrected`) and History marks it corrected. The senior citizen ID is on the record (`PUT /patients/:id/senior-id`) and pre-fills a Senior discount at the till and online. The Privacy page names the Data Protection Officer: the clinic's Administrator.
 
 **Packages are managed on Services Catalog, behind `tests:manage`.** `[1.47.0]` Deliberately the
 same permission that governs pricing a test, because a package IS a price — a separate one would

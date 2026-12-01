@@ -55,6 +55,8 @@ router.post('/:visitTestId/withdraw', verifyToken, authorizeStaff, authorizePerm
 router.post('/:visitTestId/email', verifyToken, authorizeStaff, authorizePermissions('results:release'), resultController.emailResult);
 // [1.202.0] Who collected the printed report, and that the receipt was shown: whoever may release it.
 router.post('/:visitTestId/collected', verifyToken, authorizeStaff, authorizePermissions('results:release'), resultController.recordCollection);
+// [1.204.0] Correcting that entry: the same people, a typed reason, the earlier entry kept in the Activity Log.
+router.put('/:visitTestId/collected', verifyToken, authorizeStaff, authorizePermissions('results:release'), resultController.correctCollection);
 
 // View patient result history (staff or client viewing own patient)
 router.get('/history/:patientId', verifyToken, authorizeRoles('SuperAdmin', 'Admin', 'Laboratory Staff', 'Xray Staff', 'Ultrasound Staff', 'Client'), authorizePermissions('results:read'), resultController.getPatientHistory);

@@ -1365,7 +1365,9 @@ async function main() {
         const booking = (await callMultipart('/appointments', {
           token: client,
           // The test goes with the booking: a booking with none is refused. [1.124.0]
-          fields: { patientId: profiles[0].id, scheduledDate: dateStr(slotDate), scheduledTime: slots[0], testIds: [labTest.id] },
+          // [1.193.0] A patient's booking carries the dialog's tick: be there by the time shown.
+          // Without it the booking is refused 400 and the demo patient had none.
+          fields: { patientId: profiles[0].id, scheduledDate: dateStr(slotDate), scheduledTime: slots[0], testIds: [labTest.id], arrivalAcknowledged: 'true' },
           files: {
             doctorRequest: {
               name: 'doctor-request.pdf',

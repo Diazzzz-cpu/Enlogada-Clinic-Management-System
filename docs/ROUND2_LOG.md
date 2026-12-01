@@ -107,6 +107,67 @@ Specs changed because the brief changed the rule they checked (none deleted, non
   17 files, then the last 10 (one photo-size test failed once inside its file and passed alone and with its
   whole file, 6/6: not reproduced). The run's teardown purged what it created.
 
-## Part B: four fixes
+## Part B: four fixes [1.203.0]
+
+Branch `round2-part-b`, started in a separate worktree while Part A's E2E ran, rebased onto main after Part A
+merged (clean). One migration, `migrateRound2Fixes.js` (backup before it: `enlogada-2026-12-01-0840.dump`).
+
+**B1, what already existed before building** (written first, as asked):
+- Visit History (front desk, `visits:read`): one row per VISIT in a date range: queue ticket, patient, visit
+  type, the tests as a list, status, date. No age or sex, no requesting doctor, no releaser, no collection, no
+  department filter, no print, no export.
+- The patient's file (`PatientFile`, for whoever cannot read results): one patient's finished visits and how
+  each test ended (Released <date>, Done <date>), on screen only.
+- Patient Records for results readers: one patient's released reports, each with View and Print (the report
+  itself, not a log line).
+- So nothing gave one line per test across patients, with the doctor, the releaser and the collection, or
+  printed or exported it. Built: the Logbook tab and "Visit history" from a patient's name (migrations.md
+  [1.203.0]).
+
+**B2** Senior Citizen: radio buttons (a dropdown cannot show a disabled choice's reason without opening);
+`SENIOR_AGE` in `lib/statutoryDiscount.js` and `utils/priority.js`, held together by a unit test. Tested in the
+browser both ways (discounts.spec.js) and at 320 px / 130% (phone-layout.spec.js). That phone test found a real
+bug: the dialog's step-2 footer did not wrap and "Submit Schedule Request" ran past the edge; fixed.
+
+**B3** `patients.email_recorded_by` did not exist: the code could not tell who recorded an address, so it is
+recorded from now on (registration at the desk, the correction dialog, an invitation read back at the desk;
+a patient's own edit clears it) and NOT backfilled: an address on file before today never triggers an automatic
+invitation (decision 11). The invitation is sent after the record leaves the account (an invitation needs a
+record with no account), which is the birthday when nothing is open.
+
+**B4** Redesigned with the enlogada-ui skill (C1): one line, counts per department, "Show" for the list.
+
+Decisions (continued):
+11. **Addresses recorded before today (B3).** Options: treat every address on file as staff-recorded; treat
+    none. Chosen: none (not backfilled). Why: an automatic email to an address nobody vouched for is the risk
+    the brief guards against. Change it: a one-off UPDATE setting `email_recorded_by` for records the clinic
+    vouches for.
+12. **Who may print one patient's Visit history (B1).** The brief gives print and export of the logbook to
+    Admin and Super Admin; for one patient's history it says only "and prints". Chosen: whoever may read that
+    patient's results may print it (logged); the whole logbook stays Admin and Super Admin. Change it:
+    `logbookService.recordOutput` and `PatientVisitHistory.jsx`.
+13. **The logbook's date is the visit's date** (the day the patient was here), not the release date; a test
+    is a line once performed (first authorised report, or an X-ray marked done). Change it:
+    `logbookRepository` LOGBOOK_FROM.
+### Part B result: FINISHED, merged into main
+- Backend unit 315/315; frontend unit 382/382; lint, fill roles, contrast clean; prose scan 0;
+  verifyRbacWiring all good. Schema comparison: 43 tables, 446 columns, 170 indexes, 412 constraints, zero
+  differences.
+- check:widths at 320, 360, 768, 1024, 1280: first 6 findings, one cause found by the new data in the queue
+  (the Desk's queue at 1280 px: a "Priority · Senior citizen" badge that never wrapped widened the ticket
+  column, pre-existing since [1.194.0], plus the longer "Pregnant (prenatal book seen)" button); both now wrap:
+  0 findings. FONT=130 at 320 and 360: 0 findings.
+- Full E2E (purged database): 920 passed, 2 failed, 23.7 min. Both were booking-atomicity's HMO bookings,
+  refused by the one-test-a-day guard because three UNPAID HMO-held bookings for the seeded patient Elena
+  Cabrera, made by Part A's 08:24 rerun, had survived that run's teardown. Removed with `e2eRemoveUnpaid.js`;
+  the spec then passed 15/15. The spec now prints the server's answer when a booking is refused (diagnostic
+  only, the assertion is unchanged).
+- Bug found and NOT fixed: an E2E rerun's teardown left three unpaid, HMO-held bookings on a seeded patient.
+  Not investigated further (it is the suite's purge, not the app); worth a look at `purgeE2eData.js` for
+  visits with an HMO claim.
+
+14. **The skill's path.** Claude Code's documentation (code.claude.com/docs/en/skills): project skills load
+    from `.claude/skills/<name>/SKILL.md` at the repository root. Written there and committed with Part B, so
+    it is on main before the UI branch is cut.
 
 ## Part C: the UI (branch round2-ui, not merged)

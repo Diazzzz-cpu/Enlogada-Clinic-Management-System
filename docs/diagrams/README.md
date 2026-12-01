@@ -75,6 +75,7 @@ Worth knowing before a panelist asks, because each one differs from the old figu
 - A mistake can be taken back: the desk **undoes a check-in** until a department has started, and a department **withdraws** a report on the wrong patient or file. A wrong figure is amended instead.
 - With **no test result uploaded** by the test's own result time after a patient joins the queue (1 to 3 hours, set per test; 60 minutes for a test without one), or 15 minutes before closing, the department, Admin and Super Admin are alerted until it is uploaded.
 - A department **records who collected a printed report** (once per version, corrected only with a reason), shown on its History and carried as the collection record on both DFD levels.
+- **No report is printed in the system**: the clinic prints its reports outside it. History views, downloads or emails a report, and Patient Records holds no results: an Admin opens the patient's file, a department sees the tests the patient had with it and when.
 - An Admin prints or exports the **Logbook** (one line per test performed), records staff **PRC licences**, and sets each department's **booking capacity** per arrival window. The Super Admin also reads the **Regulatory Reports**.
 - An HMO covering only part of a package ends its price, and each test goes back to its own price.
 - A walk-in's record reaches a portal account by **invitation**, never by the desk linking it.

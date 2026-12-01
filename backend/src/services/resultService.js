@@ -584,19 +584,20 @@ class ResultService {
   }
 
   /**
-   * What a staff member is about to print or download, for the audit entry. [1.108.0]
+   * What a staff member is about to download, for the audit entry. [1.108.0]
    *
-   * Viewing a report fetches the file, and that fetch was always logged. Printing it or saving it
-   * happens in the browser on the copy already fetched, so the server never heard of either: a
-   * report could leave the building on paper with nothing to say who sent it. The browser reports
-   * it here first. It cannot prove the page came out of the printer — a cancelled print dialog
-   * still counts — which is the honest limit of logging something a browser does.
+   * Viewing a report fetches the file, and that fetch was always logged. Saving it happens in the
+   * browser on the copy already fetched, so the server never heard of it: a report could leave the
+   * building with nothing to say who took it. The browser reports it here first.
+   *
+   * [1.206.0] 'print' is no longer a kind: the clinic prints its reports outside the system, and
+   * nothing in the app prints one any more. A request for it is refused like any unknown kind.
    *
    * Same department check as opening the file: nobody may log a copy of a report they may not read.
    */
   async describeReportCopy(visitTestId, kind, requestingUser) {
-    if (!['print', 'download'].includes(kind)) {
-      const error = new Error("kind must be 'print' or 'download'.");
+    if (kind !== 'download') {
+      const error = new Error("kind must be 'download'.");
       error.statusCode = 400;
       throw error;
     }

@@ -46,8 +46,8 @@ export default function ResultEntryDialog({ entry, patientHistory, category }) {
               {/* No generated certificate. [1.94.0] This used to render the clinic's own copy of
                   the report from typed findings and measurements; the released document is now the
                   file the clinic attached, so a second rendering of it here would be a letterhead
-                  wrapped around an empty box. The report is read and printed from the result, where
-                  the patient reads it too. */}
+                  wrapped around an empty box. The report is read from the result, where the patient
+                  reads it too; the clinic prints it outside the system [1.206.0]. */}
               <div className="rounded-xl border border-line bg-slate-50/70 p-3">
                 <p className="m-0 text-fine text-slate-600">
                   <span className="font-semibold text-slate-700">{entry.justReleased.file_original_name || 'The attached report'}</span>{' '}

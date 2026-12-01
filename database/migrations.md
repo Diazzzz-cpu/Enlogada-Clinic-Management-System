@@ -1,6 +1,8 @@
 # Database Migration & Schema History
 
-## [1.206.0] - 2026-12-01 (The Logbook offers a department only its own)
+## [1.207.0] - 2026-12-01 (The Logbook offers a department only its own)
+
+Numbered [1.206.0] in its own commit (8f592e7), which Steven's [1.206.0] below also took; renumbered on merging.
 
 No schema. A department's Logbook listed Laboratory, Ultrasound and X-Ray in its department picker. The server
 already refused another department (`logbookService` `scope`: 403 "You do not cover Ultrasound."), so nothing
@@ -9,6 +11,20 @@ leaked, but the list suggested it could. `LogbookPanel` now offers only the depa
 other choice. And the Logbook opens on the last 30 days instead of the month so far, which on the 1st was a
 single empty day. Printing and exporting stay Admin and Super Admin's. `round2-fixes.spec.js` holds both
 halves (the 403, the one option, no Print for the lab).
+## [1.206.0] - 2026-12-01 (No result printing for staff)
+
+No schema. The clinic prints its reports outside the system, so the app no longer prints one.
+
+- **Removed:** "Print Report" on a department's History (View Report, `ResultViewerDialog`), and "Print" in
+  the report viewer (`ResultDocument`), with its `autoPrint` prop. `ResultReport` is no longer a `.print-area`,
+  and index.css loses the `printing-report` scoping and `@page report` that existed only to print one result
+  (the page-break rules for every `.print-area` stay).
+- **`POST /results/:visitTestId/copies`** accepts `kind: 'download'` only; `'print'` is 400 like any unknown kind,
+  so no new `phi.read.result_print` line is written. Lines already in the Activity Log stay.
+- **Kept:** View, Open in new tab, Download, Email, the record of who collected a printed report and its correction.
+  Receipts, the cash count sheet, the A4 reports, the Logbook and Visit history still print.
+- Specs: `patient-records-final.spec.js` (opening and saving logged, a print copy refused, nothing logged as
+  printed), `borrowed-screen-actions.spec.js` (a released report and its attachment offer no Print).
 
 ## [1.205.0] - 2026-12-01 (Patient Records holds no test results)
 

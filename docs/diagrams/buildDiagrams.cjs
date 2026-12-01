@@ -376,9 +376,10 @@ const ADMIN_FLOW = {
         side: { l: 'Tests back to own prices', label: 'yes' } },
       { k: 'proc', l: 'Notify cashier and patient' }],
     [{ k: 'proc', l: 'Appointments' }, { k: 'proc', l: 'View bookings and moves' }],
-    // [1.203.0] The Logbook is printed and exported by Admin and Super Admin only.
-    [{ k: 'proc', l: 'Patient Records' }, { k: 'proc', l: 'Search, correct or archive' }, { k: 'proc', l: 'Invite or unlink portal access' }, { k: 'io', l: 'View or print a report' },
-      { k: 'io', l: 'Print or export the Logbook' }],
+    // [1.203.0] The Logbook is printed and exported by Admin and Super Admin only. [1.205.0] A name
+    // opens the patient's file (visits and tests, no results); [1.206.0] no report is printed here.
+    [{ k: 'proc', l: 'Patient Records' }, { k: 'proc', l: 'Search, correct or archive' }, { k: 'proc', l: 'Open patient file' },
+      { k: 'proc', l: 'Invite or unlink portal access' }, { k: 'io', l: 'Print or export the Logbook' }],
     [{ k: 'proc', l: 'Cashier Monitoring' }, { k: 'proc', l: 'Review takings and cash counts' }],
     // [1.184.0] PRC licences; [1.198.0] a lost phone is reset by someone else.
     [{ k: 'proc', l: 'Staff Accounts' }, { k: 'proc', l: 'Add or update staff' }, { k: 'proc', l: 'Record PRC licences' },
@@ -503,11 +504,13 @@ function departmentFlow(dept, formStep) {
           side: { l: 'Withdraw with a reason', label: 'yes', toEnd: true } },
         { k: 'dec', l: 'Wrong figure on the report?', mainLabel: 'no',
           side: { l: 'Release corrected report', label: 'yes' } },
-        { k: 'io', l: 'Print or email report' },
+        // [1.206.0] The clinic prints its reports outside the system: viewed, downloaded or emailed here.
+        { k: 'io', l: 'View or email report' },
         // [1.202.0] Who collected a printed report, once per version; corrected with a reason.
         { k: 'proc', l: 'Record who collected a report' }],
+      // [1.205.0] A department sees the tests the patient had with it, and when; no results.
       [{ k: 'proc', l: 'Patient Records' },
-        { k: 'proc', l: 'Open patient and results' }],
+        { k: 'proc', l: 'View tests and dates' }],
     ],
   };
 }
@@ -598,10 +601,12 @@ function useCase(spec) {
 // Every account signs in the same way, so every sheet shows the same way back in.
 const RESET = { from: 'Login', to: 'Reset Forgotten Password', kind: 'extend' };
 
-const departmentCases = (name, actor, worklist, upload, print) => ({
+// [1.206.0] A released report is viewed and downloaded from History, never printed: the clinic
+// prints its reports outside the system.
+const departmentCases = (name, actor, worklist, upload, download) => ({
   name, actor,
   cases: ['Login', 'View Today', 'Receive No-Upload Alert', worklist, upload, 'Release Result', 'Replace Released Report', 'Withdraw Released Report', 'Search Result History', 'Record Collection', 'View Patient Records', 'Logout'],
-  relations: [RESET, { from: 'Release Result', to: 'Email Result to Patient', kind: 'extend' }, { from: 'Search Result History', to: print, kind: 'extend' }],
+  relations: [RESET, { from: 'Release Result', to: 'Email Result to Patient', kind: 'extend' }, { from: 'Search Result History', to: download, kind: 'extend' }],
 });
 
 const USE_CASES = [
@@ -610,7 +615,7 @@ const USE_CASES = [
     relations: [RESET, { from: 'Manage Roles and Permissions', to: 'Record Change in Activity Log', kind: 'include' }, { from: 'Manage Services, Packages and Pricing', to: 'Manage HMO Providers', kind: 'extend' }, { from: 'Refund a Receipt', to: 'Email Patient and Mark Receipt', kind: 'include' }, { from: 'Generate Reports', to: 'Print or Export Report', kind: 'extend' }, { from: 'View Patient Feedback', to: 'Manage Feedback Questions', kind: 'extend' }] },
   { name: 'Admin', actor: 'Admin',
     cases: ['Login', 'View Today', 'Decide HMO Claims', 'Manage Staff Accounts', 'Manage Services, Packages and Pricing', 'Manage Clinic Schedule', 'View Appointments', 'Manage Patient Records', 'Archive and Restore Patient Records', 'Monitor Cashier Transactions', 'Receive No-Upload Alert', 'Generate Reports', 'View Patient Feedback', 'View Activity Log', 'Logout'],
-    relations: [RESET, { from: 'Decide HMO Claims', to: 'Reprice Part-Covered Package', kind: 'include' }, { from: 'Manage Services, Packages and Pricing', to: 'Manage HMO Providers', kind: 'extend' }, { from: 'Monitor Cashier Transactions', to: 'View Daily Cash Counts', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Print Records and Results', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Invite or Unlink Portal Access', kind: 'extend' }, { from: 'Generate Reports', to: 'Print or Export Report', kind: 'extend' }, { from: 'View Patient Feedback', to: 'Manage Feedback Questions', kind: 'extend' }] },
+    relations: [RESET, { from: 'Decide HMO Claims', to: 'Reprice Part-Covered Package', kind: 'include' }, { from: 'Manage Services, Packages and Pricing', to: 'Manage HMO Providers', kind: 'extend' }, { from: 'Monitor Cashier Transactions', to: 'View Daily Cash Counts', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Print Logbook and Visit History', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Invite or Unlink Portal Access', kind: 'extend' }, { from: 'Generate Reports', to: 'Print or Export Report', kind: 'extend' }, { from: 'View Patient Feedback', to: 'Manage Feedback Questions', kind: 'extend' }] },
   { name: 'Receptionist', actor: 'Receptionist',
     cases: ['Login', 'View Today', 'Find Patient or Booking', 'Verify QR Code', 'Check In Patient', 'Mark Priority', 'Undo Check-In', 'Register Walk-In', 'Assign Tests to a Visit', 'Raise HMO Claim', 'Reschedule Booking', 'View Patient Records', 'View Visit History', 'Logout'],
     relations: [RESET, { from: 'Check In Patient', to: 'Issue Queue Ticket', kind: 'include' }, { from: 'Register Walk-In', to: 'Create Patient Record', kind: 'include' }, { from: 'View Patient Records', to: 'Invite Patient to the Portal', kind: 'extend' }, { from: 'View Visit History', to: 'Record Paper Feedback', kind: 'extend' }] },
@@ -618,10 +623,10 @@ const USE_CASES = [
     cases: ['Login', 'View Today', 'Confirm Final Tests', 'Process Billing and Payment', 'Apply Statutory Discount', 'Withdraw HMO Claim', 'Review Online Payment Proof', 'View Transaction History', 'Count the Drawer', 'View Patient Records', 'Logout'],
     // [1.146.0] A Senior Citizen / PWD discount declared online is granted once its ID is checked.
     relations: [RESET, { from: 'Process Billing and Payment', to: 'Issue Receipt', kind: 'include' }, { from: 'Count the Drawer', to: 'Print Cash Count Sheet', kind: 'extend' }, { from: 'View Transaction History', to: 'Print Receipt Copy', kind: 'extend' }, { from: 'Review Online Payment Proof', to: 'Check Declared Senior/PWD ID', kind: 'extend' }] },
-  departmentCases('Laboratory Staff', 'Laboratory Staff', 'View Laboratory Worklist', 'Upload Laboratory Report', 'Print Laboratory Result'),
-  departmentCases('Ultrasound Staff', 'Ultrasound Staff', 'View Ultrasound Worklist', 'Upload Ultrasound Report', 'Print Ultrasound Result'),
+  departmentCases('Laboratory Staff', 'Laboratory Staff', 'View Laboratory Worklist', 'Upload Laboratory Report', 'Download Laboratory Report'),
+  departmentCases('Ultrasound Staff', 'Ultrasound Staff', 'View Ultrasound Worklist', 'Upload Ultrasound Report', 'Download Ultrasound Report'),
   // [1.143.0] X-ray uploads and releases its reports here again, as the other departments do.
-  departmentCases('Xray Staff', 'X-Ray Staff', 'View X-Ray Worklist', 'Upload X-Ray Report', 'Print X-Ray Result'),
+  departmentCases('Xray Staff', 'X-Ray Staff', 'View X-Ray Worklist', 'Upload X-Ray Report', 'Download X-Ray Report'),
   { name: 'Client Patient', actor: 'Client / Patient',
     // [1.146.0] An unpaid booking can be released by the patient, and a Senior / PWD discount declared.
     // [1.136.0] A walk-in's record reaches an account by invitation. [1.126.0] Anyone can check a report's code.
@@ -932,7 +937,8 @@ const DFD1 = [
         { ...P.deliver, in: ['Release authorisation', 'Collection record'], out: ['Released result'], stores: [{ id: 'D6', to: 'Save release, code, collection' }] },
         { ...P.withdraw, in: ['Withdrawal reason'], stores: [{ id: 'D6', to: 'Clear authorisation' }] },
         { ...P.notify, in: ['Email request'], stores: [{ id: 'D6', from: 'Report file' }] },
-        { ...P.records, out: ['Patient details'], stores: [{ id: 'D2', from: 'Patient details' }, { id: 'D6', from: 'Department results' }] },
+        // [1.205.0] Patient Records shows a department the tests the patient had with it, and when.
+        { ...P.records, out: ['Patient details'], stores: [{ id: 'D2', from: 'Patient details' }, { id: 'D6', from: 'Department tests and dates' }] },
         alert()],
     };
   }),

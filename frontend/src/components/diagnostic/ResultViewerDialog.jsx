@@ -1,8 +1,7 @@
 import React from 'react';
-import { printElement } from '../../lib/printArea';
 import VersionTimeline from './VersionTimeline';
 import useResultVersions from '../../hooks/useResultVersions';
-import { Eye, Paperclip, Printer } from 'lucide-react';
+import { Eye, Paperclip } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../ui/dialog';
 import ResultReport from '../ResultReport';
@@ -12,6 +11,9 @@ import ResultReport from '../ResultReport';
  *
  * Lifted out of DiagnosticDashboard, which rendered both worklist modes and four dialogs
  * from one 847-line file. The props are the hooks this piece reads.
+ *
+ * No Print Report [1.206.0]: the clinic prints its reports outside the system. View Attachment
+ * opens the file, which can be downloaded from there.
  */
 export default function ResultViewerDialog({ result, onOpenChange, onPreviewDocument }) {
   // Only fetched when there IS a history to fetch. A first issue is version 1 and its chain is one
@@ -57,21 +59,14 @@ export default function ResultViewerDialog({ result, onOpenChange, onPreviewDocu
             )}
           </ResultReport>
 
-          {/* What this report used to say, and why it changed. [1.63.0] OUTSIDE the printable
-              document: the handed-over copy is the current report, and printing superseded
-              findings alongside it is how somebody ends up acting on a value that was withdrawn. */}
+          {/* What this report used to say, and why it changed. [1.63.0] Kept apart from the
+              report itself: the handed-over copy is the current report, and showing superseded
+              findings inside it is how somebody ends up acting on a value that was withdrawn. */}
           <VersionTimeline
             versions={history.versions}
             loading={history.loading}
             error={history.error}
           />
-
-          <div className="flex justify-end pt-2 border-t border-line">
-            <Button onClick={() => printElement(null, 'printing-report')} variant="outline">
-              <Printer className="h-3.5 w-3.5" />
-              Print Report
-            </Button>
-          </div>
         </DialogContent>
       </Dialog>
   );

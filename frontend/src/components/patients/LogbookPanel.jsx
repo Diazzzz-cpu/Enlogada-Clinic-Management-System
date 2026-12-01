@@ -21,7 +21,7 @@ import api from '../../config/api';
 
 const PAGE_SIZE = 25;
 const DEPARTMENTS = [['Laboratory', 'Laboratory'], ['Ultrasound', 'Ultrasound'], ['Xray', 'X-Ray']];
-// [1.206.0] The last 30 days, not the month so far: on the 1st that was one empty day.
+// [1.207.0] The last 30 days, not the month so far: on the 1st that was one empty day.
 const monthAgo = () => daysAgoStr(29);
 
 /**
@@ -34,7 +34,7 @@ const monthAgo = () => daysAgoStr(29);
 export default function LogbookPanel() {
   const { hasRole, user } = useAuth();
   const canExport = hasRole('Admin') || hasRole('SuperAdmin');
-  // [1.206.0] Only the departments this person covers are offered (null: every one, Admin and Super
+  // [1.207.0] Only the departments this person covers are offered (null: every one, Admin and Super
   // Admin). The server already refuses any other (logbookService `scope`, 403); the list no longer offers it.
   const mine = user?.departments ?? null;
   const offered = DEPARTMENTS.filter(([value]) => mine === null || mine.includes(value));

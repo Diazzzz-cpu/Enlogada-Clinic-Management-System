@@ -129,7 +129,7 @@ test.describe('B1 the logbook', () => {
     await expect(page.getByTestId('logbook-line').first()).toBeVisible({ timeout: 15000 });
   });
 
-  // [1.206.0] A department is offered only its own department, and the server refuses another.
+  // [1.207.0] A department is offered only its own department, and the server refuses another.
   test('a department\'s Logbook offers only its own department', async ({ page }) => {
     const other = await ctx.get(`${API}/reports/logbook`, { headers: auth(lab), params: { from: today, to: today, department: 'Ultrasound' } });
     expect(other.status(), 'the server refuses a department the lab does not cover').toBe(403);

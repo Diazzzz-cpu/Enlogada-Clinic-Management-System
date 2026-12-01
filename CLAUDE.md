@@ -1036,12 +1036,18 @@ listed, and one line (`patient-file-open`) says it exists and that the Desk show
 And "Start a visit", which opens the Desk with the name in "Who's here?" (the `find` intent) rather
 than creating a visit, because the Desk refuses a second visit to someone already in today's queue
 ("Find at the Desk" for them). A permission, not a role list, so granting `results:read`
-to a cashier shows them results with no code change. **Printing and saving a report are logged**:
-they happen in the browser on a copy already fetched, so `ResultDocument` reports each to
-`POST /results/:visitTestId/copies` (`kind: print | download`) for staff, best-effort, before it
-happens. With the file fetch ("Opened…"), the Activity Log says who opened, printed or saved which
-report of which patient. A cancelled print dialog still counts; a browser cannot prove the page
-came out.
+to a cashier shows them results with no code change. **Saving a report is logged**: it happens in
+the browser on a copy already fetched, so `ResultDocument` reports it to
+`POST /results/:visitTestId/copies` (`kind: download`) for staff, best-effort, before it happens.
+With the file fetch ("Opened…"), the Activity Log says who opened or saved which report of which
+patient. `kind: print` is refused (400) since `[1.206.0]`: see "No result printing" below.
+
+**No result printing for staff.** `[1.206.0]` The clinic prints its reports outside the system. A
+department's History (View Report: `ResultViewerDialog`) and the report viewer (`ResultDocument`)
+offer View, Open in new tab and Download, never Print; `ResultReport` is not a `.print-area` and
+the `printing-report` / `@page report` print rules are gone. Email, the record of who collected a
+printed report and its correction stay. Receipts, the cash count sheet, the A4 reports, the
+Logbook and Visit history still print. Don't put a Print back on a result without asking.
 
 **`test_results` is versioned — always filter on `is_current`.** A test carries one row per version of its report (an amendment supersedes rather than overwrites; see [1.15.0]), ordered by `version`; `[1.166.0]` dropped the `superseded_by` self-reference. A `LEFT JOIN test_results` without `AND tr.is_current` repeats the parent row once per amendment and shows superseded findings beside live ones, and an `UPDATE … WHERE visit_test_id = $1` without it rewrites the history. `findVersionHistoryByVisitTestId` is the only intentional reader of superseded rows.
 
@@ -1267,7 +1273,7 @@ and the bill was ₱3,214.40, since all five share six tests and a test is on a 
 
 **Every package is a prenatal package.** `[1.202.0]` The clinic: "for pregnant patients only". All five are `sex_limit` Female; the Services page and the picker call them prenatal packages ("For pregnant patients. Bring your prenatal book."), and the Desk asks whether the prenatal book was seen when a visit with one is registered or checked in (`prenatal-book-question`; yes records her pregnant).
 
-**The logbook.** `[1.203.0]` Patient Records → Logbook: one line per test performed (first authorised report, or an X-ray marked done), server-paged, a department its own (`[1.206.0]` and only its own is offered in the picker; opens on the last 30 days) and Admin all; printed and exported (Excel, CSV) by Admin and Super Admin only, each `report.printed` / `report.exported`, and every copy says "From the clinic's own records. This is not an official DOH form." "Visit history" from a patient's name is the same lines for one patient. No findings and no file in it, ever.
+**The logbook.** `[1.203.0]` Patient Records → Logbook: one line per test performed (first authorised report, or an X-ray marked done), server-paged, a department its own (`[1.207.0]` and only its own is offered in the picker; opens on the last 30 days) and Admin all; printed and exported (Excel, CSV) by Admin and Super Admin only, each `report.printed` / `report.exported`, and every copy says "From the clinic's own records. This is not an official DOH form." "Visit history" from a patient's name is the same lines for one patient. No findings and no file in it, ever.
 
 **A record turning 18 is invited to its own account, where it can.** `[1.203.0]` 30 days before, the account is emailed (no name); on the day, once the record leaves, the system invites it at an address STAFF recorded (`patients.email_recorded_by`: the desk's registration, correction dialog or invitation; a patient's own edit clears it), never the account's or a staff address. Without one, the Desk's Today lists "Now 18, no account yet" and Patient Records marks the row. The Senior Citizen option in the booking dialog is always shown, disabled with its reason under 60 (`SENIOR_AGE`, one per side, held by a test). The no-result alert is one line for the whole clinic with the list under "Show".
 
@@ -1933,10 +1939,9 @@ Services Catalogue.
   the attachment row and, for a result typed before files were attached, its findings. The typed
   grids and the signature footer went with their tables. The clinic's copy and the patient's copy
   are the same document by requirement, so a second rendering can only agree with the first by
-  coincidence. Print through `lib/printReport.js`, never a bare `window.print()`: two mounted
-  `.print-area` elements print stacked on top of each other, and the diagnostic dashboard can hold
-  three at once. Every list a report opens from must carry what its header prints: the queries
-  select `patient_type_name`, birthdate and sex.
+  coincidence. It is shown, never printed `[1.206.0]`, so it carries no `.print-area`. Every list a
+  report opens from must carry what its header shows: the queries select `patient_type_name`,
+  birthdate and sex.
 - **Never add a second `<input type="file">` to the result entry dialog.** `[1.94.0]` This rule
   used to be about `<textarea>`, because `laboratory.spec.js` drove the findings box with a bare
   `page.locator('textarea')`. The textarea is gone and that spec now attaches the report with a

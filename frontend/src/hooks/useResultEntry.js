@@ -46,7 +46,7 @@ export function useResultEntry({ user, onOpened, onRecorded, onReleased } = {}) 
   const [releasing, setReleasing] = useState(false);
 
   /**
-   * Shown in place of the form straight after a release, so "Print Now" does not mean navigating
+   * Shown in place of the form straight after a release, so emailing it does not mean navigating
    * to History and finding the same result again.
    */
   const [justReleased, setJustReleased] = useState(null);

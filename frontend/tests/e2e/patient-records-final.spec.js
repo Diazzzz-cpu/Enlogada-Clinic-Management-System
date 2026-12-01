@@ -17,7 +17,9 @@ import { signInApi } from './helpers/twoStep.js';
  *     roster counted drafts as released, because it read `released_at`, which is stamped at save;
  *   - the front desk and the till see who a patient is and when they were here, and are sent no
  *     result counts at all;
- *   - opening a record, printing a report and saving one are each written to the Activity Log.
+ *   - opening a record and saving a report are each written to the Activity Log. [1.206.0] Printing
+ *     one is no longer something the app does (the clinic prints outside the system), so the
+ *     server refuses to log a "print" copy.
  *
  * [1.205.0] The SCREEN shows no results to anyone now (the file, or a department's tests and
  * dates); the API rules below still hold for the History screens and the portal, which read them.
@@ -136,7 +138,7 @@ test.describe('Patient Records: final results only', () => {
       expect(row, `${who} is sent no result count`).not.toHaveProperty('released_count');
       expect(row, `${who} is sent no report date`).not.toHaveProperty('last_released_at');
       expect((await records(token)).status(), `${who} cannot open results`).toBe(403);
-      const copy = await ctx.post(`${API}/results/${released.id}/copies`, { headers: auth(token), data: { kind: 'print' } });
+      const copy = await ctx.post(`${API}/results/${released.id}/copies`, { headers: auth(token), data: { kind: 'download' } });
       expect(copy.status(), `${who} cannot log a copy of a report`).toBe(403);
     }
   });
@@ -146,29 +148,30 @@ test.describe('Patient Records: final results only', () => {
     expect(rows, 'X-ray holds none of these laboratory results').toHaveLength(0);
   });
 
-  test('opening, printing and saving a report are each in the Activity Log', async () => {
+  test('opening and saving a report are each in the Activity Log, and printing is refused', async () => {
     const before = await latestActivityId();
 
     const opened = await ctx.get(`${API}/results/${released.id}/file`, {
       headers: auth(admin), params: { version: 'authorised' },
     });
     expect(opened.status()).toBe(200);
-    for (const kind of ['print', 'download']) {
-      const res = await ctx.post(`${API}/results/${released.id}/copies`, { headers: auth(admin), data: { kind } });
-      expect(res.status(), kind).toBe(204);
-    }
+    const saved = await ctx.post(`${API}/results/${released.id}/copies`, { headers: auth(admin), data: { kind: 'download' } });
+    expect(saved.status()).toBe(204);
+    // [1.206.0] The clinic prints its reports outside the system: 'print' is not a kind any more.
+    const printed = await ctx.post(`${API}/results/${released.id}/copies`, { headers: auth(admin), data: { kind: 'print' } });
+    expect(printed.status(), 'a print copy is refused').toBe(400);
     const bogus = await ctx.post(`${API}/results/${released.id}/copies`, { headers: auth(admin), data: { kind: 'fax' } });
     expect(bogus.status()).toBe(400);
 
     const mine = (await activitySince(before)).filter((e) => String(e.entity_id) === String(patient.id));
     const byAction = Object.fromEntries(mine.map((e) => [e.action, e]));
     expect(Object.keys(byAction)).toEqual(expect.arrayContaining([
-      'phi.read.result_file', 'phi.read.result_print', 'phi.read.result_download',
+      'phi.read.result_file', 'phi.read.result_download',
     ]));
+    expect(byAction, 'nothing is logged as printed').not.toHaveProperty(['phi.read.result_print']);
     expect(byAction['phi.read.result_file'].description).toMatch(/^Opened the /);
-    expect(byAction['phi.read.result_print'].description).toMatch(/^Printed the /);
-    expect(byAction['phi.read.result_print'].description).toContain(patient.last_name);
     expect(byAction['phi.read.result_download'].description).toMatch(/^Downloaded the /);
+    expect(byAction['phi.read.result_download'].description).toContain(patient.last_name);
   });
 
   // [1.205.0] Patient Records holds no results for anyone: the clinic keeps who the patient is, when

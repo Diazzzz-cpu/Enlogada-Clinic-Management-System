@@ -35,8 +35,8 @@ router.post('/:visitTestId', verifyToken, authorizeStaff, authorizePermissions('
 // department match or Client-owns-this-patient), never a public static path (PHI).
 router.get('/:visitTestId/file', verifyToken, resultController.downloadResultFile);
 
-// [1.108.0] Printing or saving a report happens in the browser, so the browser reports it here for
-// the audit log. Staff only: a patient's own copies are not logged, as with every other read of
+// [1.108.0] Saving a report happens in the browser, so the browser reports it here for the audit
+// log. [1.206.0] Download only: the clinic prints its reports outside the system. Staff only: a patient's own copies are not logged, as with every other read of
 // their own record.
 router.post('/:visitTestId/copies', verifyToken, authorizeStaff, authorizePermissions('results:read'), resultController.recordReportCopy);
 

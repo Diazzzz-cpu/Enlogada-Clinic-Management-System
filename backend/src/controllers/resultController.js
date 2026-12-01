@@ -151,8 +151,8 @@ class ResultController {
           actorId: req.user.userId,
           patientId,
           resource: 'result_file',
-          // "Opened": this fetch is what viewing does. Printing and saving the copy are logged
-          // separately, by recordReportCopy. [1.108.0]
+          // "Opened": this fetch is what viewing does. Saving the copy is logged separately, by
+          // recordReportCopy. [1.108.0] [1.206.0]
           description: `Opened the ${testName} report of ${patientName} (PT-${patientId})`,
         });
       }
@@ -267,8 +267,8 @@ class ResultController {
   }
 
   /**
-   * POST /results/:visitTestId/copies — a report was printed or saved. [1.108.0]
-   * See resultService.describeReportCopy for why the browser has to say so.
+   * POST /results/:visitTestId/copies — a report was saved. [1.108.0] Download only since
+   * [1.206.0]. See resultService.describeReportCopy for why the browser has to say so.
    */
   async recordReportCopy(req, res, next) {
     try {
@@ -278,8 +278,8 @@ class ResultController {
       await auditService.logPhiRead({
         actorId: req.user.userId,
         patientId,
-        resource: kind === 'print' ? 'result_print' : 'result_download',
-        description: `${kind === 'print' ? 'Printed' : 'Downloaded'} the ${testName} report of ${patientName} (PT-${patientId})`,
+        resource: 'result_download',
+        description: `Downloaded the ${testName} report of ${patientName} (PT-${patientId})`,
       });
       return res.status(204).end();
     } catch (err) {

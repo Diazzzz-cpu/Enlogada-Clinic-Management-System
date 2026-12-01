@@ -5,9 +5,8 @@ import EmptyState from './ui/empty-state';
 import { Skeleton } from './ui/skeleton';
 import api from '../config/api';
 import { useAuth } from '../contexts/AuthContext';
-import { printElement } from '../lib/printArea';
 import { canRenderPdfInline, previewKindFor } from '../lib/preview';
-import { FileText, Download, Printer, AlertCircle, ExternalLink } from 'lucide-react';
+import { FileText, Download, AlertCircle, ExternalLink } from 'lucide-react';
 
 /**
  * Viewing the attached report, rather than downloading it to find out what it says.
@@ -34,18 +33,21 @@ import { FileText, Download, Printer, AlertCircle, ExternalLink } from 'lucide-r
  * grey box for an unknown type is worse than one that admits it cannot show it.
  *
  * ── Every copy is logged [1.108.0] ─────────────────────────────────────────────────────────────
- * Opening the report fetches it, and the server logs that fetch. Printing it and saving it happen
- * here, on the copy already fetched, so for staff they are reported to POST /results/:id/copies
- * before they happen. Best-effort: a failed log never stops the print, because the report is
- * already on the screen in front of them and refusing to print it would protect nothing.
+ * Opening the report fetches it, and the server logs that fetch. Saving it happens here, on the
+ * copy already fetched, so for staff it is reported to POST /results/:id/copies before it
+ * happens. Best-effort: a failed log never stops the download.
+ *
+ * ── No Print [1.206.0] ─────────────────────────────────────────────────────────────────────────
+ * The clinic prints its reports outside the system, so this viewer offers View, Open in new tab
+ * and Download, and nothing that prints. (The browser's own PDF viewer still has its toolbar for
+ * staff; this is what the app offers, not a lock.)
  *
  * `authorisedOnly` asks for the report that went out rather than an amendment still being
- * written — what Patient Records shows. `autoPrint` prints as soon as the report has loaded, for
- * a Print button on a list.
+ * written.
  *
  * ── A patient views; they are not offered a download or a print [1.113.0] [1.115.0] ───────────
  * The clinic's choice: the original, sealed and printed, is handed over at the clinic, and a copy
- * is emailed on request. So for a Client there is no Download, no Print and no "Open in new tab" (a
+ * is emailed on request. So for a Client there is no Download and no "Open in new tab" (a
  * tab is a download one click later), and the PDF viewer's own toolbar is asked to hide
  * (`#toolbar=0`, honoured by Chrome and Edge). This is what the portal OFFERS, not a lock: a report
  * on someone's screen can still be kept by whoever is looking at it, which is why what they are
@@ -60,7 +62,7 @@ import { FileText, Download, Printer, AlertCircle, ExternalLink } from 'lucide-r
 
 const ResultDocument = ({
   open, onOpenChange, visitTestId, testName, patientName, fileName,
-  authorisedOnly = false, autoPrint = false,
+  authorisedOnly = false,
 }) => {
   const { hasRole } = useAuth();
   const isPatient = hasRole('Client');
@@ -69,9 +71,6 @@ const ResultDocument = ({
   // taking `state` as a dependency, which would re-run cleanup on every render and revoke a URL
   // the iframe is still displaying.
   const urlRef = useRef(null);
-  const imageRef = useRef(null);
-  // One automatic print per opening, however many times the frame reports that it loaded.
-  const autoPrintedRef = useRef(false);
 
   const revoke = useCallback(() => {
     if (urlRef.current) {
@@ -84,7 +83,6 @@ const ResultDocument = ({
     if (!open || !visitTestId) return undefined;
     let cancelled = false;
     setState({ status: 'loading', url: null, kind: null, error: '' });
-    autoPrintedRef.current = false;
 
     (async () => {
       try {
@@ -151,31 +149,6 @@ const ResultDocument = ({
     link.remove();
   };
 
-  // Printing an <iframe> means printing its document, not the page around it — so a PDF does not
-  // use the .print-area trick the rest of the app uses for printing a DOM subtree. An image does:
-  // printElement prints that one <img> on a page of its own. [1.108.0]
-  const printDocument = () => {
-    logCopy('print');
-    if (state.kind === 'image' && imageRef.current) {
-      printElement(imageRef.current);
-      return;
-    }
-    const frame = document.getElementById('result-document-frame');
-    if (frame?.contentWindow) frame.contentWindow.print();
-    else window.open(state.url, '_blank', 'noopener');
-  };
-
-  const canPrint = !isPatient && state.status === 'ready'
-    && (state.kind === 'image' || (state.kind === 'pdf' && canRenderPdfInline()));
-
-  // Called from the frame's or the image's onLoad: printing before the document has drawn prints
-  // a blank page. The short wait is for the PDF viewer, which reports load before it has painted.
-  const printIfAsked = () => {
-    if (!canPrint || !autoPrint || autoPrintedRef.current) return;
-    autoPrintedRef.current = true;
-    setTimeout(printDocument, 300);
-  };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl">
@@ -206,7 +179,6 @@ const ResultDocument = ({
                 id="result-document-frame"
                 title={`${testName || 'Diagnostic report'} preview`}
                 src={isPatient ? `${state.url}#toolbar=0&navpanes=0` : state.url}
-                onLoad={printIfAsked}
                 className="h-[60vh] w-full border-0 bg-white"
               />
             ) : (
@@ -239,10 +211,8 @@ const ResultDocument = ({
           {state.status === 'ready' && state.kind === 'image' && (
             <div className="flex h-[60vh] items-center justify-center overflow-auto bg-white p-4">
               <img
-                ref={imageRef}
                 src={state.url}
                 alt={`${testName || 'Diagnostic report'} preview`}
-                onLoad={printIfAsked}
                 className="max-h-full max-w-full object-contain"
               />
             </div>
@@ -266,19 +236,13 @@ const ResultDocument = ({
           )}
         </div>
 
-        {/* The clinic's own copies: open, print, save. A patient has none of the three. */}
+        {/* The clinic's own copies: open and save. A patient has neither. No Print [1.206.0]. */}
         {!isPatient && state.status === 'ready' && (
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button variant="outline" onClick={() => window.open(state.url, '_blank', 'noopener')}>
               <ExternalLink className="h-3.5 w-3.5" />
               Open in new tab
             </Button>
-            {canPrint && (
-              <Button variant="outline" onClick={printDocument}>
-                <Printer className="h-3.5 w-3.5" />
-                Print
-              </Button>
-            )}
             <Button onClick={download}>
               <Download className="h-3.5 w-3.5" />
               Download

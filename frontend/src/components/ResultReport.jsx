@@ -5,7 +5,7 @@ import { formatDate } from '../lib/date';
 import DateTime from './ui/date-time';
 
 /**
- * The clinical result document — one rendering, for every screen that prints one. [1.50.0]
+ * The clinical result document — one rendering, for every screen that shows one. [1.50.0]
  *
  * Three existed before this: the technician's just-released certificate, the staff read-back and
  * the patient's own copy. They had drifted into three different documents — two hardcoded the
@@ -22,6 +22,12 @@ import DateTime from './ui/date-time';
  * letterhead and the patient's header around the report: the attachment row the caller passes in,
  * and the typed findings of a result recorded before reports were attached, which still has to
  * read as what it was.
+ *
+ * ── Shown, never printed [1.206.0] ─────────────────────────────────────────────────────────────
+ *
+ * The clinic prints its reports outside the system, so this is no longer a `.print-area`: nothing
+ * prints it, and leaving the class on would make it a candidate for `printElement()`'s fallback on
+ * whatever screen it happens to be mounted under.
  */
 
 /** The header block, identical on every form the clinic issues. */
@@ -84,7 +90,7 @@ export default function ResultReport({
   // render as what they were. [1.53.0]
   const isUltrasound = result.category_name === 'Ultrasound' || result.category_name === '2D Echo';
   return (
-    <div className="paper print-area print-active space-y-3 bg-white p-1">
+    <div className="paper space-y-3 bg-white p-1">
       <Letterhead
         clinic={CLINIC}
         title={isUltrasound ? 'Ultrasound Report' : 'Diagnostic Examination Report'}

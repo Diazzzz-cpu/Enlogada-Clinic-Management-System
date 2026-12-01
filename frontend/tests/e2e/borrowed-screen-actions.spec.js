@@ -258,6 +258,24 @@ test.describe('An Admin reads the diagnostic screens without being offered what 
     await expect(report.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
   });
 
+  // [1.206.0] The clinic prints its reports outside the system. The report and its attachment are
+  // viewed and downloaded here, and nothing on either offers to print.
+  test('a released report is viewed and downloaded, and nothing offers to print it', async ({ page }) => {
+    await signIn(page, 'lab@enlogada.com');
+    const row = await openAndFind(page, 'Laboratory History');
+    await row.getByRole('button', { name: /View Report/ }).click();
+
+    const viewer = page.getByRole('dialog', { name: 'Diagnostic Report' });
+    await expect(viewer).toBeVisible();
+    await expect(viewer.getByRole('button', { name: /Print/ })).toHaveCount(0);
+
+    await viewer.getByRole('button', { name: 'View Attachment' }).click();
+    const doc = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Download' }) });
+    // Two in a browser with no inline PDF viewer (its fallback panel has one); the footer's is last.
+    await expect(doc.getByRole('button', { name: 'Download' }).last()).toBeVisible({ timeout: 20000 });
+    await expect(doc.getByRole('button', { name: /Print/ })).toHaveCount(0);
+  });
+
   test('the actions an Admin is not offered are the ones the API refuses', async () => {
     const H = { Authorization: `Bearer ${await tokenOf(ADMIN)}` };
     expect((await ctx.post(`${API}/results/${onWorklist}`, {

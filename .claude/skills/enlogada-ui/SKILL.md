@@ -71,3 +71,5 @@ list), `Dialog` / `ConfirmDialog`, `DataBadge` (`variant="queue"` for every tick
 4. `python scripts/prose_scan.py frontend/src`: 0.
 5. `npx vitest run tests/unit --pool=vmThreads` (includes `paperLabels.test.js`).
 6. Look at the screen in light AND dark, at 360 and 1280.
+7. Look at it WITH REAL DATA: a priority badge, a long name, an HMO claim. The Desk overflowed 1280 px only
+   once a senior patient was in the queue (`frontend/scripts/screenshotScreens.mjs` photographs every screen).

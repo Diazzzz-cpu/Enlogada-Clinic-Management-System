@@ -48,6 +48,10 @@ folder (not this run's; left alone).
     Change it: add `--pool=vmThreads` to `test:unit`, or run Node 24.
 
 ## Commands refused or blocked
+- Part C: `rm -f docs/round2-ui/palettes/*` (clearing the first palette photographs before re-shooting them) was
+  refused by a built-in safety check (a removal target it could not resolve). Not retried or worked round; the
+  re-shoot writes the same file names, so the old images were overwritten instead of deleted. Nothing else
+  refused. No push, no amend, no force; `migrateDb.js` never run; no `.env` read.
 
 ## Part A: the clinic's answers [1.202.0]
 
@@ -171,3 +175,108 @@ Decisions (continued):
     it is on main before the UI branch is cut.
 
 ## Part C: the UI (branch round2-ui, not merged)
+
+Branch `round2-ui`, cut from Part B and rebased onto main after Parts A and B merged (main d2048e2). The skill
+(C1) went to main with Part B, before the branch was rebased onto it.
+
+- **C1 skill** `.claude/skills/enlogada-ui/SKILL.md` (path from Claude Code's documentation, decision 14). Where it
+  helped: B4's banner (one line, fixed height on a phone, no truncated names), the wording pass (sentence case,
+  "never successfully", one name per thing), and the finishing checklist, which found the Desk's 1280 px overflow.
+  Where it was wrong or short: it says "no px font sizes" but not that a long word (an email address) needs
+  `[overflow-wrap:anywhere]` at 320 px with large text; that bit the Privacy page and is now in the skill's phone
+  rules. It also cannot see data-dependent layout: the Desk's overflow only appeared with a senior patient in
+  the queue, so "photograph with real data" belongs in its checklist.
+- **C2 audit** `docs/round2-ui/AUDIT.md`: 152 views (76 per theme) photographed and inventoried; ranked worst first:
+  Desk, Super Admin, Patient Records, Today, worklists, Billing Queue, portal Home, then the rest.
+- **C3 colour** three token sets in `index.css` (sage default, teal, azure), one line in `index.html`; contrast
+  464 pairs / 0 violations; `checkChartPair.js` (new, in `npm run lint`) passes all three; charts read tokens.
+- **C4 wording** labels renamed old → new in `docs/round2-ui/README.md`; paper labels changed: "Log out" →
+  "Sign out", "View Report" → "View report" (each the same thing as another label); `paperLabels.test.js` changed
+  with them. Every data-testid kept. Specs following a rename: today.spec ("Collected today"), failure-states
+  (the same), borrowed-screen-actions and xray-reports (case-insensitive "View report").
+- **C5 structure** the five worst screens restructured (README); sidebar not regrouped (no evidence anyone could
+  not find a screen); the rest in `PROPOSALS.md`.
+- **C6** `docs/round2-ui/before/`, `after/` (1280 and 360, light and dark) and `palettes/` (Today, Desk, portal Home,
+  booking dialog in each direction), with README.md.
+- Found while photographing, fixed on main: Today's department table said "Not set" before anything was released
+  (d2048e2).
+
+### Part C result: FINISHED on its branch, NOT merged (as asked)
+- Frontend unit 380/380 (382 less the two paper labels renamed); backend unit 315/315 (unchanged); lint, fill
+  roles, contrast (464 pairs, every palette) and chart pairs clean; prose scan 0; verifyRbacWiring all good (no
+  backend change). Schema: no change, the same 43 / 446 / 170 / 412 as main.
+- check:widths at 320, 360, 768, 1024, 1280: 0 findings; FONT=130 at 320 and 360: 0 findings.
+- Full E2E (purged database): 921 passed, 1 failed, 23.3 min. The one: phone-layout found the Desk's tests cell
+  by its old card label ("Assigned Tests", now "Tests"); the selector follows the rename, and the test passes.
+- Specs changed with a rename (C4, C5): today.spec and failure-states ("Collected today"), borrowed-screen-actions
+  and xray-reports ("View report", case-insensitive), phone-layout (the "Tests" cell); unit: paperLabels.
+
+
+## Final report
+
+### 1. Needed me (where I would have stopped; what I chose; how to change it)
+Decisions 1-14 above, in short:
+1. `TURNAROUND_TARGETS=off` still judges tests that have their own result time (`overdueResultService`).
+2. "Be there by" for the 1:00 PM window is 12:40 PM, in the lunch gap; the day's opening is the only floor
+   (`arrivalWindowService.arrivalFor`: pass `lunchEnd` for afternoon windows to change it).
+3. The "short last piece joins" rule also merges an override's sliver (`windowsForDay`).
+4. Who collected a report: new columns, recorded once by whoever may release (`resultService.recordCollection`).
+5. The prenatal-book question at walk-in registration asks, it does not block (`WalkInRegistration.jsx`).
+6. ASAP: removal needs any reason; not offered on a visit already a priority; `visits:create` (`visitService.setAsap`).
+7. "Estimated time (minutes)" renamed "Time in the room (minutes)" (`ServiceFormDialog.jsx`).
+8. The senior ID pre-fills only an empty ID box and decides nothing about priority.
+9. Every spec booking sends the tick (`helpers/booking.js`).
+10. Frontend unit tests need `--pool=vmThreads` on this PC's Node 25.9 (or run Node 24).
+11. Addresses recorded before today never trigger an automatic invitation at 18 (no backfill).
+12. One patient's Visit history prints for whoever may read it; the whole logbook for Admin and Super Admin.
+13. The logbook's date is the visit's date (`logbookRepository`).
+14. The skill's path: `.claude/skills/enlogada-ui/SKILL.md`, from Claude Code's documentation.
+Also: the colour default is sage (one line in `frontend/index.html`); the sidebar was not regrouped.
+
+### 2. Commands refused or blocked
+One: `rm -f docs/round2-ui/palettes/*`, refused by a safety check; not retried (overwritten instead).
+
+### 3. Each part
+- A [1.202.0]: FINISHED, merged. Unit 315 + 379; E2E 878 passed / 35 failed, all 35 fixed and passing on rerun.
+- B [1.203.0]: FINISHED, merged. Unit 315 + 382; E2E 920 passed / 2 failed (stale leftovers), then 15/15.
+- C: FINISHED on `round2-ui`, NOT merged. Unit 315 + 380; E2E 921 passed / 1 failed, fixed and passing.
+
+### 4. Still failing, and bugs found and not fixed
+- No test is known to fail on main or on round2-ui.
+- Not fixed: an E2E rerun's teardown left three unpaid HMO-held bookings on the seeded patient Elena Cabrera
+  (removed by hand; worth a look at `purgeE2eData.js` for HMO-claimed visits).
+- Not fixed (environment): `npm run test:unit` fails under Node 25.9 with the default vitest pool.
+
+### 5. For the paper
+- Labels renamed (paper labels): "Log out" -> "Sign out" (E.3); "View Report" -> "View report" (E.4, E.7). Others
+  (not in the paper): see `docs/round2-ui/README.md` (on round2-ui only; nothing renamed on main except "Time in
+  the room (minutes)" and "Prenatal packages", neither a paper label).
+- Counts, main and round2-ui alike: 43 tables, 446 columns, 170 indexes, 412 constraints.
+- Diagrams to regenerate (`docs/diagrams/buildDiagrams.cjs`): the ERD (new columns on tests, patients,
+  patient_visits, appointments, test_results); the patient's booking flowchart (the tick, "be there by"); the
+  receptionist's (ASAP, prenatal book, after 3:30 PM); the department's (Collected, the alert line); the admin's
+  (Logbook); DFD level 1 (the logbook as an output). The architecture figure needs nothing new (no route file or
+  job was added).
+- Paper parts touched: the User's Guide (E.3 Sign out; E.4 booking tick, Senior radio, prenatal packages; E.5 Desk:
+  ASAP, Pregnant (prenatal book seen), the 3:30 PM note; E.7 Collected, View report, the alert line; E.8 Patient
+  Records → Logbook, Services Catalog "Result ready in"); the features chapter (arrival windows and "be there by",
+  priority/ASAP, result times, the logbook, an account at 18); the data dictionary; the test chapter (new specs
+  clinic-answers and round2-fixes).
+
+### 6. What Steven runs after pulling main
+```bash
+cd backend
+node src/scripts/backupNow.js
+node src/scripts/migrateClinicAnswers.js
+node src/scripts/moveBookingsToWindows.js            # dry run: lists bookings at 3:00 PM
+node src/scripts/moveBookingsToWindows.js --confirm  # moves them into 1:00-3:30
+node src/scripts/migrateRound2Fixes.js
+```
+Then restart both servers. No new dependency, no new permission (`setupRbac.js` not needed).
+
+### 7. The UI branch
+- Open it: `git checkout round2-ui`, run the app as usual; read `docs/round2-ui/README.md` (pictures in
+  `before/`, `after/`, `palettes/`).
+- Default colour direction: **sage**. The line that switches it: `frontend/index.html`,
+  `<html lang="en" data-palette="sage">` (or `teal`, `azure`).
+- Merge it if approved: `git checkout main && git merge --no-ff round2-ui`

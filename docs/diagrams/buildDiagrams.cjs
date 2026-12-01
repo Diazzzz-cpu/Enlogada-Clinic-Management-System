@@ -159,13 +159,24 @@ function flowchart(spec) {
     p.edge(start, landing);
   } else {
     const gate = p.node('Access Granted?', headX - 85, 194, 170, 80, S.dec);
-    landing = p.node(spec.landing, headX - NODE_W / 2, 310, NODE_W, NODE_H, S.proc);
     p.edge(start, gate);
-    p.edge(gate, landing, 'yes');
+    // [1.198.0] A role that signs in in two steps types the authenticator code before Today. It
+    // belongs in the header, between the gate and the landing screen, because it is part of
+    // signing in, not a screen of its own.
+    if (spec.twoStep) {
+      const code = p.node(spec.twoStep, headX - NODE_W / 2, 310, NODE_W, NODE_H, S.proc);
+      p.edge(gate, code, 'yes');
+      landing = p.node(spec.landing, headX - NODE_W / 2, 310 + NODE_H + V_GAP, NODE_W, NODE_H, S.proc);
+      p.edge(code, landing);
+    } else {
+      landing = p.node(spec.landing, headX - NODE_W / 2, 310, NODE_W, NODE_H, S.proc);
+      p.edge(gate, landing, 'yes');
+    }
     forgotPasswordLoop(p, start, gate, S.term);
   }
 
-  const topY = 440;
+  // The columns start below the landing screen and its bus, wherever the header ends.
+  const topY = Math.max(440, landing.y + landing.h + 64);
   let lowest = topY;
   const lastOfColumn = [];
   const firstOfColumn = [];
@@ -323,12 +334,19 @@ function flowchart(spec) {
   return p;
 }
 
+// The step a two-step role takes between the password and Today [1.198.0]. Receptionist and
+// Cashier are off by default, so their charts go straight to Today.
+const TWO_STEP = 'Enter 6-digit authenticator code';
+
 // A Super Admin also reaches every Admin screen; this chart draws what only they do, plus the
 // screens they run. A refund is theirs by role, never on a receipt they took themselves [1.155.0].
+// Which roles sign in in two steps is a switch on Who Sees What (TwoStepRolesPanel), so the step
+// sits in that column rather than beside the cash drawer on Payment Methods, where it is not.
 const SUPER_ADMIN_FLOW = {
-  name: 'Super Admin', actor: 'Super Admin', landing: 'Today',
+  name: 'Super Admin', actor: 'Super Admin', landing: 'Today', twoStep: TWO_STEP,
   columns: [
-    [{ k: 'proc', l: 'Who Sees What' }, { k: 'proc', l: 'Edit role access' }, { k: 'proc', l: 'Review changes and save' }],
+    [{ k: 'proc', l: 'Who Sees What' }, { k: 'proc', l: 'Edit role access' }, { k: 'proc', l: 'Choose roles for two-step sign-in' },
+      { k: 'proc', l: 'Review changes and save' }],
     [{ k: 'proc', l: 'One Person' }, { k: 'proc', l: 'Grant or revoke access' }, { k: 'proc', l: 'Change is audited' }],
     [{ k: 'proc', l: 'Staff and Elevated Accounts' }, { k: 'proc', l: 'Add or deactivate accounts' }],
     [{ k: 'proc', l: 'Services Catalog' }, { k: 'proc', l: 'Edit tests, prices and packages' }, { k: 'proc', l: 'Add or edit HMO providers' }],
@@ -336,7 +354,8 @@ const SUPER_ADMIN_FLOW = {
     [{ k: 'proc', l: 'Transaction History' }, { k: 'proc', l: 'Open a receipt' }, { k: 'proc', l: 'Refund: pick case and tests' },
       { k: 'proc', l: 'Record reason and money back' }, { k: 'proc', l: 'Patient emailed, receipt marked' }],
     [{ k: 'proc', l: 'Clinic Schedule' }, { k: 'proc', l: 'Set hours and closures' }, { k: 'proc', l: 'Affected patients emailed' }],
-    [{ k: 'proc', l: 'Reports' }, { k: 'proc', l: 'Generate report' }, { k: 'io', l: 'Print A4 or export Excel' }],
+    // [1.197.0] Regulatory Reports is Super Admin's by role.
+    [{ k: 'proc', l: 'Reports' }, { k: 'proc', l: 'Generate reports, incl. Regulatory' }, { k: 'io', l: 'Print A4 or export Excel' }],
     [{ k: 'proc', l: 'Patient Feedback' }, { k: 'proc', l: 'Manage survey questions' }, { k: 'proc', l: 'Review visit feedback' }],
     [{ k: 'proc', l: 'Activity Log' }, { k: 'proc', l: 'Review audit trail' }],
   ],
@@ -345,7 +364,7 @@ const SUPER_ADMIN_FLOW = {
 // A package part-covered by an HMO goes back to each test's own price [1.159.0], whichever way the
 // lines were decided, so the check comes after both branches have rejoined.
 const ADMIN_FLOW = {
-  name: 'Admin', actor: 'Admin', landing: 'Today',
+  name: 'Admin', actor: 'Admin', landing: 'Today', twoStep: TWO_STEP,
   columns: [
     [{ k: 'proc', l: 'Service Requests' }, { k: 'proc', l: 'Open HMO claim and deadline' },
       { k: 'dec', l: 'Approve the claim?', mainLabel: 'yes',
@@ -355,11 +374,17 @@ const ADMIN_FLOW = {
         side: { l: 'Tests back to own prices', label: 'yes' } },
       { k: 'proc', l: 'Notify cashier and patient' }],
     [{ k: 'proc', l: 'Appointments' }, { k: 'proc', l: 'View bookings and moves' }],
-    [{ k: 'proc', l: 'Patient Records' }, { k: 'proc', l: 'Search, correct or archive' }, { k: 'proc', l: 'Invite or unlink portal access' }, { k: 'io', l: 'View or print a report' }],
+    // [1.203.0] The Logbook is printed and exported by Admin and Super Admin only.
+    [{ k: 'proc', l: 'Patient Records' }, { k: 'proc', l: 'Search, correct or archive' }, { k: 'proc', l: 'Invite or unlink portal access' }, { k: 'io', l: 'View or print a report' },
+      { k: 'io', l: 'Print or export the Logbook' }],
     [{ k: 'proc', l: 'Cashier Monitoring' }, { k: 'proc', l: 'Review takings and cash counts' }],
-    [{ k: 'proc', l: 'Staff Accounts' }, { k: 'proc', l: 'Add or update staff' }],
+    // [1.184.0] PRC licences; [1.198.0] a lost phone is reset by someone else.
+    [{ k: 'proc', l: 'Staff Accounts' }, { k: 'proc', l: 'Add or update staff' }, { k: 'proc', l: 'Record PRC licences' },
+      { k: 'proc', l: 'Reset a lost two-step sign-in' }],
     [{ k: 'proc', l: 'Services Catalog' }, { k: 'proc', l: 'Edit tests, prices and packages' }, { k: 'proc', l: 'Add or edit HMO providers' }],
-    [{ k: 'proc', l: 'Clinic Schedule' }, { k: 'proc', l: 'Set hours and closures' }, { k: 'proc', l: 'Affected patients emailed' }],
+    // [1.192.0] Each department's booking minutes per arrival window.
+    [{ k: 'proc', l: 'Clinic Schedule' }, { k: 'proc', l: 'Set hours and closures' }, { k: 'proc', l: 'Set department booking capacity' },
+      { k: 'proc', l: 'Affected patients emailed' }],
     [{ k: 'proc', l: 'Reports' }, { k: 'proc', l: 'Generate report' }, { k: 'io', l: 'Print A4 or export Excel' }],
     [{ k: 'proc', l: 'Patient Feedback' }, { k: 'proc', l: 'Manage survey questions' }, { k: 'proc', l: 'Review visit feedback' }],
     [{ k: 'proc', l: 'Activity Log' }, { k: 'proc', l: 'Review audit trail' }],
@@ -387,6 +412,10 @@ const RECEPTIONIST_FLOW = {
         side: { l: 'Pick tests, start walk-in visit', label: 'no', mergeTo: 2 } },
       { k: 'proc', l: 'Confirm tests, check in' },
       { k: 'io', l: 'Issue queue ticket' },
+      // [1.194.0] [1.202.0] Stamped when the visit joins the queue: next as soon as the department
+      // is free. Pregnant needs the prenatal book seen; ASAP needs a reason.
+      { k: 'dec', l: 'Senior, PWD, pregnant or ASAP?', mainLabel: 'no',
+        side: { l: 'Placed ahead (book seen/reason)', label: 'yes' } },
       // Until a department has started [1.156.0]: the ticket goes, and the booking returns to its date.
       { k: 'dec', l: 'Checked in by mistake?', mainLabel: 'no',
         side: { l: 'Undo check-in with a reason', label: 'yes', toEnd: true } },
@@ -447,15 +476,16 @@ const CASHIER_FLOW = {
 // digital copy in the patient's portal; emailing is an optional step after release or from History.
 function departmentFlow(dept, formStep) {
   return {
-    name: dept, actor: `${dept} Staff`, landing: 'Today',
+    name: dept, actor: `${dept} Staff`, landing: 'Today', twoStep: TWO_STEP,
     columns: [
       [{ k: 'proc', l: `${dept} Worklist` },
         { k: 'proc', l: 'Open a released ticket' },
         { k: 'proc', l: 'Perform the test' },
-        // [1.163.0] 60 minutes from joining the queue, or 15 minutes before closing, then the
-        // department, Admin and SuperAdmin are alerted until the file is uploaded.
-        { k: 'dec', l: 'Uploaded by 60 min or closing?', mainLabel: 'yes',
-          side: { l: 'Alert staff and Admin', label: 'no' } },
+        // [1.163.0] [1.202.0] No report by the test's own result time (tests.result_minutes) from
+        // joining the queue, or 15 minutes before closing: the department, Admin and SuperAdmin
+        // are alerted until the file is uploaded.
+        { k: 'dec', l: 'Report by result time or closing?', mainLabel: 'yes',
+          side: { l: 'No-report alert to staff, Admin', label: 'no' } },
         { k: 'io', l: formStep },
         { k: 'dec', l: 'Ready to release?', mainLabel: 'yes',
           side: { l: 'Save for later', label: 'no', toEnd: true } },
@@ -471,7 +501,9 @@ function departmentFlow(dept, formStep) {
           side: { l: 'Withdraw with a reason', label: 'yes', toEnd: true } },
         { k: 'dec', l: 'Wrong figure on the report?', mainLabel: 'no',
           side: { l: 'Release corrected report', label: 'yes' } },
-        { k: 'io', l: 'Print or email report' }],
+        { k: 'io', l: 'Print or email report' },
+        // [1.202.0] Who collected a printed report, once per version; corrected with a reason.
+        { k: 'proc', l: 'Record who collected a report' }],
       [{ k: 'proc', l: 'Patient Records' },
         { k: 'proc', l: 'Open patient and results' }],
     ],
@@ -490,28 +522,37 @@ const CLIENT_FLOW = {
       { k: 'dec', l: 'Have an account?', mainLabel: 'yes', side: { l: 'Register, agree, verify code', label: 'no', mergeTo: 3 } },
       { k: 'proc', l: 'Login' },
       { k: 'dec', l: 'Access Granted?', mainLabel: 'yes', forgot: true },
-      { k: 'proc', l: 'Choose patient profile' },
+      // [1.187.0] One adult per account: its owner, and children under 18.
+      { k: 'proc', l: 'Choose self or a child under 18' },
       { k: 'dec', l: 'Online booking open?', mainLabel: 'yes', side: { l: 'Told that booking is closed', label: 'no', toEnd: true } },
-      { k: 'proc', l: 'Pick date, time and tests' },
+      // [1.183.0] [1.185.0] A test or package for one sex only is not offered to the other.
+      { k: 'proc', l: "Tests shown for patient's sex only" },
+      // [1.192.0] A booking is for a two-hour arrival window, not a time.
+      { k: 'proc', l: 'Pick date, arrival window, tests' },
       { k: 'dec', l: 'Senior or PWD?', mainLabel: 'no', side: { l: 'Declare discount with ID photo', label: 'yes' } },
       { k: 'dec', l: 'HMO patient?', mainLabel: 'no', side: { l: 'Attach HMO card and request', label: 'yes' } },
+      // [1.193.0] The dialog's tick, arrivalAcknowledged: be there by the time shown.
+      { k: 'proc', l: 'Tick: be there by the time shown' },
       { k: 'proc', l: 'Confirm booking' }],
-    // Payment first [1.123.0] [1.132.0]: a self-pay booking holds its slot for the payment window,
-    // an HMO booking until its start while the claim waits; neither paid nor approved in time,
-    // the slot is released and the patient emailed. They may release it sooner themselves [1.146.0].
+    // Payment first [1.123.0] [1.132.0]: a self-pay booking holds its place in the window for the
+    // payment window, an HMO booking until its start while the claim waits; neither paid nor
+    // approved in time, the place is released and the patient emailed. They may release it
+    // sooner themselves [1.146.0].
     [{ k: 'io', l: 'Get reference and email' },
       { k: 'dec', l: 'Keep the booking?', mainLabel: 'yes', side: { l: 'Release unpaid booking', label: 'no', toEnd: true } },
       { k: 'dec', l: 'Self-pay booking?', mainLabel: 'yes', side: { l: 'Wait for HMO decision', label: 'no', mergeTo: 2 } },
       { k: 'io', l: 'Confirm tests, pay, upload proof' },
       { k: 'dec', l: 'Paid or approved in time?', mainLabel: 'yes',
-        side: { l: 'Slot released, emailed', label: 'no', toEnd: 'down' } },
+        side: { l: 'Window place released, emailed', label: 'no', toEnd: 'down' } },
       { k: 'io', l: 'Get QR booking pass' }],
     // A paid booking nobody came for stays, to be moved, and its patient is emailed the next morning.
     [{ k: 'io', l: 'Receive reminder email' },
       { k: 'dec', l: 'Need another date?', mainLabel: 'no', side: { l: 'Reschedule booking', label: 'yes' } },
       { k: 'dec', l: 'Arrived on the day?', mainLabel: 'yes', side: { l: 'Emailed, booking to be moved', label: 'no', toEnd: true } },
       { k: 'proc', l: 'Desk scans QR pass' },
-      { k: 'io', l: 'Get queue ticket' }],
+      { k: 'io', l: 'Get queue ticket' },
+      // [1.202.0] A booking holds no place in line; priority patients go first (constants/queueOrder.js).
+      { k: 'proc', l: 'Served by arrival, priority first' }],
     [{ k: 'proc', l: 'Test performed' },
       { k: 'proc', l: 'Result released by clinic' },
       { k: 'io', l: 'Get results-ready email' },
@@ -557,19 +598,19 @@ const RESET = { from: 'Login', to: 'Reset Forgotten Password', kind: 'extend' };
 
 const departmentCases = (name, actor, worklist, upload, print) => ({
   name, actor,
-  cases: ['Login', 'View Today', 'Receive No-Upload Alert', worklist, upload, 'Release Result', 'Replace Released Report', 'Withdraw Released Report', 'Search Result History', 'View Patient Records', 'Logout'],
+  cases: ['Login', 'View Today', 'Receive No-Upload Alert', worklist, upload, 'Release Result', 'Replace Released Report', 'Withdraw Released Report', 'Search Result History', 'Record Collection', 'View Patient Records', 'Logout'],
   relations: [RESET, { from: 'Release Result', to: 'Email Result to Patient', kind: 'extend' }, { from: 'Search Result History', to: print, kind: 'extend' }],
 });
 
 const USE_CASES = [
   { name: 'Super Admin', actor: 'Super Admin',
-    cases: ['Login', 'View Today', 'Manage Roles and Permissions', 'Manage Per-Account Access', 'Manage Elevated Accounts', 'Manage Staff Accounts', 'Manage Services, Packages and Pricing', 'Publish Payment Channels', 'Set Cash Drawer Mode', 'Refund a Receipt', 'Manage Clinic Schedule', 'Receive No-Upload Alert', 'Generate Reports', 'View Patient Feedback', 'View Activity Log', 'Archive and Restore Patient Records', 'Logout'],
+    cases: ['Login', 'View Today', 'Manage Roles and Permissions', 'Manage Per-Account Access', 'Manage Elevated Accounts', 'Manage Staff Accounts', 'Manage Services, Packages and Pricing', 'Publish Payment Channels', 'Set Cash Drawer Mode', 'Set Two-Step Sign-In', 'Refund a Receipt', 'Manage Clinic Schedule', 'Receive No-Upload Alert', 'Generate Reports', 'View Regulatory Reports', 'View Patient Feedback', 'View Activity Log', 'Archive and Restore Patient Records', 'Logout'],
     relations: [RESET, { from: 'Manage Roles and Permissions', to: 'Record Change in Activity Log', kind: 'include' }, { from: 'Manage Services, Packages and Pricing', to: 'Manage HMO Providers', kind: 'extend' }, { from: 'Refund a Receipt', to: 'Email Patient and Mark Receipt', kind: 'include' }, { from: 'Generate Reports', to: 'Print or Export Report', kind: 'extend' }, { from: 'View Patient Feedback', to: 'Manage Feedback Questions', kind: 'extend' }] },
   { name: 'Admin', actor: 'Admin',
     cases: ['Login', 'View Today', 'Decide HMO Claims', 'Manage Staff Accounts', 'Manage Services, Packages and Pricing', 'Manage Clinic Schedule', 'View Appointments', 'Manage Patient Records', 'Archive and Restore Patient Records', 'Monitor Cashier Transactions', 'Receive No-Upload Alert', 'Generate Reports', 'View Patient Feedback', 'View Activity Log', 'Logout'],
     relations: [RESET, { from: 'Decide HMO Claims', to: 'Reprice Part-Covered Package', kind: 'include' }, { from: 'Manage Services, Packages and Pricing', to: 'Manage HMO Providers', kind: 'extend' }, { from: 'Monitor Cashier Transactions', to: 'View Daily Cash Counts', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Print Records and Results', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Invite or Unlink Portal Access', kind: 'extend' }, { from: 'Generate Reports', to: 'Print or Export Report', kind: 'extend' }, { from: 'View Patient Feedback', to: 'Manage Feedback Questions', kind: 'extend' }] },
   { name: 'Receptionist', actor: 'Receptionist',
-    cases: ['Login', 'View Today', 'Find Patient or Booking', 'Verify QR Code', 'Check In Patient', 'Undo Check-In', 'Register Walk-In', 'Assign Tests to a Visit', 'Raise HMO Claim', 'Reschedule Booking', 'View Patient Records', 'View Visit History', 'Logout'],
+    cases: ['Login', 'View Today', 'Find Patient or Booking', 'Verify QR Code', 'Check In Patient', 'Mark Priority', 'Undo Check-In', 'Register Walk-In', 'Assign Tests to a Visit', 'Raise HMO Claim', 'Reschedule Booking', 'View Patient Records', 'View Visit History', 'Logout'],
     relations: [RESET, { from: 'Check In Patient', to: 'Issue Queue Ticket', kind: 'include' }, { from: 'Register Walk-In', to: 'Create Patient Record', kind: 'include' }, { from: 'View Patient Records', to: 'Invite Patient to the Portal', kind: 'extend' }, { from: 'View Visit History', to: 'Record Paper Feedback', kind: 'extend' }] },
   { name: 'Cashier', actor: 'Cashier',
     cases: ['Login', 'View Today', 'Confirm Final Tests', 'Process Billing and Payment', 'Apply Statutory Discount', 'Withdraw HMO Claim', 'Review Online Payment Proof', 'View Transaction History', 'Count the Drawer', 'View Patient Records', 'Logout'],
@@ -633,28 +674,28 @@ function dfd0(spec) {
 // it: a patient moves their own booking, there and then, so what they send is the new time.
 const DFD0 = [
   { name: 'Super Admin',
-    inputs: ['Login details', 'Reset request and code', 'Role access', 'Per-account access', 'Staff or elevated account', 'Services and prices', 'HMO provider', 'Payment channel', 'Cash drawer mode', 'Clinic hours', 'Refund request', 'Record update', 'Feedback questions', 'Report request'],
-    outputs: ['Account confirmed', 'Reset code', 'Updated access', 'Account saved', 'Updated services', 'Published channel', 'Published hours', 'Refund record', 'Patient records', 'Reports', 'Patient feedback', 'No-upload alert', 'Audit trail'] },
+    inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'Role access', 'Two-step roles', 'Per-account access', 'Staff or elevated account', 'Services and prices', 'HMO provider', 'Payment channel', 'Cash drawer mode', 'Clinic hours', 'Refund request', 'Record update', 'Feedback questions', 'Report request'],
+    outputs: ['Account confirmed', 'Reset code', 'Updated access', 'Account saved', 'Updated services', 'Published channel', 'Published hours', 'Refund record', 'Patient records', 'Reports', 'Regulatory reports', 'Patient feedback', 'No-upload alert', 'Audit trail'] },
   { name: 'Admin',
-    inputs: ['Login details', 'Reset request and code', 'HMO decision', 'Staff account', 'Services and prices', 'HMO provider', 'Clinic hours', 'Record update', 'Portal access change', 'Feedback questions', 'Report request'],
-    outputs: ['Account confirmed', 'Reset code', 'HMO claims', 'Account saved', 'Updated services', 'Published hours', 'Bookings and moves', 'Patient records', 'Reports', 'Payments and cash counts', 'Patient feedback', 'No-upload alert', 'Audit trail'] },
+    inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'HMO decision', 'Staff account', 'Services and prices', 'HMO provider', 'Clinic hours', 'Record update', 'Portal access change', 'Feedback questions', 'Report request'],
+    outputs: ['Account confirmed', 'Reset code', 'HMO claims', 'Account saved', 'Updated services', 'Published hours', 'Bookings and moves', 'Patient records', 'Logbook', 'Reports', 'Payments and cash counts', 'Patient feedback', 'No-upload alert', 'Audit trail'] },
   { name: 'Receptionist',
-    inputs: ['Login details', 'Reset request and code', 'Walk-in details', 'Record correction', 'Scanned QR code', 'Undo check-in', 'Test request', 'HMO claim', 'New date, time and reason', 'Portal invitation', 'Paper feedback'],
+    inputs: ['Login details', 'Reset request and code', 'Walk-in details', 'Record correction', 'Scanned QR code', 'Priority marks', 'Undo check-in', 'Test request', 'HMO claim', 'New date, arrival window and reason', 'Portal invitation', 'Paper feedback'],
     outputs: ['Account confirmed', 'Reset code', 'Booking details', 'Queue ticket', 'Visit status', 'Visit history', 'HMO decision', 'Patient records'] },
   { name: 'Cashier',
     inputs: ['Login details', 'Reset request and code', 'Confirmed tests', 'Payment details', 'Discount claim', 'Claim withdrawal', 'Proof decision', 'Date range', 'Cash count'],
     outputs: ['Account confirmed', 'Reset code', 'Patients to bill', 'Receipt', 'Payment proofs', 'Takings', 'Count sheet', 'Patient records'] },
   { name: 'Laboratory Staff',
-    inputs: ['Login details', 'Reset request and code', 'Laboratory report file', 'Amendment reason', 'Release authorisation', 'Withdrawal reason', 'Email request'],
+    inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'Laboratory report file', 'Amendment reason', 'Release authorisation', 'Collection record', 'Withdrawal reason', 'Email request'],
     outputs: ['Account confirmed', 'Reset code', 'Laboratory requests', 'Released result', 'Patient details', 'No-upload alert'] },
   { name: 'Ultrasound Staff',
-    inputs: ['Login details', 'Reset request and code', 'Ultrasound report file', 'Amendment reason', 'Release authorisation', 'Withdrawal reason', 'Email request'],
+    inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'Ultrasound report file', 'Amendment reason', 'Release authorisation', 'Collection record', 'Withdrawal reason', 'Email request'],
     outputs: ['Account confirmed', 'Reset code', 'Ultrasound requests', 'Released result', 'Patient details', 'No-upload alert'] },
   { name: 'Xray Staff',
-    inputs: ['Login details', 'Reset request and code', 'X-ray report file', 'Amendment reason', 'Release authorisation', 'Withdrawal reason', 'Email request'],
+    inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'X-ray report file', 'Amendment reason', 'Release authorisation', 'Collection record', 'Withdrawal reason', 'Email request'],
     outputs: ['Account confirmed', 'Reset code', 'X-ray requests', 'Released result', 'Patient details', 'No-upload alert'] },
   { name: 'Client Patient',
-    inputs: ['Registration details', 'Verification code', 'Login details', 'Reset request and code', 'New sign-in email', 'Patient profile', 'Invitation answer', 'Booking and doctor request', 'HMO card and claim', 'Discount ID', 'New date, time and reason', 'Booking to release', 'Proof of payment', 'Visit feedback', 'Report code'],
+    inputs: ['Registration details', 'Verification code', 'Login details', 'Reset request and code', 'New sign-in email', 'Patient profile', 'Invitation answer', 'Booking and doctor request', 'HMO card and claim', 'Discount ID', 'New date, arrival window and reason', 'Booking to release', 'Proof of payment', 'Visit feedback', 'Report code'],
     outputs: ['Emailed code', 'Account confirmed', 'Portal invitation', 'Booking reference', 'QR booking pass', 'Reminder and status emails', 'Receipt', 'Digital copy of result', 'Verification answer'] },
 ];
 
@@ -831,7 +872,8 @@ const P = {
   account: { n: '30.0', name: 'Change Sign-In Email' },
   verify: { n: '31.0', name: 'Verify Report Code' },
 };
-const login = () => ({ ...P.login, in: ['Login details', 'Reset request and code'], out: ['Account confirmed', 'Reset code'], stores: [{ id: 'D1', to: 'Check credentials, save password', from: 'Account details' }] });
+// [1.198.0] A role that signs in in two steps also sends the authenticator code to Manage Login.
+const login = (twoStep = false) => ({ ...P.login, in: ['Login details', 'Reset request and code', ...(twoStep ? ['Authenticator code'] : [])], out: ['Account confirmed', 'Reset code'], stores: [{ id: 'D1', to: 'Check credentials, save password', from: 'Account details' }] });
 
 // One catalogue process, because HMO providers are kept on the Services Catalog screen.
 const catalogue = () => ({ ...P.catalogue, in: ['Services and prices', 'HMO provider'], out: ['Updated services'], stores: [{ id: 'D5', to: 'Save service', from: 'Service list' }, { id: 'D7', to: 'Save provider' }] });
@@ -839,7 +881,7 @@ const alert = () => ({ ...P.alert, out: ['No-upload alert'], stores: [{ id: 'D3'
 
 const DFD1 = [
   { name: 'Super Admin', processes: [
-    login(), { ...P.rbac, in: ['Role access', 'Per-account access'], out: ['Updated access'], stores: [{ id: 'D1', to: 'Save access' }] },
+    login(true), { ...P.rbac, in: ['Role access', 'Two-step roles', 'Per-account access'], out: ['Updated access'], stores: [{ id: 'D1', to: 'Save access and two-step roles' }] },
     { ...P.staff, in: ['Staff or elevated account'], out: ['Account saved'], stores: [{ id: 'D1', to: 'Save account' }] },
     catalogue(),
     { ...P.channels, in: ['Payment channel'], out: ['Published channel'], stores: [{ id: 'D4', to: 'Save channel' }] },
@@ -847,17 +889,17 @@ const DFD1 = [
     { ...P.refund, in: ['Refund request'], out: ['Refund record'], stores: [{ id: 'D4', to: 'Save refund', from: 'Receipt' }, { id: 'D3', to: 'Close refunded tests' }] },
     { ...P.schedule, in: ['Clinic hours'], out: ['Published hours'], stores: [{ id: 'D8', to: 'Save hours' }, { id: 'D3', from: 'Affected bookings' }] },
     { ...P.records, in: ['Record update'], out: ['Patient records'], stores: [{ id: 'D2', to: 'Update or archive', from: 'Patient details' }] },
-    { ...P.reports, in: ['Report request'], out: ['Reports'], stores: [{ id: 'D4', from: 'Payments' }, { id: 'D3', from: 'Visits and tests' }] },
+    { ...P.reports, in: ['Report request'], out: ['Reports', 'Regulatory reports'], stores: [{ id: 'D4', from: 'Payments' }, { id: 'D6', from: 'Tests performed, licences' }] },
     { ...P.feedback, in: ['Feedback questions'], out: ['Patient feedback'], stores: [{ id: 'D10', to: 'Save questions', from: 'Feedback answers' }] },
     alert(),
     { ...P.audit, out: ['Audit trail'], stores: [{ id: 'D9', from: 'Audit entries' }] }] },
   { name: 'Admin', processes: [
-    login(), { ...P.hmoDecide, in: ['HMO decision'], out: ['HMO claims'], stores: [{ id: 'D7', to: 'Save decision', from: 'Pending claims' }, { id: 'D3', to: 'Keep slot, reprice package' }] },
+    login(true), { ...P.hmoDecide, in: ['HMO decision'], out: ['HMO claims'], stores: [{ id: 'D7', to: 'Save decision', from: 'Pending claims' }, { id: 'D3', to: 'Keep place, reprice package' }] },
     { ...P.staff, in: ['Staff account'], out: ['Account saved'], stores: [{ id: 'D1', to: 'Save account' }] },
     catalogue(),
     { ...P.schedule, in: ['Clinic hours'], out: ['Published hours'], stores: [{ id: 'D8', to: 'Save hours' }, { id: 'D3', from: 'Affected bookings' }] },
     { ...P.appts, out: ['Bookings and moves'], stores: [{ id: 'D3', from: 'Bookings' }] },
-    { ...P.records, in: ['Record update'], out: ['Patient records'], stores: [{ id: 'D2', to: 'Update or archive', from: 'Patient details' }] },
+    { ...P.records, in: ['Record update'], out: ['Patient records', 'Logbook'], stores: [{ id: 'D2', to: 'Update or archive', from: 'Patient details' }, { id: 'D6', from: 'Tests performed' }] },
     { ...P.portal, in: ['Portal access change'], stores: [{ id: 'D2', to: 'Save invitation or unlink' }, { id: 'D1', from: 'Account' }] },
     { ...P.reports, in: ['Report request'], out: ['Reports', 'Payments and cash counts'], stores: [{ id: 'D4', from: 'Payments, counts' }, { id: 'D3', from: 'Visits and tests' }] },
     { ...P.feedback, in: ['Feedback questions'], out: ['Patient feedback'], stores: [{ id: 'D10', to: 'Save questions', from: 'Feedback answers' }] },
@@ -866,8 +908,8 @@ const DFD1 = [
   { name: 'Receptionist', processes: [
     login(), { ...P.profiles, in: ['Walk-in details', 'Record correction'], out: ['Patient records'], stores: [{ id: 'D2', to: 'Save patient', from: 'Patient details' }] },
     { ...P.portal, in: ['Portal invitation'], stores: [{ id: 'D2', to: 'Save invitation' }] },
-    { ...P.appts, in: ['New date, time and reason'], out: ['Booking details'], stores: [{ id: 'D3', to: 'Move booking', from: 'Bookings' }] },
-    { ...P.checkin, in: ['Scanned QR code', 'Undo check-in'], out: ['Queue ticket'], stores: [{ id: 'D3', to: 'Save or undo arrival', from: "Today's bookings" }] },
+    { ...P.appts, in: ['New date, arrival window and reason'], out: ['Booking details'], stores: [{ id: 'D3', to: 'Move to another window', from: 'Bookings' }] },
+    { ...P.checkin, in: ['Scanned QR code', 'Priority marks', 'Undo check-in'], out: ['Queue ticket'], stores: [{ id: 'D3', to: 'Save arrival, priority or undo', from: "Today's bookings" }] },
     { ...P.requests, in: ['Test request'], out: ['Visit status', 'Visit history'], stores: [{ id: 'D3', to: 'Save visit tests', from: 'Visits and tests' }, { id: 'D5', from: 'Services and packages' }] },
     { ...P.hmoRaise, in: ['HMO claim'], out: ['HMO decision'], stores: [{ id: 'D7', to: 'Save claim and card', from: 'Decision' }] },
     { ...P.feedback, in: ['Paper feedback'], stores: [{ id: 'D10', to: 'Save paper feedback' }] }] },
@@ -883,9 +925,9 @@ const DFD1 = [
     const shown = dept === 'Xray' ? 'X-ray' : dept;
     return {
       name: `${dept} Staff`, processes: [
-        login(),
+        login(true),
         { ...P.results, in: [`${shown} report file`, 'Amendment reason'], out: [`${shown} requests`], stores: [{ id: 'D6', to: 'Save report and version' }, { id: 'D3', from: 'Released tests' }] },
-        { ...P.deliver, in: ['Release authorisation'], out: ['Released result'], stores: [{ id: 'D6', to: 'Save release and code' }] },
+        { ...P.deliver, in: ['Release authorisation', 'Collection record'], out: ['Released result'], stores: [{ id: 'D6', to: 'Save release, code, collection' }] },
         { ...P.withdraw, in: ['Withdrawal reason'], stores: [{ id: 'D6', to: 'Clear authorisation' }] },
         { ...P.notify, in: ['Email request'], stores: [{ id: 'D6', from: 'Report file' }] },
         { ...P.records, out: ['Patient details'], stores: [{ id: 'D2', from: 'Patient details' }, { id: 'D6', from: 'Department results' }] },
@@ -896,7 +938,8 @@ const DFD1 = [
     { ...P.login, in: ['Registration details', 'Verification code', 'Login details', 'Reset request and code'], out: ['Emailed code', 'Account confirmed'], stores: [{ id: 'D1', to: 'Save account and code', from: 'Account details' }] },
     { ...P.account, in: ['New sign-in email'], stores: [{ id: 'D1', to: 'Save new address' }] },
     { ...P.profiles, in: ['Patient profile', 'Invitation answer'], out: ['Portal invitation'], stores: [{ id: 'D2', to: 'Save profile, accept record', from: 'Profiles and invitations' }] },
-    { ...P.appts, in: ['Booking and doctor request', 'Discount ID', 'New date, time and reason', 'Booking to release'], out: ['Booking reference'], stores: [{ id: 'D3', to: 'Save, move or release', from: 'Open slots' }, { id: 'D8', from: 'Clinic hours' }] },
+    // [1.192.0] A booking holds a place in an arrival window, measured in each department's minutes.
+    { ...P.appts, in: ['Booking and doctor request', 'Discount ID', 'New date, arrival window and reason', 'Booking to release'], out: ['Booking reference'], stores: [{ id: 'D3', to: 'Hold, move or release a place', from: 'Room in arrival windows' }, { id: 'D8', from: 'Hours and windows' }] },
     { ...P.hmoRaise, in: ['HMO card and claim'], stores: [{ id: 'D7', to: 'Save claim and card' }] },
     { ...P.proof, in: ['Proof of payment'], out: ['Receipt', 'QR booking pass'], stores: [{ id: 'D4', to: 'Save submission' }, { id: 'D3', from: 'Paid or HMO booking' }] },
     { ...P.deliver, out: ['Digital copy of result'], stores: [{ id: 'D6', from: 'Released results' }] },
@@ -904,15 +947,15 @@ const DFD1 = [
     // The server's own emails [1.130.0] [1.131.0] [1.148.0]: reminders read the bookings due one, and
     // an unpaid booking whose time is up is released and logged. Patient emails are not D9 rows; that
     // store's notifications are the staff bell.
-    { ...P.notify, out: ['Reminder and status emails'], stores: [{ id: 'D3', to: 'Release unpaid booking', from: 'Bookings due' }, { id: 'D9', to: 'Moves and releases logged' }] },
+    { ...P.notify, out: ['Reminder and status emails'], stores: [{ id: 'D3', to: 'Release unpaid place', from: 'Bookings due' }, { id: 'D9', to: 'Moves and releases logged' }] },
     { ...P.feedback, in: ['Visit feedback'], stores: [{ id: 'D10', to: 'Save feedback', from: 'Survey questions' }] }] },
 ];
 
 // ── 5. ERD, read from the live database ─────────────────────────────────────────────────────────
 const SHEETS = [
-  { name: 'Clinical Core', tables: ['patients', 'patient_types', 'patient_invitations', 'patient_visits', 'appointments', 'visit_tests', 'tests', 'test_categories', 'test_packages', 'test_package_items', 'test_results', 'feedback_questions', 'visit_feedback_answers'] },
+  { name: 'Clinical Core', tables: ['patients', 'patient_types', 'patient_invitations', 'patient_visits', 'appointments', 'visit_tests', 'tests', 'test_categories', 'test_packages', 'test_package_items', 'test_results', 'feedback_questions', 'visit_feedback_answers', 'window_booking_minutes'] },
   { name: 'Money and HMO', tables: ['payments', 'payment_refunds', 'payment_refund_tests', 'payment_methods', 'payment_submissions', 'cash_counts', 'discount_types', 'daily_counters', 'hmo_providers', 'hmo_requests', 'hmo_request_tests'] },
-  { name: 'Access Schedule and System', tables: ['users', 'roles', 'permissions', 'role_permissions', 'user_roles', 'user_permissions', 'user_departments', 'auth_codes', 'clinic_settings', 'clinic_operating_hours', 'clinic_schedule_overrides', 'audit_log', 'notification_events', 'notification_reads'] },
+  { name: 'Access Schedule and System', tables: ['users', 'roles', 'permissions', 'role_permissions', 'user_roles', 'user_permissions', 'user_departments', 'auth_codes', 'user_recovery_codes', 'staff_licenses', 'staff_license_departments', 'clinic_settings', 'clinic_operating_hours', 'clinic_schedule_overrides', 'audit_log', 'notification_events', 'notification_reads', 'announcements'] },
 ];
 
 function pgType(c) {

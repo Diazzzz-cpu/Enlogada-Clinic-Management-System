@@ -25,14 +25,14 @@ const DOMAINS = {
 
 // Top to bottom in each column. Tables that reference each other sit in the same or the next column.
 const LAYOUT = [
-  [['users', 'access'], ['auth_codes', 'access'], ['user_roles', 'access'], ['roles', 'access'], ['role_permissions', 'access'],
-    ['permissions', 'access'], ['user_permissions', 'access'], ['user_departments', 'access'], ['audit_log', 'access'], ['clinic_settings', 'ops']],
+  [['users', 'access'], ['auth_codes', 'access'], ['user_recovery_codes', 'access'], ['user_roles', 'access'], ['roles', 'access'], ['role_permissions', 'access'],
+    ['permissions', 'access'], ['user_permissions', 'access'], ['user_departments', 'access'], ['staff_licenses', 'access'], ['audit_log', 'access'], ['clinic_settings', 'ops']],
   [['patient_types', 'patients'], ['patients', 'patients'], ['patient_invitations', 'patients'], ['discount_types', 'money'], ['patient_visits', 'patients'],
-    ['appointments', 'patients'], ['feedback_questions', 'ops'], ['visit_feedback_answers', 'ops'], ['notification_events', 'ops'], ['notification_reads', 'ops']],
+    ['appointments', 'patients'], ['feedback_questions', 'ops'], ['visit_feedback_answers', 'ops'], ['notification_events', 'ops'], ['notification_reads', 'ops'], ['staff_license_departments', 'access'], ['announcements', 'ops']],
   [['test_categories', 'results'], ['tests', 'results'], ['test_packages', 'results'], ['test_package_items', 'results'], ['visit_tests', 'results'],
     ['test_results', 'results'], ['hmo_providers', 'hmo'], ['hmo_requests', 'hmo'], ['hmo_request_tests', 'hmo']],
   [['payment_methods', 'money'], ['payments', 'money'], ['payment_submissions', 'money'], ['payment_refunds', 'money'], ['payment_refund_tests', 'money'],
-    ['cash_counts', 'money'], ['daily_counters', 'ops'], ['clinic_operating_hours', 'ops'], ['clinic_schedule_overrides', 'ops']],
+    ['cash_counts', 'money'], ['daily_counters', 'ops'], ['clinic_operating_hours', 'ops'], ['clinic_schedule_overrides', 'ops'], ['window_booking_minutes', 'ops']],
 ];
 
 const TW = 212, HEAD = 19, ROW = 14, MORE = 14, CORRIDOR = 86, MARGIN = 18;

@@ -37,7 +37,7 @@ const MODULES = [
   ['Appointment & QR Module', 'calendar-check', '#1d4ed8', ['appointmentRoutes']],
   ['Walk-In Registration & Queue Module', 'user-plus', '#0f766e', ['visitRoutes']],
   ['Patient Record Management Module', 'folder-open', '#92400e', ['patientRoutes']],
-  ['Clinic Schedule Module', 'calendar-clock', '#6d28d9', ['scheduleRoutes', 'clinicRoutes']],
+  ['Clinic Schedule & Announcement Module', 'calendar-clock', '#6d28d9', ['scheduleRoutes', 'clinicRoutes', 'announcementRoutes']],
   ['Services & Packages Module', 'package', '#b45309', ['testRoutes', 'packageRoutes']],
   ['Billing, Receipt & Refund Module', 'receipt', '#15803d', ['paymentRoutes', 'discountRoutes']],
   ['Online Payment Verification Module', 'wallet', '#1d4ed8', ['paymentSubmissionRoutes', 'paymentMethodRoutes']],
@@ -60,11 +60,13 @@ const JOBS = [
   ['Automatic Patient Emails', 'mail-check', 'patientMessageScheduler'],
   ['Nightly Backup', 'database-backup', 'backupScheduler'],
   ['Records Retention', 'archive', 'retentionScheduler'],
+  // [1.187.0] A record turning 18 leaves a parent's account, and is invited to its own [1.203.0].
+  ['Adult Account Check', 'user-check', 'adultAccountScheduler'],
 ];
 
 // [label, tables]
 const STORES = [
-  ['User & Access Data', ['users', 'roles', 'user_roles', 'permissions', 'role_permissions', 'user_permissions', 'user_departments', 'auth_codes']],
+  ['User & Access Data', ['users', 'roles', 'user_roles', 'permissions', 'role_permissions', 'user_permissions', 'user_departments', 'auth_codes', 'user_recovery_codes', 'staff_licenses', 'staff_license_departments']],
   ['Patient Record Data', ['patients', 'patient_types', 'patient_invitations']],
   ['Visit & Queue Data', ['patient_visits', 'daily_counters']],
   ['Appointment Data', ['appointments']],
@@ -72,7 +74,7 @@ const STORES = [
   ['Test Result Data', ['test_results']],
   ['Payment & Refund Data', ['payments', 'payment_methods', 'payment_submissions', 'payment_refunds', 'payment_refund_tests', 'discount_types', 'cash_counts']],
   ['HMO Claim Data', ['hmo_providers', 'hmo_requests', 'hmo_request_tests']],
-  ['Schedule & Settings Data', ['clinic_operating_hours', 'clinic_schedule_overrides', 'clinic_settings']],
+  ['Schedule & Settings Data', ['clinic_operating_hours', 'clinic_schedule_overrides', 'clinic_settings', 'window_booking_minutes', 'announcements']],
   ['Notification Data', ['notification_events', 'notification_reads']],
   ['Feedback Data', ['feedback_questions', 'visit_feedback_answers']],
   ['Activity Log Data', ['audit_log']],
@@ -177,7 +179,8 @@ function build() {
   // Scheduled jobs, which the server runs by itself
   box(380, 620, 450, 340, '#2f6f7e');
   text('SCHEDULED JOBS: RUN BY THE SERVER', 392, 630, 432, 24, { size: 16, color: '#ffffff', align: 'left' });
-  grid(JOBS, 380, 668, 3, 150, 146, ([label, name], x, y) => item(label, name, '#ffffff', '#ffffff', x, y, 150));
+  // Seven jobs, four to a row, so the box keeps its height inside the core frame.
+  grid(JOBS, 380, 668, 4, 112.5, 146, ([label, name], x, y) => item(label, name, '#ffffff', '#ffffff', x, y, 112.5, { size: 50, font: 15 }));
 
   // Common services
   text('COMMON SERVICES', 1040, 66, 600, 24, { size: 18 });

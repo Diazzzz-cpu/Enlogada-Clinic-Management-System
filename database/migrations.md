@@ -1,5 +1,24 @@
 # Database Migration & Schema History
 
+## [1.205.0] - 2026-12-01 (Patient Records holds no test results)
+
+No schema. The clinic keeps a patient's record as who they are, when they came and which tests they had; it
+does not record results there. Patient Records showed whoever reads results (Admin, Super Admin, the three
+departments) a list of released reports with View and Print, and a Results column on the roster. Both are gone.
+
+- **A name now opens** the patient's FILE for whoever reads visits (`visits:read`: Admin, Super Admin, the desk,
+  the till), the same `PatientFile` the desk already had: what is on file, each finished visit with its date and
+  tests and how each ended. A department holds `results:read` but not `visits:read`, so it gets the tests the
+  patient had with that department and when (`PatientVisitLines`, the logbook's lines for one patient, already
+  scoped to the department). Its access is not widened to every visit.
+- **Kept:** the Logbook tab and "Visit history" (tests and dates, printable; no finding, no file). Reports are
+  still read where they were: the department's History, and the patient's portal.
+- **Unchanged on the server:** `GET /results/history/:id?released=true` and the roster's `released_count` /
+  `done_count` still exist (the API specs in `patient-records-final.spec.js` and `patient-records.spec.js` hold
+  them); this screen no longer reads them.
+- Specs: `patient-records-final.spec.js` (the Admin's file, a department's lines), `xray-reports.spec.js` (an
+  X-ray marked done reads Done on the file).
+
 ## [1.204.0] - 2026-12-01 (Five follow-ups to round 2)
 
 - **1. ASAP is in the list of priority reasons.** `constants/queueOrder.js` `PRIORITY_REASONS` still said

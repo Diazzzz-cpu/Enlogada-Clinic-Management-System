@@ -238,17 +238,18 @@ test.describe('X-ray: reported here, like every department', () => {
     await expect(historyRow).toContainText('No report here');
     await expect(historyRow.getByRole('button', { name: /View Report|Email|Send again|Edit/ })).toHaveCount(0);
 
-    // Patient Records' final record keeps it, as Done.
+    // Patient Records' file keeps it, as Done. [1.205.0] The file, not a results list.
     await page.context().clearCookies();
     await page.evaluate(() => localStorage.clear());
     await signInTo(page, 'clinicadmin@enlogada.com', 'Patient Records');
     await page.getByLabel('Search patient records').fill(person.fullName);
     await page.getByRole('button', { name: 'Apply' }).click();
     const patientRow = page.locator(`[data-testid="patient-row"][data-patient-id="${visit.patient_id}"]`);
-    await expect(patientRow).toContainText('1 X-ray done', { timeout: 20000 });
+    await expect(patientRow).toBeVisible({ timeout: 20000 });
     await patientRow.getByTestId('patient-records-toggle').click();
-    await expect(page.getByTestId('patient-results').locator('[data-final="done"]'))
-      .toContainText('Result given by the X-Ray department');
+    const doneTest = page.getByTestId('patient-file').getByTestId('patient-file-test');
+    await expect(doneTest).toHaveAttribute('data-state', 'done', { timeout: 15000 });
+    await expect(doneTest).toContainText('Result from the X-Ray department');
 
     // And the patient is told where that result came from, with no report to open.
     await page.context().clearCookies();

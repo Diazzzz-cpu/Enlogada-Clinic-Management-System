@@ -64,33 +64,7 @@ export default function PatientVisitHistory({ patientId, patientName }) {
             <EmptyState icon={History} title="No finished visit yet" description="A test appears here once its report is released, or an X-ray is marked done." compact />
           ) : (
             <div className="max-h-[60vh] overflow-y-auto">
-              <Table stack>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date and time</TableHead>
-                    <TableHead>Test</TableHead>
-                    <TableHead>Requesting doctor</TableHead>
-                    <TableHead>Came in</TableHead>
-                    <TableHead>Released</TableHead>
-                    <TableHead>Collected by</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {lines.map((l) => (
-                    <TableRow key={l.visitTestId} data-testid="visit-history-line">
-                      <TableCell label="Date and time" className="text-fine"><DateTime value={l.visitAt} /></TableCell>
-                      <TableCell label="Test" className="text-fine">{l.test}<span className="block text-meta text-slate-500">{l.departmentLabel}</span></TableCell>
-                      <TableCell label="Requesting doctor" className="text-fine">{l.doctor || <span className="text-slate-400">Not on file</span>}</TableCell>
-                      <TableCell label="Came in" className="text-fine">{CAME_IN[l.cameInAs] || '—'}</TableCell>
-                      <TableCell label="Released" className="text-fine">
-                        {l.releasedAt ? <DateTime value={l.releasedAt} /> : '—'}
-                        <span className="block text-meta text-slate-500">{l.markedDone ? 'Marked done' : 'by'} {l.releasedBy || ''}</span>
-                      </TableCell>
-                      <TableCell label="Collected by" className="text-fine">{l.collectedAt ? l.collectedBy : <span className="text-slate-400">Not recorded</span>}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <VisitHistoryTable lines={lines} />
             </div>
           )}
           <div className="flex justify-end gap-2 border-t border-line pt-3">
@@ -110,5 +84,87 @@ export default function PatientVisitHistory({ patientId, patientName }) {
         </ReportDocument>
       )}
     </>
+  );
+}
+
+/** The lines themselves: tests and dates, never a finding or a file. */
+function VisitHistoryTable({ lines }) {
+  return (
+    <Table stack>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Date and time</TableHead>
+          <TableHead>Test</TableHead>
+          <TableHead>Requesting doctor</TableHead>
+          <TableHead>Came in</TableHead>
+          <TableHead>Released</TableHead>
+          <TableHead>Collected by</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {lines.map((l) => (
+          <TableRow key={l.visitTestId} data-testid="visit-history-line">
+            <TableCell label="Date and time" className="text-fine"><DateTime value={l.visitAt} /></TableCell>
+            <TableCell label="Test" className="text-fine">{l.test}<span className="block text-meta text-slate-500">{l.departmentLabel}</span></TableCell>
+            <TableCell label="Requesting doctor" className="text-fine">{l.doctor || <span className="text-slate-400">Not on file</span>}</TableCell>
+            <TableCell label="Came in" className="text-fine">{CAME_IN[l.cameInAs] || '—'}</TableCell>
+            <TableCell label="Released" className="text-fine">
+              {l.releasedAt ? <DateTime value={l.releasedAt} /> : '—'}
+              <span className="block text-meta text-slate-500">{l.markedDone ? 'Marked done' : 'by'} {l.releasedBy || ''}</span>
+            </TableCell>
+            <TableCell label="Collected by" className="text-fine">{l.collectedAt ? l.collectedBy : <span className="text-slate-400">Not recorded</span>}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+/**
+ * The same lines, shown under a patient's name on Patient Records for whoever reads the logbook but
+ * not visits: a department sees the tests this patient had with it, and when. No report, no file.
+ */
+export function PatientVisitLines({ id, patientId }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    setData(null);
+    setError('');
+    api.get(`/reports/logbook/patient/${patientId}`)
+      .then((res) => { if (live) setData(res.data.data); })
+      .catch((err) => { if (live) setError(err.response?.data?.message || "Couldn't load this patient's visit history."); });
+    return () => { live = false; };
+  }, [patientId, attempt]);
+
+  if (error) {
+    return (
+      <div id={id}>
+        <EmptyState
+          compact
+          tone="error"
+          icon={History}
+          title="Couldn't load the visit history"
+          description={error}
+          action={<Button size="sm" variant="outline" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}
+        />
+      </div>
+    );
+  }
+  if (!data) return <div id={id} className="p-4"><SkeletonRows rows={2} /></div>;
+  const lines = data.lines || [];
+  if (lines.length === 0) {
+    return (
+      <div id={id}>
+        <EmptyState compact icon={History} title="No finished visit yet" description="A test appears here once it is finished." />
+      </div>
+    );
+  }
+  return (
+    <div id={id} data-testid="patient-visit-lines" className="px-4 pb-3 sm:pl-10">
+      <VisitHistoryTable lines={lines} />
+    </div>
   );
 }

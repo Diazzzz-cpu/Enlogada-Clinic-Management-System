@@ -19,6 +19,9 @@ import { signInApi } from './helpers/twoStep.js';
  *     result counts at all;
  *   - opening a record, printing a report and saving one are each written to the Activity Log.
  *
+ * [1.205.0] The SCREEN shows no results to anyone now (the file, or a department's tests and
+ * dates); the API rules below still hold for the History screens and the portal, which read them.
+ *
  * One patient, two laboratory tests: one released, one recorded and waiting for release.
  */
 
@@ -168,7 +171,9 @@ test.describe('Patient Records: final results only', () => {
     expect(byAction['phi.read.result_download'].description).toMatch(/^Downloaded the /);
   });
 
-  test('Admin opens a name and sees the released result with View and Print', async ({ page }) => {
+  // [1.205.0] Patient Records holds no results for anyone: the clinic keeps who the patient is, when
+  // they came and which tests they had. Reports are read on the department's History and the portal.
+  test('Admin opens a name to the patient\'s file, with no report to view or print', async ({ page }) => {
     await signIn(page, 'clinicadmin@enlogada.com');
     await page.getByRole('button', { name: 'Patient Records' }).first().click();
     await page.getByLabel('Search patient records').fill(patient.last_name);
@@ -176,16 +181,39 @@ test.describe('Patient Records: final results only', () => {
 
     const row = page.locator(`[data-testid="patient-row"][data-patient-id="${patient.id}"]`);
     await expect(row).toBeVisible({ timeout: 20000 });
-    await expect(row).toContainText('1 released');
+    await expect(page.getByRole('columnheader', { name: 'Results' })).toHaveCount(0);
+    await expect(row).not.toContainText('released');
 
     await row.getByTestId('patient-records-toggle').click();
-    const results = page.getByTestId('patient-results');
-    await expect(results.getByTestId('patient-result')).toHaveCount(1);
-    await expect(results).toContainText(released.test_name);
-    await expect(results).not.toContainText(draft.test_name);
-    await expect(results.getByRole('button', { name: 'View' })).toBeVisible();
-    await expect(results.getByRole('button', { name: 'Print' })).toBeVisible();
-    await expect(page.getByText(/Pending|Waiting for Release/)).toHaveCount(0);
+    const file = page.getByTestId('patient-file');
+    await expect(file).toBeVisible({ timeout: 15000 });
+    // A report is still being written for this visit, so it is open, not yet on the record.
+    await expect(file.getByTestId('patient-file-open')).toContainText('still open');
+    await expect(page.getByTestId('patient-results')).toHaveCount(0);
+    await expect(file.getByRole('button', { name: /^(View|Print)$/ })).toHaveCount(0);
+    // The logbook's tests-and-dates view stays.
+    await expect(page.getByTestId('patient-visit-history')).toBeVisible();
+  });
+
+  test('a department opens a name to the tests the patient had with it, never a report', async ({ page }) => {
+    await signIn(page, 'lab@enlogada.com');
+    await page.getByRole('button', { name: 'Patient Records' }).first().click();
+    await page.getByLabel('Search patient records').fill(patient.last_name);
+    await page.getByRole('button', { name: 'Apply' }).click();
+
+    const row = page.locator(`[data-testid="patient-row"][data-patient-id="${patient.id}"]`);
+    await expect(row).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole('columnheader', { name: 'Results' })).toHaveCount(0);
+    await row.getByTestId('patient-records-toggle').click();
+
+    const lines = page.getByTestId('patient-visit-lines');
+    await expect(lines).toBeVisible({ timeout: 15000 });
+    // The released test is a line; the one still waiting for release is not.
+    await expect(lines.getByTestId('visit-history-line')).toHaveCount(1);
+    await expect(lines).toContainText(released.test_name);
+    await expect(lines).not.toContainText(draft.test_name);
+    await expect(page.getByTestId('patient-results')).toHaveCount(0);
+    await expect(lines.getByRole('button', { name: /^(View|Print)$/ })).toHaveCount(0);
   });
 
   test('the front desk opens a name to the patient\'s file, never their results', async ({ page }) => {

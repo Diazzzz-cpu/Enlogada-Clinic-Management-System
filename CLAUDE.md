@@ -1011,15 +1011,24 @@ turnaround against target and staff workload counted drafts and timed every repo
 typed. They now count a test once, at its FIRST authorised version (`FIRST_RELEASE` in
 `reportRepository`), so a correction weeks later is not read as weeks of turnaround.
 
-**Patient Records shows the final record, and only to whoever may read results.** `[1.108.0]` Any
-holder of `results:read` opens a patient's name and gets their authorised results, newest visit
+**Patient Records holds no test results, for anyone.** `[1.205.0]` The clinic keeps a patient's record
+as who they are, when they came and which tests they had; reports are read on the department's History
+and in the portal. A name opens the patient's FILE for whoever holds `visits:read` (Admin, SuperAdmin,
+the desk, the till), and for a department (`results:read` without `visits:read`) the tests the patient
+had with it and when (`PatientVisitLines` in `PatientVisitHistory.jsx`, the logbook's lines; its access
+is not widened to every visit). No Results column, no View or Print. The Logbook tab and "Visit history"
+stay (tests and dates only). The paragraph below is how it was until then: the API it names
+(`GET /results/history/:id?released=true`, the roster's `released_count` / `done_count`) still exists,
+but this screen no longer reads it. Don't put results back on this screen without asking.
+
+`[1.108.0]` (until [1.205.0]) Any
+holder of `results:read` opened a patient's name and got their authorised results, newest visit
 first, each with View and Print (`GET /results/history/:id?released=true`; a department sees its
 own). `[1.130.0]` The final record is every FINISHED test: a released report, or an X-ray marked
 done while X-ray reported elsewhere (`result_id` null, `performed_at` set, "Result given by the
 X-Ray department", no buttons; [1.129.0] to [1.143.0]). Nothing pending. The roster counts them
 apart: `released_count` is still reports, `done_count` / `last_done_at` are X-rays done. The front desk and the till see who the patient is and when they were here; the roster sends
-them no result columns (`patientRepository.findPatients({ includeResults })`), and the screen
-shows no Results column. `[1.116.0]` Their name opens the patient's FILE instead
+them no result columns (`patientRepository.findPatients({ includeResults })`). `[1.116.0]` Their name opens the patient's FILE
 (`components/patients/PatientFile.jsx`): what else is on file, the FINISHED visits and how each test
 ended `[1.130.0]` (`lib/testProgress.js`: Released <date>, Done <date> for an X-ray;
 `patient-file-test` with `data-state`). A record is final, Steven's rule: a visit still open is not

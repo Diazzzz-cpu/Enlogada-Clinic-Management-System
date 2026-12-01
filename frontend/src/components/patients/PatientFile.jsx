@@ -18,9 +18,10 @@ const TONE = {
 };
 
 /**
- * A patient's file, for the front desk and the till. [1.116.0]
+ * A patient's file, for whoever reads visits: the front desk, the till, Admin and SuperAdmin. [1.116.0]
+ * [1.205.0] Everyone's view of a patient on Patient Records, which holds no results.
  *
- * Opened from the patient's name on Patient Records by whoever cannot read results. It holds what
+ * Opened from the patient's name on Patient Records. It holds what
  * a returning patient's record is for: what else is on file, when they came and what for, and the
  * way to start their next visit without typing them in again. Never a result, and never the
  * details the row above it already shows (sex, birthdate, contact, type): a fact said once.

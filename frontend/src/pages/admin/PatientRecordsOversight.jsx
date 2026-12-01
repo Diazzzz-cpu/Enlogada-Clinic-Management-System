@@ -7,27 +7,24 @@ import EmptyState from '../../components/ui/empty-state';
 import { SearchInput } from '../../components/ui/search-input';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
-import { SkeletonList, SkeletonRows } from '../../components/ui/skeleton';
+import { SkeletonRows } from '../../components/ui/skeleton';
 import Pagination from '../../components/ui/pagination';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import api from '../../config/api';
-import ResultDocument from '../../components/ResultDocument';
 import PatientEditDialog from '../../components/patients/PatientEditDialog';
 import PatientFile from '../../components/patients/PatientFile';
 import LogbookPanel from '../../components/patients/LogbookPanel';
-import PatientVisitHistory from '../../components/patients/PatientVisitHistory';
+import PatientVisitHistory, { PatientVisitLines } from '../../components/patients/PatientVisitHistory';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import PortalAccessDialog from '../../components/patients/PortalAccessDialog';
 import UnlinkDialog from '../../components/patients/UnlinkDialog';
 import { useAuth } from '../../contexts/AuthContext';
 import {
-  Users, AlertCircle, Printer, FolderSearch, FileX2, Eye, Building2, Pencil, Archive,
-  ArchiveRestore, ChevronRight, FileText, MailPlus, Unlink,
+  Users, AlertCircle, FolderSearch, FileX2, Building2, Pencil, Archive,
+  ArchiveRestore, ChevronRight, MailPlus, Unlink,
 } from 'lucide-react';
 import { DateField, RANGE_PRESETS } from '../../components/ui/date-field';
 import { formatDate } from '../../lib/date';
-import { previewKindFor } from '../../lib/preview';
-import { categoryLabel } from '../../lib/categories';
 import { toastSuccess, toastError } from '../../lib/toast';
 
 // UI/UX Modernization Phase 4: search results come back in one shot with no server-side
@@ -35,27 +32,21 @@ import { toastSuccess, toastError } from '../../lib/toast';
 const PAGE_SIZE = 15;
 
 /**
- * Patient Records: the roster, and each patient's FINAL record under their name. [1.108.0]
+ * Patient Records: the roster, and each patient's record under their name. [1.108.0]
  *
- * Two audiences, one screen, decided by permission rather than by role:
+ * [1.205.0] No test results here, for anyone. The clinic keeps a patient's record as who they are,
+ * when they came and which tests they had; the report itself belongs to the department's History
+ * and the patient's portal. So a name opens, decided by permission rather than by role:
  *
- * - Whoever holds `results:read` (Admin, SuperAdmin, the departments) can open a patient: their
- *   released results drop down under the name, newest visit first, each with View and Print.
- *   Only AUTHORISED reports — a test still being worked on is the worklist's business, not a
- *   record. A department sees its own department's results, and the count beside the name is of
- *   the same set.
- * - The front desk and the till see who the patient is — contact, birthdate, type, how often and
- *   when they were last here — which is what recognising a returning patient takes. No result
- *   column, and the server does not send them the counts either. [1.116.0] Their name opens the
- *   patient's FILE instead (components/patients/PatientFile.jsx): what else is on file, the visits
- *   and what each was for, and, for whoever can start one, the way to the Desk with the patient
- *   already found, so a returning patient is never typed in again.
+ * - for whoever reads visits (Admin, SuperAdmin, the front desk, the till), the patient's FILE
+ *   (components/patients/PatientFile.jsx) [1.116.0]: what else is on file, each finished visit
+ *   with its date and tests and how each ended, and, for whoever can start one, the way to the
+ *   Desk with the patient already found, so a returning patient is never typed in again;
+ * - for a department (results:read without visits:read), the tests this patient had with it and
+ *   when (the logbook's lines, `PatientVisitLines`). Its access is not widened to every visit.
  *
- * It replaced a dialog that listed every test ever ordered, "Pending" ones included, behind an
- * "Open records" button that a receptionist could press and get a 403 from.
- *
- * Opening a patient's records, opening a report, printing it and downloading it each write a
- * line in the Activity Log.
+ * Whoever reads results also keeps the Logbook tab and "Visit history" (tests and dates, printable;
+ * no finding and no file in either). Opening a patient's file is logged as a PHI read.
  */
 const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
   const [query, setQuery] = useState('');
@@ -77,6 +68,9 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
 
   const { hasPermission } = useAuth();
   const canReadResults = hasPermission('results:read');
+  // [1.205.0] What a name opens: the patient's file for whoever reads visits, else (a department)
+  // the tests this patient had with it.
+  const canReadVisits = hasPermission('visits:read');
   // [1.203.0] Which view: the records, or the logbook.
   const [tab, setTab] = useState('records');
   const canEditPatients = hasPermission('patients:update');
@@ -96,8 +90,6 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
   // screen: closing and reopening the same row does not ask (and log) again. Refresh forgets them.
   const [expandedId, setExpandedId] = useState(null);
   const [records, setRecords] = useState({});
-  // The report being viewed or printed. `autoPrint` is the row's Print button.
-  const [doc, setDoc] = useState(null);
 
   // Fetched once, and only for accounts that can actually edit.
   useEffect(() => {
@@ -112,28 +104,24 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
     setResults((prev) => (prev || []).map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
   };
 
-  // What a name opens: the released results for whoever may read them, the patient's file for
-  // everyone else. Opening the file reads the record, which the server logs as a PHI read.
+  // The patient's file, for whoever reads visits. Opening it reads the record, which the server logs
+  // as a PHI read. A department's lines load themselves (PatientVisitLines).
   const loadRecords = useCallback(async (patientId) => {
+    if (!canReadVisits) return;
     setRecords((prev) => ({ ...prev, [patientId]: { status: 'loading', rows: [], error: '' } }));
     try {
-      if (!canReadResults) {
-        const [record, history] = await Promise.all([
-          api.get(`/patients/${patientId}`),
-          api.get(`/visits/patient/${patientId}`),
-        ]);
-        setRecords((prev) => ({
-          ...prev,
-          [patientId]: {
-            status: 'ready', rows: [], error: '',
-            patient: record.data.data.patient,
-            visits: history.data.data.visits || [],
-          },
-        }));
-        return;
-      }
-      const res = await api.get(`/results/history/${patientId}`, { params: { released: 'true' } });
-      setRecords((prev) => ({ ...prev, [patientId]: { status: 'ready', rows: res.data.data.results || [], error: '' } }));
+      const [record, history] = await Promise.all([
+        api.get(`/patients/${patientId}`),
+        api.get(`/visits/patient/${patientId}`),
+      ]);
+      setRecords((prev) => ({
+        ...prev,
+        [patientId]: {
+          status: 'ready', rows: [], error: '',
+          patient: record.data.data.patient,
+          visits: history.data.data.visits || [],
+        },
+      }));
     } catch (err) {
       setRecords((prev) => ({
         ...prev,
@@ -144,7 +132,7 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
         },
       }));
     }
-  }, [canReadResults]);
+  }, [canReadVisits]);
 
   const toggleRecords = (patient) => {
     if (expandedId === patient.id) {
@@ -224,16 +212,17 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
     }
   };
 
-  const columnCount = canReadResults ? 5 : 4;
+  const columnCount = 4;
   const fullName = (p) => `${p.first_name || ''} ${p.last_name || ''}`.trim();
+  const opensTo = canReadVisits ? 'Open a name to see their file and past visits.' : 'Open a name to see the tests they had with your department.';
 
   return (
     <div className="space-y-5">
       <PageHeader
         icon={FolderSearch}
         title="Patient Records"
-        description={canReadResults
-          ? "Search a patient, then open their name to see their released results. Opening, printing and downloading a report are recorded in the Activity Log."
+        description={!canReadVisits
+          ? 'Search a patient, then open their name to see the tests they had with your department, and when.'
           : canStartVisit
             ? 'Search a patient, then open their name to see their file and start their next visit without typing them in again.'
             : 'Search a patient, then open their name to see their file and their past visits.'}
@@ -329,11 +318,7 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
         <Panel className="overflow-hidden">
           <PanelHeader
             title="Patients"
-            description={
-              query || from || to
-                ? `Matching your filters. ${canReadResults ? 'Open a name to see their released results.' : 'Open a name to see their file.'}`
-                : `Most recently seen first. ${canReadResults ? 'Open a name to see their released results.' : 'Open a name to see their file.'}`
-            }
+            description={`${query || from || to ? 'Matching your filters.' : 'Most recently seen first.'} ${opensTo}`}
             icon={Users}
           />
           <PanelBody flush>
@@ -343,7 +328,6 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
                   <TableHead>Patient</TableHead>
                   <TableHead>Details</TableHead>
                   <TableHead>Visits</TableHead>
-                  {canReadResults && <TableHead>Results</TableHead>}
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -365,10 +349,6 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
                 ) : (
                   results.map((patient) => {
                     const open = expandedId === patient.id;
-                    const released = Number(patient.released_count) || 0;
-                    // [1.130.0] X-rays marked done: final, with no report here.
-                    const done = Number(patient.done_count) || 0;
-                    const lastFinal = [patient.last_released_at, patient.last_done_at].filter(Boolean).sort().pop();
                     const visits = Number(patient.visit_count) || 0;
                     return (
                       <Fragment key={patient.id}>
@@ -378,13 +358,12 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
                           className={open ? 'bg-brand-50/40 hover:bg-brand-50/60' : 'transition-colors hover:bg-slate-50/70'}
                         >
                           <TableCell label="Patient" className="py-3.5">
-                            {/* The name opens the patient: results for a results reader, the file
-                                for everyone else. [1.116.0] */}
+                            {/* The name opens the patient: their file, or a department's lines. [1.205.0] */}
                             <button
                               type="button"
                               onClick={() => toggleRecords(patient)}
                               aria-expanded={open}
-                              aria-controls={`${canReadResults ? 'patient-results' : 'patient-file'}-${patient.id}`}
+                              aria-controls={`${canReadVisits ? 'patient-file' : 'patient-visit-lines'}-${patient.id}`}
                               data-testid="patient-records-toggle"
                               className="flex items-start gap-1.5 border-0 bg-transparent p-0 text-left cursor-pointer"
                             >
@@ -425,19 +404,6 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
                               {patient.last_visit_at ? `Last seen ${formatDate(patient.last_visit_at)}` : 'Not seen yet'}
                             </span>
                           </TableCell>
-
-                          {canReadResults && (
-                            <TableCell label="Results" className="py-3.5 text-xs">
-                              <span className="font-semibold tabular-nums text-slate-700">
-                                {released + done > 0
-                                  ? [released > 0 && `${released} released`, done > 0 && `${done} X-ray${done === 1 ? '' : 's'} done`].filter(Boolean).join(' · ')
-                                  : 'Nothing final yet'}
-                              </span>
-                              {lastFinal && (
-                                <span className="block text-meta text-gray-400">Last {formatDate(lastFinal)}</span>
-                              )}
-                            </TableCell>
-                          )}
 
                           <TableCell className="py-3.5 text-right">
                             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -500,21 +466,14 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
                         {open && (
                           <TableRow className="hover:bg-transparent">
                             <TableCell colSpan={columnCount} className="bg-slate-50/60 p-0">
-                              {canReadResults ? (
-                                <>
-                                {/* [1.203.0] This patient's finished visits, the logbook's way, and printable. */}
+                              {/* [1.203.0] This patient's finished visits, the logbook's way, and printable. */}
+                              {canReadResults && (
                                 <div className="flex justify-end px-4 pt-3">
                                   <PatientVisitHistory patientId={patient.id} patientName={fullName(patient)} />
                                 </div>
-                                <PatientResults
-                                  id={`patient-results-${patient.id}`}
-                                  entry={records[patient.id]}
-                                  scoped={Boolean(departmentScope)}
-                                  onRetry={() => loadRecords(patient.id)}
-                                  onView={(row) => setDoc({ row, patientName: fullName(patient), autoPrint: false })}
-                                  onPrint={(row) => setDoc({ row, patientName: fullName(patient), autoPrint: true })}
-                                />
-                                </>
+                              )}
+                              {!canReadVisits ? (
+                                <PatientVisitLines id={`patient-visit-lines-${patient.id}`} patientId={patient.id} />
                               ) : (
                                 <PatientFile
                                   id={`patient-file-${patient.id}`}
@@ -553,17 +512,6 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
       </div>
       {canReadResults && tab === 'logbook' && <LogbookPanel />}
 
-      <ResultDocument
-        open={Boolean(doc)}
-        onOpenChange={(o) => { if (!o) setDoc(null); }}
-        visitTestId={doc?.row.visit_test_id}
-        testName={doc?.row.test_name}
-        patientName={doc?.patientName}
-        fileName={doc?.row.file_original_name}
-        authorisedOnly
-        autoPrint={Boolean(doc?.autoPrint)}
-      />
-
       <PortalAccessDialog
         open={portalOpen && Boolean(portalFor)}
         onOpenChange={setPortalOpen}
@@ -600,124 +548,5 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
   );
 };
 
-/**
- * The final record under a patient's name, newest visit first: each released report, and each
- * X-ray marked done, whose result the X-ray department gives (no report here). [1.130.0]
- *
- * A report that is a PDF or an image can be printed from here; a Word document or a spreadsheet
- * cannot be printed by a browser, so it offers View, which opens it to download.
- */
-function PatientResults({ id, entry, scoped, onRetry, onView, onPrint }) {
-  if (!entry || entry.status === 'loading') {
-    return <div id={id} className="p-4"><SkeletonList rows={2} /></div>;
-  }
-  if (entry.status === 'error') {
-    return (
-      <div id={id}>
-        <EmptyState
-          compact
-          tone="error"
-          icon={AlertCircle}
-          title="Couldn't load this patient's records"
-          description={entry.error}
-          action={<Button size="sm" variant="outline" onClick={onRetry}>Try again</Button>}
-        />
-      </div>
-    );
-  }
-  if (entry.rows.length === 0) {
-    return (
-      <div id={id}>
-        <EmptyState
-          compact
-          icon={FileX2}
-          title="Nothing final yet"
-          description={scoped
-            ? 'Nothing from your department is finished for this patient yet.'
-            : 'A test appears here once it is finished and its report released.'}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <ul id={id} data-testid="patient-results" className="m-0 list-none divide-y divide-line p-0">
-      {entry.rows.map((row) => {
-        const printable = Boolean(previewKindFor(row.file_mime_type));
-        const releasedBy = [row.released_by_first_name, row.released_by_last_name].filter(Boolean).join(' ');
-        // An exam marked done with no report here: an X-ray from [1.129.0] until [1.143.0]. [1.130.0]
-        if (!row.result_id) {
-          const doneBy = [row.performed_by_first_name, row.performed_by_last_name].filter(Boolean).join(' ');
-          return (
-            <li
-              key={row.visit_test_id}
-              data-testid="patient-result"
-              data-final="done"
-              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:pl-10"
-            >
-              <div className="min-w-0">
-                <div className="m-0 flex flex-wrap items-center gap-1.5 text-note font-semibold text-slate-900">
-                  {row.test_name}
-                  <Badge variant="outline">{categoryLabel(row.category_name)}</Badge>
-                </div>
-                <p className="m-0 text-fine text-slate-500">
-                  Visit {formatDate(row.visit_date)} · Done {formatDate(row.performed_at)}
-                  {doneBy ? ` by ${doneBy}` : ''}
-                </p>
-              </div>
-              <span className="text-fine text-slate-500">
-                Result given by the {categoryLabel(row.category_name)} department
-              </span>
-            </li>
-          );
-        }
-        return (
-          <li
-            key={row.visit_test_id}
-            data-testid="patient-result"
-            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:pl-10"
-          >
-            <div className="min-w-0">
-              <div className="m-0 flex flex-wrap items-center gap-1.5 text-note font-semibold text-slate-900">
-                {row.test_name}
-                <Badge variant="outline">{row.category_name}</Badge>
-                {Number(row.version) > 1 && <Badge variant="outline">Amended</Badge>}
-              </div>
-              <p className="m-0 text-fine text-slate-500">
-                Visit {formatDate(row.visit_date)} · Released {formatDate(row.authorised_at)}
-                {releasedBy ? ` by ${releasedBy}` : ''}
-              </p>
-              {row.has_file && row.file_original_name && (
-                <p className="m-0 flex items-center gap-1 text-meta text-slate-400">
-                  <FileText className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
-                  <span className="truncate">{row.file_original_name}</span>
-                </p>
-              )}
-            </div>
-            {row.has_file ? (
-              <div className="flex flex-shrink-0 items-center gap-2">
-                <Button type="button" variant="outline" size="xs" onClick={() => onView(row)}>
-                  <Eye className="h-3 w-3" />
-                  View
-                </Button>
-                {printable && (
-                  <Button type="button" variant="outline" size="xs" onClick={() => onPrint(row)}>
-                    <Printer className="h-3 w-3" />
-                    Print
-                  </Button>
-                )}
-              </div>
-            ) : row.purged_at ? (
-              // [1.196.0]
-              <span data-testid="result-purged" className="text-fine text-slate-500">No longer kept online</span>
-            ) : (
-              <span className="text-fine text-slate-400">No report file attached</span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 export default PatientRecordsOversight;

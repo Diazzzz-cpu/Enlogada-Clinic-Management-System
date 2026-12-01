@@ -60,7 +60,7 @@ test('a self-pay booking is confirmed without issuing the pass', async ({ page }
   // Any priced item will do — the assertion is about the pass, not about which test. Each
   // checkbox carries its own name and price, so this deliberately does not hard-code a fixture's
   // name the way laboratory.spec.js once did.
-  const box = dialog.getByRole('checkbox').first();
+  const box = dialog.locator('input[type="checkbox"]:enabled:visible').first();
   await expect(box).toBeVisible({ timeout: 10000 });
   await box.check();
 
@@ -125,7 +125,7 @@ test('the patient can pay on the confirmation itself, without going to Appointme
   await expect(slotButton).toBeVisible({ timeout: 15000 });
   await slotButton.click();
 
-  const box = dialog.getByRole('checkbox').first();
+  const box = dialog.locator('input[type="checkbox"]:enabled:visible').first();
   await expect(box).toBeVisible({ timeout: 10000 });
   await box.check();
 

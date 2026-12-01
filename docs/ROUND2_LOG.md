@@ -49,7 +49,52 @@ folder (not this run's; left alone).
 
 ## Commands refused or blocked
 
-## Part A: the clinic's answers
+## Part A: the clinic's answers [1.202.0]
+
+Branch `round2-part-a` off main 5250c09. One migration, `migrateClinicAnswers.js` (backup before it:
+`enlogada-2026-12-01-0649.dump` in `C:\Users\User\VSC\enlogada-backups`).
+
+- A0: `booking_share_percent` 40 -> 80. Nothing else in the minutes model touched.
+- A1: `tests.result_minutes`, 62 tests seeded, every clinic name matched; no result time: the three inactive
+  tests (Abdominal Ultrasound, Breast Ultrasound, 12 Lead ECG). Services Catalog "Result ready in (minutes)"
+  beside "Time in the room (minutes)". Services page Result column, the picker's line, and on the confirmation
+  and booking card "Results are usually ready about N hours after your tests". The alert, the worklist badge,
+  Today's department table and the turnaround report judge each test by its own time.
+- A2: `last_arrival_time` 15:30: weekdays 8-10, 10-12, 1-3:30; Saturday unchanged. `moveBookingsToWindows.js`
+  dry run listed one booking (APT-92472DAEC272, 2026-12-08 15:00); `--confirm` moved it to 13:00. The Desk's
+  walk-in sheet and "Start visit" say "The clinic accepts patients until 3:30 PM" after it. The check-in rule
+  and its setting are gone. Morning windows for all blood chemistry. "Laboratory first, then Ultrasound" on the
+  confirmation, booking card, ticket messages and the Ultrasound worklist row.
+- A3: `arrival_lead_minutes` 20; the new sentence everywhere; the required tick in the booking dialog and the
+  patient's Move dialog; 400 from the server without it; the "be there by" box on the confirmation, the booking
+  card and the confirmation email; the reminder's subject; the portal's `arrive-<id>` row.
+- A4: ASAP (set and taken off with a reason, logged, badge, Admin's Today count); "Pregnant (prenatal book
+  seen)"; every package Female and called prenatal packages; the Desk asks about the prenatal book.
+- A5: senior ID on the record pre-filling the till and the online declaration; retention stays off
+  (documented); the Privacy page's Data Protection Officer section; who collected a printed report. [1.59.0]
+  records EMAIL delivery only, so the hand-over is new (decision 4).
+
+Bug found by Part A's own run and fixed: `GET /results/overdue` answered 500 because the new ORDER BY used an
+output alias inside an expression, so the banner showed nothing (it shows nothing on a failed read).
+
+Specs changed because the brief changed the rule they checked (none deleted, none skipped):
+- the patient's tick: `helpers/booking.js appointmentForm` sends it on every booking; every reschedule body in
+  12 specs; the four hand-built booking forms (booking-atomicity x2, hmo-card-review, hostile-input); two JSON
+  bookings in package-overlap; `helpers/portal.js` gains `tickArrival` and `attachDoctorRequest` ticks it;
+  package-overlap and patient-what-ifs tick before Submit; reschedule-ui ticks before Confirm (and now also
+  asserts Confirm stays disabled until it is ticked).
+- the arrival sentence: appointment-communication and phone-layout look for "served in the order they
+  arrive"; appointment-communication's "no request to arrive at a time" check no longer forbids "minutes
+  before" (the clinic's sentence says "20 minutes before your window").
+- packages Female: clinic-only-results, hmo-package and test-picker-phone book a package for a female fixture;
+  sex-limits accepts the first package refused being any of A-E; phone-layout reads the first of five "for
+  female patients" notes; the booking dialog's first test box is the first ENABLED, VISIBLE one in six specs,
+  since a package box is shut for a male profile.
+- "Prenatal packages" (booking-picker); the wait badge's words and per-test target (automations); Today's
+  detail line (today.test.js); a one-hour test for the overdue spec (second-walk).
+- the booking share at 80%: long-tests-online pins Ultrasound to the 48 minutes it measures and puts it back;
+  its "longer than any window" test uses 160 minutes (the afternoon window is 150 now).
+- one unit test: an override's short sliver now joins the window before it (arrivalWindows.test.js).
 
 ## Part B: four fixes
 

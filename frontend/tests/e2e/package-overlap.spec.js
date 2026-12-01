@@ -1,7 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { signIn, signInTo } from './helpers/auth.js';
-import { openBooking, BOOKING_STEP_TWO } from './helpers/portal.js';
+import { openBooking, BOOKING_STEP_TWO, tickArrival } from './helpers/portal.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { registerClient } from './helpers/accounts.js';
@@ -90,7 +90,7 @@ test.describe('The same test twice [1.157.0]', () => {
 
   const book = (owner, date, time, body) => ctx.post(`${API}/appointments`, {
     headers: auth(owner.token),
-    data: { patientId: owner.profile.id, scheduledDate: date, scheduledTime: time, ...body },
+    data: { arrivalAcknowledged: true, patientId: owner.profile.id, scheduledDate: date, scheduledTime: time, ...body },
   });
 
   async function deskPatient() {
@@ -304,7 +304,7 @@ test.describe('The same test twice [1.157.0]', () => {
     })).json()).data.patient;
     const res = await ctx.post(`${API}/appointments`, {
       headers: auth(owner.token),
-      data: { patientId: child.id, scheduledDate: date, scheduledTime: times[1], testIds: [cbc.id] },
+      data: { arrivalAcknowledged: true, patientId: child.id, scheduledDate: date, scheduledTime: times[1], testIds: [cbc.id] },
     });
     expect(res.status()).toBe(201);
   });
@@ -411,6 +411,7 @@ test.describe('The same test twice [1.157.0]', () => {
     await dialog.locator(`[data-testid="slot-${times[1]}"]`).click();
     await dialog.locator(`[data-package-code="${A.code}"]`).getByRole('checkbox').check();
     await dialog.getByRole('button', { name: BOOKING_STEP_TWO }).click();
+    await tickArrival(dialog); // [1.202.0] the patient's tick
     await dialog.getByRole('button', { name: /submit schedule request/i }).click();
 
     // In view, not merely on the page: the alert sits above the form, and Submit is below it.

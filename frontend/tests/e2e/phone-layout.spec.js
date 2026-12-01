@@ -441,7 +441,8 @@ test('a patient\'s picker says which tests are for the other sex, at 320 px', as
   const dialog = page.getByRole('dialog');
   await dialog.locator('button[aria-expanded]').filter({ hasText: /^Ultrasound/i }).click();
   await expect(dialog.getByTestId('picker-sex-limit').first()).toBeVisible();
-  await expect(dialog.getByTestId('package-sex-limit')).toBeVisible();
+  // [1.202.0] Every package is for female patients now, so each says so; the first is enough here.
+  await expect(dialog.getByTestId('package-sex-limit').first()).toBeVisible();
   expect(await sideways(page)).toEqual([]);
 });
 

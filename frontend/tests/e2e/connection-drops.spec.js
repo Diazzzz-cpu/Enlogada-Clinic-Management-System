@@ -131,7 +131,7 @@ test.describe('When the connection drops [1.171.0]', () => {
       const dialog = await openBooking(page);
       await dialog.locator('#slotpicker-label').fill(nthWorkingDay(dayNumber));
       await dialog.locator('[data-testid^="slot-"]').first().click({ timeout: 15000 });
-      await dialog.getByRole('checkbox').first().check();
+      await dialog.locator('input[type="checkbox"]:enabled:visible').first().check();
       return dialog;
     };
 

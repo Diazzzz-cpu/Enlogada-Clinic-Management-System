@@ -68,7 +68,7 @@ async function phoneBooking(page) {
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
   await ctx.post(`${API}/patients`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
+    data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Female', contactNumber: FIXTURE_CONTACT }, // [1.202.0] packages are for female patients
   });
   await ctx.dispose();
 

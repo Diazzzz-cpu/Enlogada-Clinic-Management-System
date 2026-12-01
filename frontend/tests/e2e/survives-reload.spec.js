@@ -55,7 +55,7 @@ test.describe('Survives a reload [1.173.0]', () => {
       const date = nthWorkingDay(249);
       await dialog.locator('#slotpicker-label').fill(date);
       await dialog.locator('[data-testid="slot-08:00"]').click();
-      await dialog.getByRole('checkbox').first().check();
+      await dialog.locator('input[type="checkbox"]:enabled:visible').first().check();
       await attachDoctorRequest(dialog);
       await page.waitForTimeout(800); // the draft is written a moment after the last change
 
@@ -66,7 +66,8 @@ test.describe('Survives a reload [1.173.0]', () => {
       await back.getByRole('button', { name: /^1\. / }).click();
       await expect(back.locator('#slotpicker-label')).toHaveValue(date);
       await expect(back.locator('[data-testid="slot-08:00"]')).toHaveAttribute('aria-pressed', 'true');
-      await expect(back.getByRole('checkbox').first()).toBeChecked();
+      // [1.202.0] The box ticked before the reload (the first one a male profile can tick: packages are shut).
+      await expect(back.getByRole('checkbox', { checked: true }).first()).toBeVisible();
 
       // And it books, the restored photo with it.
       await back.getByRole('button', { name: BOOKING_STEP_TWO }).click();
@@ -117,7 +118,7 @@ test.describe('Survives a reload [1.173.0]', () => {
     const p = await newPatient();
     await signInOnPhone(page, p.email, PASSWORD);
     const dialog = await openBooking(page);
-    await dialog.getByRole('checkbox').first().check();
+    await dialog.locator('input[type="checkbox"]:enabled:visible').first().check();
     await page.waitForTimeout(800);
     expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('enlogada:draft:')).length)).toBeGreaterThan(0);
     await page.keyboard.press('Escape');

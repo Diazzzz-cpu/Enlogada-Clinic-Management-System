@@ -256,6 +256,7 @@ test.describe('Booking atomicity (API)', () => {
     // FormData rather than the plain multipart object: testIds[] is a repeated field, and only
     // FormData can carry the same name more than once.
     const form = new FormData();
+    form.append('arrivalAcknowledged', 'true'); // [1.202.0] the patient's tick
     form.append('patientId', String(patientId));
     form.append('scheduledDate', BOOKING_DATE);
     form.append('scheduledTime', scheduledTime);
@@ -355,6 +356,8 @@ test.describe('Booking atomicity (API)', () => {
     })).json()).data.visitTests.map((vt) => vt.id);
 
     const form = new FormData();
+
+    form.append('arrivalAcknowledged', 'true'); // [1.202.0] the patient's tick
     form.append('hmoProviderId', String(providerId));
     visitTestIds.forEach((id) => form.append('visitTestIds[]', String(id)));
     form.append('hmoCard', new Blob([CARD_PNG], { type: 'image/png' }), 'card.png');

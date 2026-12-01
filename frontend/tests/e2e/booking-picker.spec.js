@@ -148,7 +148,7 @@ test.describe('Booking: choosing what to book', () => {
     await slot.click();
 
     // The package's own checkbox, addressed through its row rather than by position.
-    await dialog.getByRole('checkbox').first().check();
+    await dialog.locator('input[type="checkbox"]:enabled:visible').first().check();
 
     await attachDoctorRequest(dialog);
     const submit = dialog.getByRole('button', { name: /submit schedule request/i });

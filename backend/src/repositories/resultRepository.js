@@ -94,7 +94,8 @@ class ResultRepository {
               COALESCE(t.result_minutes::int, $2::int) AS result_minutes,
               FLOOR(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - GREATEST(pv.created_at, pay.paid_at))) / 60)::int AS waited_minutes
          ${OVERDUE_FROM}
-        ORDER BY waited_minutes - COALESCE(t.result_minutes::int, $2::int, 0) DESC, waited_minutes DESC`,
+        ORDER BY EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - GREATEST(pv.created_at, pay.paid_at))) / 60
+                 - COALESCE(t.result_minutes::int, $2::int, 0) DESC`,
       [category, minutes, closing]
     );
     return rows;

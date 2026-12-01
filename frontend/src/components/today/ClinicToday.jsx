@@ -134,7 +134,8 @@ export default function ClinicToday({ queue, paid, yesterday, online, ops, analy
                         {within === false ? 'Over' : 'Within'} {r.targetMinutes} min
                       </span>
                     ) : (
-                      <span className="text-fine text-slate-400">Not set</span>
+                      // [1.202.0] Nothing measured yet today: each test is still judged by its own result time.
+                      <span className="text-fine text-slate-400">Each test&apos;s result time</span>
                     )}
                   </TableCell>
                 </TableRow>

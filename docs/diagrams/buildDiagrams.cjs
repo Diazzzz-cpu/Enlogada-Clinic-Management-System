@@ -388,6 +388,8 @@ const ADMIN_FLOW = {
     // [1.192.0] Each department's booking minutes per arrival window.
     [{ k: 'proc', l: 'Clinic Schedule' }, { k: 'proc', l: 'Set hours and closures' }, { k: 'proc', l: 'Set department booking capacity' },
       { k: 'proc', l: 'Affected patients emailed' }],
+    // [1.176.0] Announcement: Admin and Super Admin post a message on the home page for set days.
+    [{ k: 'proc', l: 'Announcement' }, { k: 'proc', l: 'Post a message and its days' }, { k: 'proc', l: 'Edit it or end it early' }],
     [{ k: 'proc', l: 'Reports' }, { k: 'proc', l: 'Generate report' }, { k: 'io', l: 'Print A4 or export Excel' }],
     [{ k: 'proc', l: 'Patient Feedback' }, { k: 'proc', l: 'Manage survey questions' }, { k: 'proc', l: 'Review visit feedback' }],
     [{ k: 'proc', l: 'Activity Log' }, { k: 'proc', l: 'Review audit trail' }],
@@ -606,15 +608,16 @@ const RESET = { from: 'Login', to: 'Reset Forgotten Password', kind: 'extend' };
 const departmentCases = (name, actor, worklist, upload, download) => ({
   name, actor,
   cases: ['Login', 'View Today', 'Receive No-Upload Alert', worklist, upload, 'Release Result', 'Replace Released Report', 'Withdraw Released Report', 'Search Result History', 'Record Collection', 'View Patient Records', 'Logout'],
-  relations: [RESET, { from: 'Release Result', to: 'Email Result to Patient', kind: 'extend' }, { from: 'Search Result History', to: download, kind: 'extend' }],
+  // [1.207.0] A department reads its own Logbook (printing it is Admin's), from Patient Records.
+  relations: [RESET, { from: 'Release Result', to: 'Email Result to Patient', kind: 'extend' }, { from: 'Search Result History', to: download, kind: 'extend' }, { from: 'View Patient Records', to: 'View Department Logbook', kind: 'extend' }],
 });
 
 const USE_CASES = [
   { name: 'Super Admin', actor: 'Super Admin',
-    cases: ['Login', 'View Today', 'Manage Roles and Permissions', 'Manage Per-Account Access', 'Manage Elevated Accounts', 'Manage Staff Accounts', 'Manage Services, Packages and Pricing', 'Publish Payment Channels', 'Set Cash Drawer Mode', 'Set Two-Step Sign-In', 'Refund a Receipt', 'Manage Clinic Schedule', 'Receive No-Upload Alert', 'Generate Reports', 'View Regulatory Reports', 'View Patient Feedback', 'View Activity Log', 'Archive and Restore Patient Records', 'Logout'],
+    cases: ['Login', 'View Today', 'Manage Roles and Permissions', 'Manage Per-Account Access', 'Manage Elevated Accounts', 'Manage Staff Accounts', 'Manage Services, Packages and Pricing', 'Publish Payment Channels', 'Set Cash Drawer Mode', 'Set Two-Step Sign-In', 'Refund a Receipt', 'Manage Clinic Schedule', 'Receive No-Upload Alert', 'Generate Reports', 'View Regulatory Reports', 'View Patient Feedback', 'View Activity Log', 'Archive and Restore Patient Records', 'Post Announcements', 'Logout'],
     relations: [RESET, { from: 'Manage Roles and Permissions', to: 'Record Change in Activity Log', kind: 'include' }, { from: 'Manage Services, Packages and Pricing', to: 'Manage HMO Providers', kind: 'extend' }, { from: 'Refund a Receipt', to: 'Email Patient and Mark Receipt', kind: 'include' }, { from: 'Generate Reports', to: 'Print or Export Report', kind: 'extend' }, { from: 'View Patient Feedback', to: 'Manage Feedback Questions', kind: 'extend' }] },
   { name: 'Admin', actor: 'Admin',
-    cases: ['Login', 'View Today', 'Decide HMO Claims', 'Manage Staff Accounts', 'Manage Services, Packages and Pricing', 'Manage Clinic Schedule', 'View Appointments', 'Manage Patient Records', 'Archive and Restore Patient Records', 'Monitor Cashier Transactions', 'Receive No-Upload Alert', 'Generate Reports', 'View Patient Feedback', 'View Activity Log', 'Logout'],
+    cases: ['Login', 'View Today', 'Decide HMO Claims', 'Manage Staff Accounts', 'Manage Services, Packages and Pricing', 'Manage Clinic Schedule', 'View Appointments', 'Manage Patient Records', 'Archive and Restore Patient Records', 'Monitor Cashier Transactions', 'Receive No-Upload Alert', 'Generate Reports', 'View Patient Feedback', 'Post Announcements', 'View Activity Log', 'Logout'],
     relations: [RESET, { from: 'Decide HMO Claims', to: 'Reprice Part-Covered Package', kind: 'include' }, { from: 'Manage Services, Packages and Pricing', to: 'Manage HMO Providers', kind: 'extend' }, { from: 'Monitor Cashier Transactions', to: 'View Daily Cash Counts', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Print Logbook and Visit History', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Invite or Unlink Portal Access', kind: 'extend' }, { from: 'Generate Reports', to: 'Print or Export Report', kind: 'extend' }, { from: 'View Patient Feedback', to: 'Manage Feedback Questions', kind: 'extend' }] },
   { name: 'Receptionist', actor: 'Receptionist',
     cases: ['Login', 'View Today', 'Find Patient or Booking', 'Verify QR Code', 'Check In Patient', 'Mark Priority', 'Undo Check-In', 'Register Walk-In', 'Assign Tests to a Visit', 'Raise HMO Claim', 'Reschedule Booking', 'View Patient Records', 'View Visit History', 'Logout'],
@@ -681,11 +684,11 @@ function dfd0(spec) {
 // it: a patient moves their own booking, there and then, so what they send is the new time.
 const DFD0 = [
   { name: 'Super Admin',
-    inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'Role access', 'Two-step roles', 'Per-account access', 'Staff or elevated account', 'Services and prices', 'HMO provider', 'Payment channel', 'Cash drawer mode', 'Clinic hours', 'Refund request', 'Record update', 'Feedback questions', 'Report request'],
-    outputs: ['Account confirmed', 'Reset code', 'Updated access', 'Account saved', 'Updated services', 'Published channel', 'Published hours', 'Refund record', 'Patient records', 'Reports', 'Regulatory reports', 'Patient feedback', 'No-upload alert', 'Audit trail'] },
+    inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'Role access', 'Two-step roles', 'Per-account access', 'Staff or elevated account', 'Services and prices', 'HMO provider', 'Payment channel', 'Cash drawer mode', 'Clinic hours', 'Refund request', 'Record update', 'Feedback questions', 'Report request', 'Announcement'],
+    outputs: ['Account confirmed', 'Reset code', 'Updated access', 'Account saved', 'Updated services', 'Published channel', 'Published hours', 'Refund record', 'Patient records', 'Reports', 'Regulatory reports', 'Patient feedback', 'Home page notice', 'No-upload alert', 'Audit trail'] },
   { name: 'Admin',
-    inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'HMO decision', 'Staff account', 'Services and prices', 'HMO provider', 'Clinic hours', 'Record update', 'Portal access change', 'Feedback questions', 'Report request'],
-    outputs: ['Account confirmed', 'Reset code', 'HMO claims', 'Account saved', 'Updated services', 'Published hours', 'Bookings and moves', 'Patient records', 'Logbook', 'Reports', 'Payments and cash counts', 'Patient feedback', 'No-upload alert', 'Audit trail'] },
+    inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'HMO decision', 'Staff account', 'Services and prices', 'HMO provider', 'Clinic hours', 'Record update', 'Portal access change', 'Feedback questions', 'Report request', 'Announcement'],
+    outputs: ['Account confirmed', 'Reset code', 'HMO claims', 'Account saved', 'Updated services', 'Published hours', 'Bookings and moves', 'Patient records', 'Logbook', 'Reports', 'Payments and cash counts', 'Patient feedback', 'Home page notice', 'No-upload alert', 'Audit trail'] },
   { name: 'Receptionist',
     inputs: ['Login details', 'Reset request and code', 'Walk-in details', 'Record correction', 'Scanned QR code', 'Priority marks', 'Undo check-in', 'Test request', 'HMO claim', 'New date, arrival window and reason', 'Portal invitation', 'Paper feedback'],
     outputs: ['Account confirmed', 'Reset code', 'Booking details', 'Queue ticket', 'Visit status', 'Visit history', 'HMO decision', 'Patient records'] },
@@ -694,13 +697,13 @@ const DFD0 = [
     outputs: ['Account confirmed', 'Reset code', 'Patients to bill', 'Receipt', 'Payment proofs', 'Takings', 'Count sheet', 'Patient records'] },
   { name: 'Laboratory Staff',
     inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'Laboratory report file', 'Amendment reason', 'Release authorisation', 'Collection record', 'Withdrawal reason', 'Email request'],
-    outputs: ['Account confirmed', 'Reset code', 'Laboratory requests', 'Released result', 'Patient details', 'No-upload alert'] },
+    outputs: ['Account confirmed', 'Reset code', 'Laboratory requests', 'Released result', 'Patient details', 'Department logbook', 'No-upload alert'] },
   { name: 'Ultrasound Staff',
     inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'Ultrasound report file', 'Amendment reason', 'Release authorisation', 'Collection record', 'Withdrawal reason', 'Email request'],
-    outputs: ['Account confirmed', 'Reset code', 'Ultrasound requests', 'Released result', 'Patient details', 'No-upload alert'] },
+    outputs: ['Account confirmed', 'Reset code', 'Ultrasound requests', 'Released result', 'Patient details', 'Department logbook', 'No-upload alert'] },
   { name: 'Xray Staff',
     inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'X-ray report file', 'Amendment reason', 'Release authorisation', 'Collection record', 'Withdrawal reason', 'Email request'],
-    outputs: ['Account confirmed', 'Reset code', 'X-ray requests', 'Released result', 'Patient details', 'No-upload alert'] },
+    outputs: ['Account confirmed', 'Reset code', 'X-ray requests', 'Released result', 'Patient details', 'Department logbook', 'No-upload alert'] },
   { name: 'Client Patient',
     inputs: ['Registration details', 'Verification code', 'Login details', 'Reset request and code', 'New sign-in email', 'Patient profile', 'Invitation answer', 'Booking and doctor request', 'HMO card and claim', 'Discount ID', 'New date, arrival window and reason', 'Booking to release', 'Proof of payment', 'Visit feedback', 'Report code'],
     outputs: ['Emailed code', 'Account confirmed', 'Portal invitation', 'Booking reference', 'QR booking pass', 'Reminder and status emails', 'Receipt', 'Digital copy of result', 'Verification answer'] },
@@ -750,7 +753,7 @@ const STORES = {
   D1: 'Users and Access', D2: 'Patients', D3: 'Appointments and Visits',
   D4: 'Payments', D5: 'Service Catalogue', D6: 'Diagnostic Results',
   D7: 'HMO Claims', D8: 'Clinic Schedule', D9: 'Logs and Notifications',
-  D10: 'Patient Feedback', D11: 'Clinic Settings',
+  D10: 'Patient Feedback', D11: 'Clinic Settings', D12: 'Announcements',
 };
 
 // The shape the paper's own Level 1 figures use, and Steven's reference: ONE small actor at the
@@ -878,6 +881,7 @@ const P = {
   hmoWithdraw: { n: '29.0', name: 'Withdraw HMO Claim' },
   account: { n: '30.0', name: 'Change Sign-In Email' },
   verify: { n: '31.0', name: 'Verify Report Code' },
+  announce: { n: '32.0', name: 'Post Announcements' },
 };
 // [1.198.0] A role that signs in in two steps also sends the authenticator code to Manage Login.
 const login = (twoStep = false) => ({ ...P.login, in: ['Login details', 'Reset request and code', ...(twoStep ? ['Authenticator code'] : [])], out: ['Account confirmed', 'Reset code'], stores: [{ id: 'D1', to: 'Check credentials, save password', from: 'Account details' }] });
@@ -898,6 +902,7 @@ const DFD1 = [
     { ...P.records, in: ['Record update'], out: ['Patient records'], stores: [{ id: 'D2', to: 'Update or archive', from: 'Patient details' }] },
     { ...P.reports, in: ['Report request'], out: ['Reports', 'Regulatory reports'], stores: [{ id: 'D4', from: 'Payments' }, { id: 'D6', from: 'Tests performed, licences' }] },
     { ...P.feedback, in: ['Feedback questions'], out: ['Patient feedback'], stores: [{ id: 'D10', to: 'Save questions', from: 'Feedback answers' }] },
+    { ...P.announce, in: ['Announcement'], out: ['Home page notice'], stores: [{ id: 'D12', to: 'Save, edit or end', from: 'Announcements' }] },
     alert(),
     { ...P.audit, out: ['Audit trail'], stores: [{ id: 'D9', from: 'Audit entries' }] }] },
   { name: 'Admin', processes: [
@@ -910,6 +915,7 @@ const DFD1 = [
     { ...P.portal, in: ['Portal access change'], stores: [{ id: 'D2', to: 'Save invitation or unlink' }, { id: 'D1', from: 'Account' }] },
     { ...P.reports, in: ['Report request'], out: ['Reports', 'Payments and cash counts'], stores: [{ id: 'D4', from: 'Payments, counts' }, { id: 'D3', from: 'Visits and tests' }] },
     { ...P.feedback, in: ['Feedback questions'], out: ['Patient feedback'], stores: [{ id: 'D10', to: 'Save questions', from: 'Feedback answers' }] },
+    { ...P.announce, in: ['Announcement'], out: ['Home page notice'], stores: [{ id: 'D12', to: 'Save, edit or end', from: 'Announcements' }] },
     alert(),
     { ...P.audit, out: ['Audit trail'], stores: [{ id: 'D9', from: 'Audit entries' }] }] },
   { name: 'Receptionist', processes: [
@@ -938,7 +944,7 @@ const DFD1 = [
         { ...P.withdraw, in: ['Withdrawal reason'], stores: [{ id: 'D6', to: 'Clear authorisation' }] },
         { ...P.notify, in: ['Email request'], stores: [{ id: 'D6', from: 'Report file' }] },
         // [1.205.0] Patient Records shows a department the tests the patient had with it, and when.
-        { ...P.records, out: ['Patient details'], stores: [{ id: 'D2', from: 'Patient details' }, { id: 'D6', from: 'Department tests and dates' }] },
+        { ...P.records, out: ['Patient details', 'Department logbook'], stores: [{ id: 'D2', from: 'Patient details' }, { id: 'D6', from: 'Department tests and dates' }] },
         alert()],
     };
   }),

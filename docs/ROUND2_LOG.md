@@ -96,6 +96,17 @@ Specs changed because the brief changed the rule they checked (none deleted, non
   its "longer than any window" test uses 160 minutes (the afternoon window is 150 now).
 - one unit test: an override's short sliver now joins the window before it (arrivalWindows.test.js).
 
+### Part A result: FINISHED, merged into main
+- Backend unit 315/315; frontend unit 379/379 (`--pool=vmThreads`, decision 10); lint, fill roles, contrast
+  clean; prose scan 0; verifyRbacWiring all good (118 gated routes).
+- Schema comparison: 43 tables, 442 columns, 169 indexes, 411 constraints, zero differences.
+- check:widths at 320, 360, 768, 1024, 1280: 0 findings; at 320 and 360 with FONT=130: 2 findings, one cause
+  (the Data Protection Officer's email did not wrap), fixed, then 0.
+- Full E2E (servers 5001/5174, purged database): 878 passed, 35 failed, 40.9 min. All 35 were the rule changes
+  listed above plus the overdue SQL bug; after the fixes every failing file was run again: 168/168 in those
+  17 files, then the last 10 (one photo-size test failed once inside its file and passed alone and with its
+  whole file, 6/6: not reproduced). The run's teardown purged what it created.
+
 ## Part B: four fixes
 
 ## Part C: the UI (branch round2-ui, not merged)

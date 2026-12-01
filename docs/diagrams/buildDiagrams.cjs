@@ -175,8 +175,10 @@ function flowchart(spec) {
     forgotPasswordLoop(p, start, gate, S.term);
   }
 
-  // The columns start below the landing screen and its bus, wherever the header ends.
-  const topY = Math.max(440, landing.y + landing.h + 64);
+  // The columns start below the landing screen and its bus, wherever the header ends. A fixed 440
+  // suited the charts that open with Login and the access check; the patient's chart opens with only
+  // Open website and View services, and was left with an empty band above Book a visit.
+  const topY = landing.y + landing.h + 64;
   let lowest = topY;
   const lastOfColumn = [];
   const firstOfColumn = [];

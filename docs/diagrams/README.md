@@ -18,6 +18,8 @@ diagrams, and Workbench-style tables for the ERD. What changed is the content.
 | `dfd-level1.drawio` | 8 | the per-actor Level 1 sheets |
 | `erd.drawio` | 3 | the single ERD, split because 43 tables do not read on one page |
 | `erd-overview.svg` | 1 | the ERD in the paper: every table on one page, key columns only (`node docs/diagrams/buildErdOverview.cjs`, also from the live database; it fails on a line through a table) |
+| `png/erd-figure-35.png` | 1 | Figure 35, the ERD on the paper's landscape page: all 43 tables at 1.43 wide to 1 tall, in the MySQL Workbench look the paper's figure had (`node docs/diagrams/buildErdFigure35.cjs`, from the live database; it fails on a line through a table). The paper's first one was a picture pushed on a branch with nothing that made it |
+| `../paper-figures/final/` | 66 | what goes in the paper: figure-2.png to figure-35.png in the paper's order, each 20 megapixels or less because Google Docs refuses over 25, plus the screenshots and code figures (`powershell -ExecutionPolicy Bypass -File buildPaperFinal.ps1`, after the exports) |
 | `system-architecture.drawio` | 1 | Figure 2 (`node docs/diagrams/buildArchitecture.cjs`; fails if a table, route file or job is left off) |
 | `png/` | 38 | exports at scale 3 for placing in the paper |
 

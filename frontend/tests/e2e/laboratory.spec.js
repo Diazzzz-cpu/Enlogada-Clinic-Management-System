@@ -7,6 +7,7 @@ import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
 import { completeTwoStepInBrowser } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 // Module 9 (Laboratory Staff) coverage. The worklist UI (start-processing, template-assisted
 // findings entry, confirm-before-release) was already built; the real gap found on inspection
@@ -36,7 +37,7 @@ async function loginAs(apiContext, creds) {
 }
 
 async function createLabVisitTest(apiContext, recToken) {
-  const patientRes = await apiContext.post(`${API}/patients`, {
+  const patientRes = await postProfile(apiContext,`${API}/patients`, {
     headers: { Authorization: `Bearer ${recToken}` },
     // Self Pay by name — see the note in helpers/patients.js on why the old hardcoded `2` broke.
     data: { patientTypeId: await selfPayTypeId(apiContext, API, recToken), ...fixturePerson(), birthdate: '1990-01-01', sex: 'Male', address: 'Bugo, Cagayan de Oro City', contactNumber: FIXTURE_CONTACT, emergencyContact: '' },

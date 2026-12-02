@@ -177,6 +177,7 @@ function normalizeError(err) {
  * A constraint absent from this list still gets the generic sentence for its error class.
  */
 const CONSTRAINT_MESSAGES = {
+  chk_patients_identity_doc: 'A profile document must be a valid ID or a guardian consent form, with its file.',
   uq_payments_one_paid_per_visit: 'This visit has already been paid.',
   uq_cash_counts_current_per_day: 'Someone else just counted this day. Reload to see their count.',
   chk_cash_counts_amounts: 'A count and a change fund cannot be negative.',

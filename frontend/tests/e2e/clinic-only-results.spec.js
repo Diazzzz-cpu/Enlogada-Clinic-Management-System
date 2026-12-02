@@ -9,6 +9,7 @@ import { patientTypeId } from './helpers/patients.js';
 import { signIn } from './helpers/auth.js';
 import { openPortalTab } from './helpers/portal.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A result given at the clinic only. [1.188.0]
@@ -49,7 +50,7 @@ test.beforeAll(async () => {
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
   account = { email, token };
-  const own = await ctx.post(`${API}/patients`, {
+  const own = await postProfile(ctx,`${API}/patients`, {
     headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1991-05-05', sex: 'Female', thisIsMe: true },
   });
   expect(own.status(), await own.text()).toBe(201);
@@ -103,7 +104,7 @@ test('the portal says the result is given at the clinic, with nothing to open', 
 });
 
 test('for a child it is booked at the desk: refused online, alone or in any package', async () => {
-  const child = await ctx.post(`${API}/patients`, {
+  const child = await postProfile(ctx,`${API}/patients`, {
     headers: auth(account.token), data: { firstName: 'Mika', lastName: adult.last_name, birthdate: childBirthdate(), sex: 'Female' }, // [1.202.0] every package is for female patients now
   });
   expect(child.status(), await child.text()).toBe(201);

@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson } from './helpers/people.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 // Correcting a patient's details. [1.24.0]
 //
@@ -37,7 +38,7 @@ test.describe('Patient record corrections', () => {
   };
 
   const makePatient = async () => {
-    const res = await ctx.post(`${API}/patients`, {
+    const res = await postProfile(ctx,`${API}/patients`, {
       headers: auth(recToken),
       data: {
         patientTypeId: await patientTypeId(ctx, API, recToken, 'Self Pay'),

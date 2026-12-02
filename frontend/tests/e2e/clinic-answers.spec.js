@@ -8,6 +8,7 @@ import { appointmentForm, removeUnpaid, bookableTestId } from './helpers/booking
 import { nthWorkingDay } from './helpers/dates.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The clinic's answers of 30 Nov 2026. [1.202.0]
@@ -114,7 +115,7 @@ test('a weekday has three windows to 3:30 PM, each saying when to be there', asy
 test('a patient books only with the tick, and the booking says when to be there', async () => {
   const person = fixturePerson();
   const { token } = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
-  const own = (await (await ctx.post(`${API}/patients`, {
+  const own = (await (await postProfile(ctx,`${API}/patients`, {
     headers: auth(token),
     data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1985-03-03', sex: 'Male' },
   })).json()).data.patient;

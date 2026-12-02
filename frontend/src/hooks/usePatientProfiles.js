@@ -2,7 +2,8 @@ import { useState, useCallback, useEffect } from 'react';
 import api from '../config/api';
 import { validatePatientProfile } from '../validations/patientValidation';
 import { useAuth } from '../contexts/AuthContext';
-import { calendarDate } from '../lib/date';
+import { calendarDate, todayStr } from '../lib/date';
+import { documentKindFor } from '../lib/profileDocument';
 
 const BLANK_PROFILE = {
   firstName: '',
@@ -16,7 +17,20 @@ const BLANK_PROFILE = {
   patientTypeId: '',
   // [1.187.0] The account owner's own profile: its name is the account's.
   thisIsMe: false,
+  // [1.208.0] The File of a valid ID (18 and over) or a signed guardian consent form (under 18).
+  identityDoc: null,
 };
+
+/** [1.208.0] The profile and its document as one multipart body; booleans as the strings the server reads. */
+export function profileFormData(draft) {
+  const body = new FormData();
+  for (const [key, value] of Object.entries(draft)) {
+    if (key === 'identityDoc' || value === null || value === undefined) continue;
+    body.append(key, typeof value === 'boolean' ? String(value) : value);
+  }
+  if (draft.identityDoc) body.append('identityDoc', draft.identityDoc);
+  return body;
+}
 
 /** A birthdate as the calendar date an `<input type="date">` expects (lib/date.js calendarDate). [1.190.0] */
 const toDateInputValue = calendarDate;
@@ -132,10 +146,17 @@ export function usePatientProfiles() {
       setAddError(invalid);
       return;
     }
+    // [1.208.0] The server refuses without it too, in the same words.
+    if (!addDraft.identityDoc) {
+      setAddError(documentKindFor(addDraft.birthdate, todayStr()) === 'guardian_consent'
+        ? 'Attach the signed parent or guardian consent form for this child.'
+        : 'Attach a photo of a valid ID for this person.');
+      return;
+    }
 
     setAdding(true);
     try {
-      const response = await api.post('/patients', addDraft);
+      const response = await api.post('/patients', profileFormData(addDraft), { headers: { 'Content-Type': 'multipart/form-data' } });
       const created = response.data.data.patient;
       setAddDraft(BLANK_PROFILE);
       setAddPrefilled(false);

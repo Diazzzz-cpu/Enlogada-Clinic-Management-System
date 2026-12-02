@@ -44,6 +44,7 @@ const { LAB_FIELD_SETS, SIGNATORIES } = require('../constants/labResultForms');
 const { renderClinicReport } = require('./demoReportPdf');
 const { doctorRequestPdf } = require('./demoDoctorRequestPdf');
 const { findMissingDemoFiles } = require('./repairMissingDemoFiles');
+const { buildConsentFormPdf } = require('../utils/consentFormPdf');
 // The vocabulary, not a copy of it: a seeder that invents a method the CHECK constraint
 // rejects fails halfway through, leaving a half-built demo. [1.33.0]
 const { COUNTER_METHODS, CASH_METHOD } = require('../constants/paymentMethods');
@@ -478,6 +479,28 @@ const DEMO_FAMILY = [
   { firstName: 'Noah', lastName: 'Cabrera', sex: 'Male', birthdate: '2017-02-14' },
 ];
 
+const demoClinic = () => ({
+  name: process.env.CLINIC_NAME || 'Enlogada Ultrasound & Diagnostic Clinic',
+  services: process.env.CLINIC_SERVICES || '', address: process.env.CLINIC_ADDRESS || '',
+  phone: process.env.CLINIC_PHONE || '', email: process.env.CLINIC_EMAIL || '',
+});
+
+/** [1.208.0] A stand-in for an adult's ID: plainly a demo, never a real document's look. */
+async function demoIdPdf(person) {
+  const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([340, 214]);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  page.drawRectangle({ x: 6, y: 6, width: 328, height: 202, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 1 });
+  page.drawText('DEMO ID - NOT A REAL DOCUMENT', { x: 18, y: 180, size: 12, font: bold });
+  page.drawText(`Name: ${person.firstName} ${person.lastName}`, { x: 18, y: 140, size: 11, font });
+  page.drawText(`Date of birth: ${person.birthdate}`, { x: 18, y: 120, size: 11, font });
+  page.drawText(`Sex: ${person.sex}`, { x: 18, y: 100, size: 11, font });
+  page.drawText('For the clinic system demo only.', { x: 18, y: 30, size: 9, font, color: rgb(0.4, 0.4, 0.4) });
+  return pdf.save();
+}
+
 async function ensureDemoFamily(familyToken, deskToken) {
   const ymd = (value) => {
     const d = new Date(value);
@@ -487,9 +510,16 @@ async function ensureDemoFamily(familyToken, deskToken) {
   for (const m of DEMO_FAMILY) {
     const found = have.find((p) => p.first_name === m.firstName && p.last_name === m.lastName);
     if (!found) {
-      await call('/patients', {
-        method: 'POST', token: familyToken,
-        body: { firstName: m.firstName, lastName: m.lastName, birthdate: m.birthdate, sex: m.sex },
+      // [1.208.0] A profile added online carries its paper: Elena (the account's own, [1.187.0]) a demo ID,
+      // Noah the clinic's consent form filled in for him and signed by his mother.
+      const owner = m === DEMO_FAMILY[0];
+      const document = owner ? await demoIdPdf(m) : await buildConsentFormPdf({
+        clinic: demoClinic(), guardianName: `${DEMO_FAMILY[0].firstName} ${DEMO_FAMILY[0].lastName}`, child: m,
+      });
+      await callMultipart('/patients', {
+        token: familyToken,
+        fields: { firstName: m.firstName, lastName: m.lastName, birthdate: m.birthdate, sex: m.sex, ...(owner ? { thisIsMe: 'true' } : {}) },
+        files: { identityDoc: { name: owner ? 'valid-id.pdf' : 'guardian-consent-form.pdf', type: 'application/pdf', buffer: Buffer.from(document) } },
       });
       logger.info(`Demo family: added ${m.firstName} ${m.lastName} to client@enlogada.com.`);
     } else if (found.sex !== m.sex) {

@@ -11,6 +11,7 @@ import { submitProof, ensureMethod } from './helpers/payments.js';
 import { expireHold } from './helpers/slotHold.js';
 import { docxReport, MIME } from './helpers/officeFiles.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Processes that did not make sense once a paid receipt became final. [1.123.0]
@@ -47,7 +48,7 @@ test.describe('Processes that make sense', () => {
   /** A walk-in with one laboratory test. */
   const walkIn = async (extra = {}) => {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),
@@ -67,7 +68,7 @@ test.describe('Processes that make sense', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),

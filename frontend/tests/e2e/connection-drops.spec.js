@@ -10,6 +10,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { PNG, ensureMethod } from './helpers/payments.js';
 import { pdfReport } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Each role, on the screen, when the connection drops or the person does something odd. [1.171.0]
@@ -59,7 +60,7 @@ test.describe('When the connection drops [1.171.0]', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -76,7 +77,7 @@ test.describe('When the connection drops [1.171.0]', () => {
   };
   const walkIn = async (testId = usTest.id) => {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: { patientTypeId: await patientTypeId(ctx, API, desk), ...person, birthdate: '1980-04-04', sex: 'Female', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;

@@ -8,6 +8,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { submitProof, ensureMethod } from './helpers/payments.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * What if two things happen at the same moment? [1.169.0]
@@ -57,7 +58,7 @@ test.describe('At the same moment [1.169.0]', () => {
   const client = async () => {
     const person = fixturePerson();
     const { token } = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -65,7 +66,7 @@ test.describe('At the same moment [1.169.0]', () => {
   };
   const walkIn = async (testIds = [usTests[0].id, usTests[1].id]) => {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: { patientTypeId: await patientTypeId(ctx, API, desk), ...person, birthdate: '1980-04-04', sex: 'Female', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;

@@ -211,6 +211,9 @@ class ReportController {
         return res.status(200).json({ status: 'success', data });
       }
       const report = await logbookService.all({ from, to, department }, req.user);
+      // [1.209.0] The foot of the file says who generated it, with a line to sign on.
+      report.exportedBy = await logbookService.exporter(req.user);
+      report.exportedAt = new Date();
       await logbookService.recordOutput({ from, to, department, how: 'exported', format, lines: report.lines.length }, req.user);
       return reportExport.respond(req, res, report, {
         name: 'logbook', xlsxName: 'logbook', startDate: from, endDate: to,

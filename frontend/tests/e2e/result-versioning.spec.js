@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 // Result versioning.
 //
@@ -60,7 +61,7 @@ test.describe('Result versioning', () => {
     // means physician-referred and would demand a doctor the spec never sets.
     const priv = types.find((t) => /self.?pay/i.test(t.name)) || types[0];
 
-    const patient = await (await apiContext.post(`${API}/patients`, {
+    const patient = await (await postProfile(apiContext,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: priv.id, firstName: 'Clarita', lastName: 'Hidalgo',
@@ -224,7 +225,7 @@ test.describe('Amending an already-released result', () => {
       .data.patientTypes;
     const selfPay = types.find((t) => /self.?pay/i.test(t.name)) || types[0];
 
-    const patient = await (await apiContext.post(`${API}/patients`, {
+    const patient = await (await postProfile(apiContext,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: selfPay.id, firstName: 'Mariano', lastName: 'Escalona',

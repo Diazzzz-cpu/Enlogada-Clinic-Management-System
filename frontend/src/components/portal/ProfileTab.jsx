@@ -3,6 +3,7 @@ import { Inbox, Pencil, ShieldCheck, UserPlus, UserRound, Users } from 'lucide-r
 import { Button } from '../ui/button';
 import { Panel, PanelHeader, PanelBody } from '../ui/panel';
 import ProfileFormDialog from './ProfileFormDialog';
+import ProfileDocumentStatus from './ProfileDocumentStatus';
 
 const listFormat = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
 
@@ -81,6 +82,8 @@ export default function ProfileTab({ profiles, reference, invitations = null, on
                       <dd className="m-0 text-note font-semibold text-ink">{value}</dd>
                     </div>
                   ))}
+                  {/* [1.208.0] The valid ID or guardian consent form, or the way to add one. */}
+                  <ProfileDocumentStatus patient={patient} onSaved={profiles.reload} />
                 </dl>
               </PanelBody>
             </Panel>

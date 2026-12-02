@@ -8,6 +8,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { submitProof, ensureMethod } from './helpers/payments.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Every process, four ways. [1.170.0]
@@ -49,7 +50,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
   const client = async () => {
     const person = fixturePerson();
     const { token } = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -57,7 +58,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
   };
   const walkIn = async (testIds = [usTests[0].id]) => {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: { patientTypeId: await patientTypeId(ctx, API, desk), ...person, birthdate: '1980-04-04', sex: 'Female', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -146,7 +147,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
 
     test('a record archived while the desk starts a visit on it: never archived with a visit open', async () => {
       const person = fixturePerson();
-      const patient = (await (await ctx.post(`${API}/patients`, {
+      const patient = (await (await postProfile(ctx,`${API}/patients`, {
         headers: auth(desk),
         data: { patientTypeId: await patientTypeId(ctx, API, desk), ...person, birthdate: '1966-06-06', sex: 'Male', contactNumber: FIXTURE_CONTACT },
       })).json()).data.patient;
@@ -203,7 +204,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
 
     test('two desks start a visit for the same patient at once: one unpaid visit, not two', async () => {
       const person = fixturePerson();
-      const patient = (await (await ctx.post(`${API}/patients`, {
+      const patient = (await (await postProfile(ctx,`${API}/patients`, {
         headers: auth(desk),
         data: { patientTypeId: await patientTypeId(ctx, API, desk), ...person, birthdate: '1971-01-01', sex: 'Female', contactNumber: FIXTURE_CONTACT },
       })).json()).data.patient;
@@ -371,9 +372,9 @@ test.describe('Every process, four ways [1.170.0]', () => {
         book(c, '2026-02-30', '09:00'),
         book(c, 'next tuesday', '09:00'),
         book(c, nthWorkingDay(242), '25:00'),
-        ctx.post(`${API}/patients`, { headers: auth(desk), data: { patientTypeId: 1, firstName: 'A'.repeat(5000), lastName: 'B', birthdate: '1990-01-01', sex: 'Male' } }),
-        ctx.post(`${API}/patients`, { headers: auth(desk), data: { patientTypeId: 1, firstName: 'Ana', lastName: 'Cruz', birthdate: '3000-01-01', sex: 'Male' } }),
-        ctx.post(`${API}/patients`, { headers: auth(desk), data: { patientTypeId: 1, firstName: 'Ana', lastName: 'Cruz', birthdate: '1990-01-01', sex: 'Robot' } }),
+        postProfile(ctx,`${API}/patients`, { headers: auth(desk), data: { patientTypeId: 1, firstName: 'A'.repeat(5000), lastName: 'B', birthdate: '1990-01-01', sex: 'Male' } }),
+        postProfile(ctx,`${API}/patients`, { headers: auth(desk), data: { patientTypeId: 1, firstName: 'Ana', lastName: 'Cruz', birthdate: '3000-01-01', sex: 'Male' } }),
+        postProfile(ctx,`${API}/patients`, { headers: auth(desk), data: { patientTypeId: 1, firstName: 'Ana', lastName: 'Cruz', birthdate: '1990-01-01', sex: 'Robot' } }),
         ctx.post(`${API}/discounts/visit/1`, { headers: auth(till), data: { discountTypeId: 'pwd', idNumber: 'X'.repeat(10000) } }),
         ctx.post(`${API}/cash-counts`, { headers: auth(till), data: { changeFund: -500, pieces: { 1000: -2 } } }),
         ctx.put(`${API}/appointments/abc/reschedule`, { headers: auth(c.token), data: { arrivalAcknowledged: true, scheduledDate: '2027-01-01', scheduledTime: '08:00' } }),
@@ -393,7 +394,7 @@ test.describe('Every process, four ways [1.170.0]', () => {
     });
 
     test('a name in Filipino spelling, with ñ and an apostrophe, is stored as typed', async () => {
-      const res = await ctx.post(`${API}/patients`, {
+      const res = await postProfile(ctx,`${API}/patients`, {
         headers: auth(desk),
         data: {
           patientTypeId: await patientTypeId(ctx, API, desk), firstName: 'Niño Joséf', lastName: "Dela Peña-O'Brien",

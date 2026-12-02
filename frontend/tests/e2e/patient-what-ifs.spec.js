@@ -10,6 +10,7 @@ import { patientTypeId } from './helpers/patients.js';
 import { API, CREDS, PNG, loginAs, ensureMethod } from './helpers/payments.js';
 import { expireHold } from './helpers/slotHold.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * What a patient found, going through the whole system as one. [1.151.0]
@@ -67,7 +68,7 @@ test.describe('What a patient found [1.151.0]', () => {
     const person = { ...fixturePerson(), ...(over.firstName ? { firstName: over.firstName } : {}) };
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const profile = (await (await ctx.post(`${API}/patients`, {
+    const profile = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: {
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),
@@ -301,7 +302,7 @@ test.describe('What a patient found [1.151.0]', () => {
 
   test('a booking started for one patient does not carry over to another', async ({ page }) => {
     const owner = await clientWithProfile({ firstName: 'Conrada', birthdate: '1950-02-02' });
-    await ctx.post(`${API}/patients`, {
+    await postProfile(ctx,`${API}/patients`, {
       headers: auth(owner.token),
       data: {
         patientTypeId: owner.profile.patient_type_id, firstName: 'Nilo', lastName: owner.person.lastName,

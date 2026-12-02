@@ -4,6 +4,7 @@ import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
 import { completeTwoStepInBrowser } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A result is its report file, and nothing typed. [1.109.0]
@@ -43,7 +44,7 @@ test.describe('Result entry', () => {
     const person = fixturePerson();
     const types = (await (await ctx.get(`${API}/patients/types`, { headers: auth(reception) })).json()).data.patientTypes;
     const selfPay = types.find((t) => /self.?pay/i.test(t.name)) || types[0];
-    patient = (await (await ctx.post(`${API}/patients`, {
+    patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: selfPay.id, firstName: person.firstName, lastName: person.lastName,

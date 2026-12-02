@@ -7,6 +7,7 @@ import { patientTypeId } from './helpers/patients.js';
 import { appointmentForm, bookableTestId, removeUnpaid } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { runScript } from './helpers/backendScript.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Short payments, top-ups, overpayments and the payment lock. [1.175.0]
@@ -160,7 +161,7 @@ test('a payment-locked visit survives the expiry sweep, and its bill cannot chan
 test('two transfers at most from the patient; the clinic records the rest, and one receipt covers all three', async () => {
   const person = fixturePerson();
   const client = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
-  const patient = (await (await ctx.post(`${API}/patients`, {
+  const patient = (await (await postProfile(ctx,`${API}/patients`, {
     headers: auth(client.token),
     data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, client.token), ...person, birthdate: '1985-05-05', sex: 'Female', contactNumber: FIXTURE_CONTACT },
   })).json()).data.patient;

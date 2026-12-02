@@ -4,6 +4,7 @@ import { signInTo } from './helpers/auth.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { patientTypeId } from './helpers/patients.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A member of staff can hold more than one role, and gets what each allows. [1.129.0]
@@ -130,7 +131,7 @@ test.describe('Staff roles', () => {
       const p = fixturePerson();
       return { patientTypeId: typeId, firstName: p.firstName, lastName: p.lastName, birthdate: '1984-10-04', sex: 'Female', contactNumber: FIXTURE_CONTACT };
     };
-    const onFile = (await (await ctx.post(`${API}/patients`, { headers: auth(token), data: someone() })).json()).data.patient;
+    const onFile = (await (await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: someone() })).json()).data.patient;
 
     try {
       // May start visits, may not register people.

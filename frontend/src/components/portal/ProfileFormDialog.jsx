@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { DateField, BIRTHDATE_YEAR_RANGE } from '../ui/date-field';
 import { todayStr } from '../../lib/date';
 import { toMobileInput } from '../../lib/phone';
+import ProfileDocumentField from './ProfileDocumentField';
 
 /**
  * Adding a patient profile, or correcting one: one form. [1.82.0]
@@ -162,6 +163,18 @@ export default function ProfileFormDialog({ profiles, mode }) {
               </Select>
             </div>
           </div>
+
+          {/* [1.208.0] A new profile proves who it is: a valid ID, or a child's guardian consent form. */}
+          {!editing && (
+            <ProfileDocumentField
+              id={id('document')}
+              birthdate={draft.birthdate}
+              child={draft}
+              file={draft.identityDoc}
+              onChange={set('identityDoc')}
+              disabled={busy}
+            />
+          )}
 
           <div>
             <div className="space-y-1.5">

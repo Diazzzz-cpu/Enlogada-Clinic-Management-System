@@ -8,6 +8,7 @@ import { registerClient } from './helpers/accounts.js';
 import { patientTypeId } from './helpers/patients.js';
 import { API } from './helpers/payments.js';
 import { runScript } from './helpers/backendScript.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * No payment account published: no online booking, and the clinic is told. [1.153.0]
@@ -39,7 +40,7 @@ test.describe('No payment account published [1.153.0]', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token, user } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const profile = (await (await ctx.post(`${API}/patients`, {
+    const profile = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),

@@ -7,6 +7,7 @@ import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { appointmentForm, removeUnpaid, bookableTestId } from './helpers/booking.js';
 import { signInTo } from './helpers/auth.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Priority in the queue. [1.194.0] RA 9994 (senior citizens), RA 10754 (PWDs) and pregnant patients.
@@ -105,7 +106,7 @@ test('pregnant is recorded by the desk for a female patient only; a PWD ID on th
   expect((await marked.json()).data.visit.priority_reason).toBe('pregnant');
 
   // The PWD ID goes on the record at the desk; the next visit joining the queue is a priority.
-  const record = (await (await ctx.post(`${API}/patients`, { headers: auth(desk), data: { ...fixturePerson(), birthdate: '1985-07-07', sex: 'Male', contactNumber: FIXTURE_CONTACT, patientTypeId: typeId } })).json()).data.patient;
+  const record = (await (await postProfile(ctx,`${API}/patients`, { headers: auth(desk), data: { ...fixturePerson(), birthdate: '1985-07-07', sex: 'Male', contactNumber: FIXTURE_CONTACT, patientTypeId: typeId } })).json()).data.patient;
   const p = { patient_id: record.id };
   const set = await ctx.put(`${API}/patients/${p.patient_id}/pwd-id`, { headers: auth(desk), data: { idNumber: 'PWD-1043-2026' } });
   expect(set.status(), await set.text()).toBe(200);
@@ -151,7 +152,7 @@ test("a patient's booking pass says the number ahead can go up", async ({ page }
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  const own = (await (await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1989-03-03', sex: 'Male' } })).json()).data.patient;
+  const own = (await (await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1989-03-03', sex: 'Male' } })).json()).data.patient;
   const day = new Date(); day.setDate(day.getDate() + 14); while (day.getDay() === 0 || day.getDay() === 6) day.setDate(day.getDate() + 1);
   const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   const booked = await ctx.post(`${API}/appointments`, { headers: auth(token), multipart: appointmentForm({ patientId: own.id, scheduledDate: date, scheduledTime: '08:00', testIds: [await bookableTestId(ctx)] }, { doctorRequest: false }) });

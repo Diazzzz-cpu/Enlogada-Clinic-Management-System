@@ -4,6 +4,7 @@ import { fixturePerson } from './helpers/people.js';
 import { registerClient } from './helpers/accounts.js';
 import { openPortalTab } from './helpers/portal.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 // Module 14 (Payment) coverage — the shared data/logic layer behind Module 8 (Cashier) and
 // Client-side payment visibility. Three real gaps found on inspection, all fixed here (this
@@ -51,7 +52,7 @@ async function registerClientWithPatient(apiContext, prefix, patientTypeName = '
   const typesRes = await apiContext.get(`${API}/patients/types`, { headers: { Authorization: `Bearer ${token}` } });
   const patientType = (await typesRes.json()).data.patientTypes.find((t) => t.name === patientTypeName);
 
-  const patientRes = await apiContext.post(`${API}/patients`, {
+  const patientRes = await postProfile(apiContext,`${API}/patients`, {
     headers: { Authorization: `Bearer ${token}` },
     data: { thisIsMe: true, patientTypeId: patientType.id, ...person, birthdate: '1990-01-01', sex: 'Male', address: 'Bugo, Cagayan de Oro City', contactNumber: '', emergencyContact: '' },
   });

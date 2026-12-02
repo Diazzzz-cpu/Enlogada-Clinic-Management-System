@@ -10,6 +10,7 @@ import { runScript } from './helpers/backendScript.js';
 import { todayStr } from './helpers/dates.js';
 import { openPortalTab } from './helpers/portal.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * X-ray reports here again. [1.143.0]
@@ -44,7 +45,7 @@ test.describe('X-ray: reported here, like every department', () => {
     let person = null;
     if (!patientId) {
       person = fixturePerson();
-      patientId = (await (await ctx.post(`${API}/patients`, {
+      patientId = (await (await postProfile(ctx,`${API}/patients`, {
         headers: auth(reception),
         data: {
           patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),
@@ -208,7 +209,7 @@ test.describe('X-ray: reported here, like every department', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const own = (await (await ctx.post(`${API}/patients`, {
+    const own = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),

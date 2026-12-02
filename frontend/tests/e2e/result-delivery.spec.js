@@ -5,6 +5,7 @@ import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { registerClient } from './helpers/accounts.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Getting the report to the patient, and being able to say that you did. [1.59.0]
@@ -61,7 +62,7 @@ test.describe('Emailing a released report', () => {
   async function labVisit() {
     const types = (await (await ctx.get(`${API}/patients/types`, { headers: auth(rec) })).json()).data.patientTypes;
     const selfPay = types.find((t) => t.name === 'Self Pay');
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(rec),
       data: {
         ...fixturePerson(), birthdate: '1990-01-01', sex: 'Female',
@@ -271,7 +272,7 @@ test.describe('Where the report is sent', () => {
   const makePatient = async (extra = {}) => {
     const types = (await (await ctx.get(`${API}/patients/types`, { headers: auth(rec) })).json()).data.patientTypes;
     const selfPay = types.find((t) => t.name === 'Self Pay');
-    const res = await ctx.post(`${API}/patients`, {
+    const res = await postProfile(ctx,`${API}/patients`, {
       headers: auth(rec),
       data: {
         ...fixturePerson(), birthdate: '1988-03-04', sex: 'Male',
@@ -340,7 +341,7 @@ test.describe('Where the report is sent', () => {
     // One account owns several profiles — a parent booking for dependents, which is why
     // /patients/my-profiles is plural. The ACCOUNT address is the right default for a dependent,
     // since the parent is who booked.
-    const inherits = (await (await ctx.post(`${API}/patients`, {
+    const inherits = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(owner),
       data: {
         ...fixturePerson(), birthdate: '2015-06-01', sex: 'Female',
@@ -353,7 +354,7 @@ test.describe('Where the report is sent', () => {
     // But an address typed onto ONE patient's record is a deliberate statement about that
     // patient, and must win over the inherited one.
     const ownAddress = `child.${stamp}@enlogada-e2e.test`;
-    const specific = (await (await ctx.post(`${API}/patients`, {
+    const specific = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(owner),
       data: {
         ...fixturePerson(), birthdate: '2012-06-01', sex: 'Male',

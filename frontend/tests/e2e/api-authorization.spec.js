@@ -4,6 +4,7 @@ import { selfPayTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { registerClient } from './helpers/accounts.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 // Backend API-level authorization tests. These hit the Express API directly (no browser),
 // exercising a real end-to-end workflow and regression-testing the five ownership/IDOR
@@ -41,7 +42,7 @@ async function registerAndLoginClient(apiContext, prefix) {
   const loginBody = await loginRes.json();
   const token = loginBody.data.token;
 
-  const patientRes = await apiContext.post(`${API}/patients`, {
+  const patientRes = await postProfile(apiContext,`${API}/patients`, {
     headers: { Authorization: `Bearer ${token}` },
     data: { thisIsMe: true,
       // Self Pay by name. Was `2` — 'Private' — which [1.23.0] turned into "a physician referred
@@ -503,7 +504,7 @@ test.describe('A refusal must not reveal whether the record exists', () => {
 
     // A real patient that is emphatically not the client's — a walk-in with no web account.
     const types = (await (await ctx.get(`${API}/patients/types`, { headers: auth(reception) })).json()).data.patientTypes;
-    const made = await (await ctx.post(`${API}/patients`, {
+    const made = await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: types[0].id, firstName: 'Benigno', lastName: 'Quintos',

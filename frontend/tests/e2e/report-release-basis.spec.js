@@ -6,6 +6,7 @@ import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { reportPart } from './helpers/reportFile.js';
 import { todayStr } from './helpers/dates.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * "Released" in a report means AUTHORISED, and a test counts once. [1.110.0]
@@ -62,7 +63,7 @@ test.describe('Reports count a release once it is authorised', () => {
     [admin, lab, reception, cashier] = await Promise.all(
       ['clinicadmin@enlogada.com', 'lab@enlogada.com', 'receptionist@enlogada.com', 'cashier@enlogada.com'].map(login)
     );
-    const created = await ctx.post(`${API}/patients`, {
+    const created = await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),

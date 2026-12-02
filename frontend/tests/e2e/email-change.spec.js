@@ -6,6 +6,7 @@ import { registerClient, setAuthCode, TEST_CODE } from './helpers/accounts.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { patientTypeId } from './helpers/patients.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A patient changes their sign-in email. [1.147.0]
@@ -25,7 +26,7 @@ async function patient(ctx) {
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  const profile = (await (await ctx.post(`${API}/patients`, {
+  const profile = (await (await postProfile(ctx,`${API}/patients`, {
     headers: auth(token),
     data: { thisIsMe: true,
       patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),

@@ -6,6 +6,7 @@ import { selfPayProfile } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { appointmentForm } from './helpers/booking.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 // Information each role needs *on the screen where they act*, rather than one screen away.
 //
@@ -42,7 +43,7 @@ async function paidLabTicket(apiContext, { referringPhysician, sex = 'Female', b
   const selfPay = types.find((t) => /self.?pay/i.test(t.name)) || types[0];
 
   const person = fixturePerson();
-  const patient = (await (await apiContext.post(`${API}/patients`, {
+  const patient = (await (await postProfile(apiContext,`${API}/patients`, {
     headers: auth(rec),
     data: {
       patientTypeId: selfPay.id, firstName: person.firstName, lastName: person.lastName,

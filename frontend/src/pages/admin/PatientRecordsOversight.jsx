@@ -485,6 +485,11 @@ const PatientRecordsOversight = ({ onSelectNav, intent = null }) => {
                                   // the record with Start visit, or the queue row if already here.
                                   onStartVisit={() => onSelectNav('reception-queue', { find: fullName(patient) })}
                                   onRetry={() => loadRecords(patient.id)}
+                                  // [1.208.0] The ID or consent form: opened and checked by whoever corrects records.
+                                  canCheckIdentity={canEditPatients}
+                                  onPatientChanged={(fresh) => setRecords((prev) => ({
+                                    ...prev, [patient.id]: { ...prev[patient.id], patient: { ...prev[patient.id]?.patient, ...fresh } },
+                                  }))}
                                 />
                               )}
                             </TableCell>

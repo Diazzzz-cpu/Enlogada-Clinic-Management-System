@@ -8,6 +8,7 @@ import { patientTypeId } from './helpers/patients.js';
 import { dateStr } from './helpers/dates.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The end-of-day cash count. [1.150.0]
@@ -59,7 +60,7 @@ test.describe('The cash count', () => {
   async function paidInCash() {
     const person = fixturePerson();
     const { token } = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token), firstName: person.firstName, lastName: person.lastName,

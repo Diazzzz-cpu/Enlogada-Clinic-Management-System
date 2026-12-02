@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 // The three-step workflow the clinic actually runs: reception raises the claim, an Admin or
 // SuperAdmin decides it, the cashier bills what is left. [1.28.0]
@@ -38,7 +39,7 @@ test.describe('HMO claim handoff', () => {
   // Each test builds its own claim: these decide claims, and a decided claim cannot be redecided,
   // so sharing one between tests would make them order-dependent.
   const makeClaim = async ({ memberNumber = null } = {}) => {
-    const patient = await (await apiContext.post(`${API}/patients`, {
+    const patient = await (await postProfile(apiContext,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: hmoTypeId, firstName: 'Fernando', lastName: PATIENT_SURNAME,

@@ -2,6 +2,7 @@ const express = require('express');
 const patientController = require('../controllers/patientController');
 const patientInvitationController = require('../controllers/patientInvitationController');
 const { verifyToken, authorizeStaff, authorizePermissions, authorizeRoles } = require('../middlewares/auth');
+const { uploadProfileDocumentMiddleware } = require('../config/upload');
 
 const router = express.Router();
 
@@ -40,7 +41,11 @@ const router = express.Router();
 // demographics today. That is now a matrix decision rather than a hardcoded one, and it is
 // enforced by the same department scope if it is ever granted.
 
-router.post('/', verifyToken, authorizePermissions('patients:create'), patientController.addProfile);
+// [1.208.0] A profile carries its valid ID or guardian consent form (multipart field identityDoc); the service
+// decides when it is required (a patient adding one online).
+router.post('/', verifyToken, authorizePermissions('patients:create'), uploadProfileDocumentMiddleware, patientController.addProfile);
+// [1.208.0] The parent or guardian consent form to print and sign. Before /:id.
+router.get('/consent-form', verifyToken, authorizePermissions('patients:create'), patientController.getConsentForm);
 router.get('/my-profiles', verifyToken, patientController.getMyProfiles);
 
 // ── Portal invitations [1.136.0] ──────────────────────────────────────────────────────────────
@@ -58,6 +63,10 @@ router.get('/search', verifyToken, authorizeStaff, authorizePermissions('patient
 router.get('/now-adult', verifyToken, authorizeStaff, authorizePermissions('patients:read'), patientController.getNowAdult);
 router.get('/:id', verifyToken, authorizePermissions('patients:read'), patientController.getProfileById);
 router.put('/:id', verifyToken, authorizePermissions('patients:update'), patientController.updateProfile);
+// [1.208.0] The ID or consent form: a patient's own profile, or staff who correct records. Checked by staff only.
+router.post('/:id/identity-document', verifyToken, authorizePermissions('patients:update'), uploadProfileDocumentMiddleware, patientController.uploadIdentityDocument);
+router.get('/:id/identity-document', verifyToken, authorizePermissions('patients:read'), patientController.getIdentityDocument);
+router.patch('/:id/identity-document/verified', verifyToken, authorizeStaff, authorizePermissions('patients:update'), patientController.setIdentityVerified);
 // [1.194.0] The desk records a PWD ID on the record: a priority in the queue (RA 10754).
 router.put('/:id/pwd-id', verifyToken, authorizeStaff, authorizePermissions('patients:update'), patientController.setPwdId);
 // [1.202.0] The senior citizen ID number, noted at the desk the same way.

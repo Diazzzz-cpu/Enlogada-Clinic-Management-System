@@ -1,5 +1,11 @@
 const patientService = require('../services/patientService');
 const auditService = require('../services/auditService');
+const fs = require('fs');
+const userRepository = require('../repositories/userRepository');
+const { buildConsentFormPdf } = require('../utils/consentFormPdf');
+
+// [1.208.0] An uploaded ID or consent form whose request did not go through is not kept.
+const dropUpload = (req) => { if (req.file?.path) fs.unlink(req.file.path, () => {}); };
 
 /**
  * A caller who may not see a record must not learn whether it exists. [1.29.0]
@@ -66,12 +72,13 @@ class PatientController {
 
       // Validations
       if ((!isClient && !patientTypeId) || !firstName || !lastName || !birthdate || !sex) {
+        dropUpload(req);
         return res.status(400).json({
           status: 'error',
           message: 'First name, last name, birthdate, and sex are required, and at the desk the patient type.'
         });
       }
-      if (rejectBadBirthdate(birthdate, res)) return undefined;
+      if (rejectBadBirthdate(birthdate, res)) { dropUpload(req); return undefined; }
 
       const patient = await patientService.addPatientProfile(linkedUserId, {
         patientTypeId,
@@ -88,7 +95,7 @@ class PatientController {
         email,
         // [1.187.0] The account owner's own profile. A patient account only.
         thisIsMe: isClient ? thisIsMe : undefined,
-      });
+      }, req.file || null, req.user.userId);
       // [1.203.0] An address the desk typed on a new record is one staff recorded.
       if (!isClient && patient.email) await patientService.noteEmailRecordedBy(patient.id, req.user.userId);
 
@@ -97,6 +104,87 @@ class PatientController {
         message: 'Patient profile created successfully.',
         data: { patient }
       });
+    } catch (err) {
+      dropUpload(req);
+      next(err);
+    }
+  }
+
+  /**
+   * [1.208.0] GET /patients/consent-form: the parent or guardian consent form as a PDF, the guardian's name
+   * printed under the signature line. A patient's own account name is the guardian's; the desk may pass
+   * ?guardianName=. The child's details (?childFirstName, childLastName, childBirthdate, childSex) are optional.
+   */
+  async getConsentForm(req, res, next) {
+    try {
+      const q = req.query || {};
+      const clip = (v) => String(v || '').trim().slice(0, 80);
+      let guardianName = clip(q.guardianName);
+      if (req.user?.roles?.includes('Client')) {
+        const account = await userRepository.findById(req.user.userId);
+        guardianName = [account?.first_name, account?.last_name].filter(Boolean).join(' ');
+      }
+      const env = (name) => (process.env[name] || '').trim();
+      const pdf = await buildConsentFormPdf({
+        clinic: {
+          name: env('CLINIC_NAME') || 'Enlogada Ultrasound & Diagnostic Clinic',
+          services: env('CLINIC_SERVICES'), address: env('CLINIC_ADDRESS'), phone: env('CLINIC_PHONE'), email: env('CLINIC_EMAIL'),
+        },
+        guardianName,
+        child: {
+          firstName: clip(q.childFirstName), lastName: clip(q.childLastName),
+          birthdate: DATE_ONLY.test(String(q.childBirthdate || '')) ? q.childBirthdate : '',
+          sex: ['Male', 'Female'].includes(q.childSex) ? q.childSex : '',
+        },
+      });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'attachment; filename="guardian-consent-form.pdf"');
+      return res.status(200).send(Buffer.from(pdf));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.208.0] POST /patients/:id/identity-document: attach or replace the ID or consent form (field identityDoc). */
+  async uploadIdentityDocument(req, res, next) {
+    try {
+      let patient;
+      try {
+        patient = await patientService.uploadIdentityDocument(req.params.id, req.file || null, req.user);
+      } catch (err) {
+        throw denyWithoutDisclosing(err, req.user);
+      }
+      return res.status(200).json({ status: 'success', message: 'The document was saved.', data: { patient } });
+    } catch (err) {
+      dropUpload(req);
+      next(err);
+    }
+  }
+
+  /** [1.208.0] GET /patients/:id/identity-document: the file itself. */
+  async getIdentityDocument(req, res, next) {
+    try {
+      let file;
+      try {
+        file = await patientService.getIdentityDocumentFile(req.params.id, req.user);
+      } catch (err) {
+        throw denyWithoutDisclosing(err, req.user);
+      }
+      res.setHeader('Content-Type', file.mimeType);
+      res.setHeader('Content-Disposition', 'inline');
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.sendFile(file.absolutePath);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** [1.208.0] PATCH /patients/:id/identity-document/verified { verified }: staff checked it against the person. */
+  async setIdentityVerified(req, res, next) {
+    try {
+      const verified = req.body?.verified !== false;
+      const patient = await patientService.setIdentityVerified(req.params.id, verified, req.user);
+      return res.status(200).json({ status: 'success', message: verified ? 'Marked as checked.' : 'Check taken back.', data: { patient } });
     } catch (err) {
       next(err);
     }

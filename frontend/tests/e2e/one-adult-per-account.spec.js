@@ -9,6 +9,7 @@ import { appointmentForm, dayWithNoBooking } from './helpers/booking.js';
 import { signIn } from './helpers/auth.js';
 import { openPortalTab } from './helpers/portal.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * One adult per patient account: its owner. [1.187.0]
@@ -46,7 +47,7 @@ async function ownerAccount() {
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  const res = await ctx.post(`${API}/patients`, {
+  const res = await postProfile(ctx,`${API}/patients`, {
     headers: auth(token), data: { firstName: 'Someone', lastName: 'Else', birthdate: '1988-02-02', sex: 'Female', thisIsMe: true },
   });
   expect(res.status(), await res.text()).toBe(201);
@@ -65,26 +66,26 @@ test.describe('once the rule has begun', () => {
 
   test('a second adult is refused with a sentence; a child is added; a child cannot be "me"', async () => {
     const { token } = await ownerAccount();
-    const adult = await ctx.post(`${API}/patients`, { headers: auth(token), data: { firstName: 'Lola', lastName: 'Reyes', birthdate: '1950-03-03', sex: 'Female' } });
+    const adult = await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { firstName: 'Lola', lastName: 'Reyes', birthdate: '1950-03-03', sex: 'Female' } });
     expect(adult.status()).toBe(409);
     expect((await adult.json()).message).toMatch(/needs their own account/);
-    const child = await ctx.post(`${API}/patients`, { headers: auth(token), data: { firstName: 'Ino', lastName: 'Reyes', birthdate: yearsAgo(9), sex: 'Male' } });
+    const child = await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { firstName: 'Ino', lastName: 'Reyes', birthdate: yearsAgo(9), sex: 'Male' } });
     expect(child.status(), await child.text()).toBe(201);
-    const second = await ctx.post(`${API}/patients`, { headers: auth(token), data: { firstName: 'X', lastName: 'Y', birthdate: '1990-01-01', sex: 'Male', thisIsMe: true } });
+    const second = await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { firstName: 'X', lastName: 'Y', birthdate: '1990-01-01', sex: 'Male', thisIsMe: true } });
     expect(second.status()).toBe(409);
     expect((await second.json()).message).toMatch(/already has your own profile/);
   });
 
   test('a child\'s birthdate cannot be changed into an adult\'s from the account', async () => {
     const { token } = await ownerAccount();
-    const child = (await (await ctx.post(`${API}/patients`, { headers: auth(token), data: { firstName: 'Ino', lastName: 'Reyes', birthdate: yearsAgo(9), sex: 'Male' } })).json()).data.patient;
+    const child = (await (await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { firstName: 'Ino', lastName: 'Reyes', birthdate: yearsAgo(9), sex: 'Male' } })).json()).data.patient;
     const res = await ctx.put(`${API}/patients/${child.id}`, { headers: auth(token), data: { firstName: 'Ino', lastName: 'Reyes', birthdate: '1990-01-01', sex: 'Male' } });
     expect(res.status()).toBe(409);
   });
 
   test('from the 18th birthday the account cannot book or read results for them; then they leave it', async ({ page }) => {
     const { email, token } = await ownerAccount();
-    const child = (await (await ctx.post(`${API}/patients`, { headers: auth(token), data: { firstName: 'Teo', lastName: 'Reyes', birthdate: yearsAgo(17), sex: 'Male' } })).json()).data.patient;
+    const child = (await (await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { firstName: 'Teo', lastName: 'Reyes', birthdate: yearsAgo(17), sex: 'Male' } })).json()).data.patient;
     runScript('e2eOneAdultRule.js', ['--turn-18', `--patient=${child.id}`], 'turn 18');
 
     const results = await ctx.get(`${API}/results/history/${child.id}`, { headers: auth(token) });
@@ -120,7 +121,7 @@ test.describe('once the rule has begun', () => {
     const { email, token } = await ownerAccount();
     const walkIn = async () => {
       const person = fixturePerson();
-      const r = await ctx.post(`${API}/patients`, {
+      const r = await postProfile(ctx,`${API}/patients`, {
         headers: auth(reception),
         data: { ...person, birthdate: '1948-04-04', sex: 'Female', contactNumber: FIXTURE_CONTACT, patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay') },
       });

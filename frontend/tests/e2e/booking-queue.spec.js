@@ -5,6 +5,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { appointmentForm, bookableTestId } from './helpers/booking.js';
 import { registerClient } from './helpers/accounts.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A booking joins today's queue when the patient checks in, not when it is made. [1.92.0]
@@ -43,7 +44,7 @@ test.describe('a booking joins the queue at check-in', () => {
 
     const types = (await (await ctx.get(`${API}/patients/types`, { headers: auth(staff) })).json()).data.patientTypes;
     const selfPay = types.find((t) => t.name === 'Self Pay') || types[0];
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(patientToken),
       data: { thisIsMe: true,
         patientTypeId: selfPay.id, firstName: person.firstName, lastName: person.lastName,

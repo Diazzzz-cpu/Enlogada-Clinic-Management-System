@@ -7,6 +7,7 @@ import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { reportPart, pdfReport } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Releasing does not email, and a patient views a released report: no download [1.113.0], no print [1.115.0].
@@ -49,7 +50,7 @@ test.describe('Release, then email only when asked', () => {
 
   const walkInWithEmail = async () => {
     const person = fixturePerson();
-    const res = await ctx.post(`${API}/patients`, {
+    const res = await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),

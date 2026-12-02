@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The clinic's package deals. [1.45.0]
@@ -49,7 +50,7 @@ async function makeWalkIn(api, token, { testIds = [], packageIds = [] } = {}) {
   const typesRes = await api.get(`${API}/patients/types`, { headers: H });
   const selfPay = (await typesRes.json()).data.patientTypes.find((t) => t.name === 'Self Pay');
 
-  const patientRes = await api.post(`${API}/patients`, {
+  const patientRes = await postProfile(api,`${API}/patients`, {
     headers: H,
     data: {
       ...fixturePerson(), birthdate: '1990-01-01', sex: 'Female',

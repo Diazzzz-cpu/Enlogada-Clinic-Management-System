@@ -10,6 +10,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { runScript } from './helpers/backendScript.js';
 import { reportPart } from './helpers/reportFile.js';
 import { API, CREDS, loginAs } from './helpers/payments.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * What a second walk through the combinations found. [1.160.0]
@@ -41,7 +42,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
 
   async function patientAndVisit(over = {}) {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: {
         patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'), firstName: person.firstName, lastName: person.lastName,
@@ -193,7 +194,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     const person = fixturePerson();
     const email = `second-walk-early-${Date.now()}@enlogada-e2e.test`;
     const { token } = await registerClient(ctx, { ...person, email, password: 'Password123!' });
-    const profile = (await (await ctx.post(`${API}/patients`, {
+    const profile = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT, thisIsMe: true },
     })).json()).data.patient;
     expect(profile.patient_type_name ?? 'Self Pay', 'a patient is not asked').toBe('Self Pay');
@@ -218,7 +219,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     const person = fixturePerson();
     const email = `second-walk-open-${Date.now()}@enlogada-e2e.test`;
     const { token } = await registerClient(ctx, { ...person, email, password: 'Password123!' });
-    const profile = (await (await ctx.post(`${API}/patients`, {
+    const profile = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT, thisIsMe: true },
     })).json()).data.patient;
     const date = nthWorkingDay(31);
@@ -247,7 +248,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     const su = await loginAs(ctx, CREDS.superadmin);
     const pkg = (await (await ctx.get(`${API}/packages`)).json()).data.packages.find((p) => !p.name.startsWith('E2E '));
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: { patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'), firstName: person.firstName, lastName: person.lastName, birthdate: '1985-06-20', sex: 'Female', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -350,7 +351,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     const su = await loginAs(ctx, CREDS.superadmin);
     const fixture = async () => {
       const person = fixturePerson();
-      return (await (await ctx.post(`${API}/patients`, {
+      return (await (await postProfile(ctx,`${API}/patients`, {
         headers: auth(desk),
         data: { patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'), firstName: person.firstName, lastName: person.lastName, birthdate: '1960-02-02', sex: 'Male', contactNumber: FIXTURE_CONTACT },
       })).json()).data.patient;
@@ -382,7 +383,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     // [1.202.0] Each test is judged against its own result time: a test whose result is due in an hour.
     const labTest = tests.find((t) => t.is_active && t.category_name === 'Laboratory' && Number(t.price) > 0 && t.result_minutes === 60);
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: { patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'), firstName: person.firstName, lastName: person.lastName, birthdate: '1980-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -442,7 +443,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     const labTest = tests.find((t) => t.is_active && t.category_name === 'Laboratory' && Number(t.price) > 0);
     const inQueue = async () => {
       const person = fixturePerson();
-      const patient = (await (await ctx.post(`${API}/patients`, {
+      const patient = (await (await postProfile(ctx,`${API}/patients`, {
         headers: auth(desk),
         data: { patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'), firstName: person.firstName, lastName: person.lastName, birthdate: '1980-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
       })).json()).data.patient;
@@ -507,7 +508,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
     const labTest = tests.find((t) => t.is_active && t.category_name === 'Laboratory' && Number(t.price) > 0);
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: { patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'), firstName: person.firstName, lastName: person.lastName, birthdate: '1980-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -547,7 +548,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
     // A booking opens its card at the Desk for the front desk.
     const client = await registerClient(ctx, { ...fixturePerson(), email: `second-walk-note-${Date.now()}@enlogada-e2e.test`, password: 'Password123!' });
     const who = fixturePerson();
-    const profile = (await (await ctx.post(`${API}/patients`, {
+    const profile = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(client.token), data: { firstName: who.firstName, lastName: who.lastName, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT, thisIsMe: true },
     })).json()).data.patient;
     const date = nthWorkingDay(32);
@@ -567,7 +568,7 @@ test.describe('A second walk through the combinations [1.160.0]', () => {
   test('a name is a name, a phone has digits, and one account holds one of each person', async () => {
     const person = fixturePerson();
     const { token } = await registerClient(ctx, { ...person, email: `second-walk-${Date.now()}@enlogada-e2e.test`, password: 'Password123!' });
-    const profile = (over = {}) => ctx.post(`${API}/patients`, {
+    const profile = (over = {}) => postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: {
         patientTypeId: 0, firstName: person.firstName, lastName: person.lastName, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT, ...over,

@@ -2,6 +2,7 @@ import React, { forwardRef } from 'react';
 import { useClinic } from '../../lib/clinic';
 import { useAuth } from '../../contexts/AuthContext';
 import { dayLabel, pageFooter } from '../../lib/reportPrint';
+import { rolesLabel } from '../../lib/roleLabel';
 
 /**
  * The printed form of a report. [1.117.0]
@@ -31,11 +32,12 @@ import { dayLabel, pageFooter } from '../../lib/reportPrint';
  * out the same whoever presses Print.
  */
 
-export const ReportDocument = forwardRef(function ReportDocument({ title, startDate, endDate, scope, children }, ref) {
+export const ReportDocument = forwardRef(function ReportDocument({ title, startDate, endDate, scope, preparedLabel = 'Prepared by', children }, ref) {
   const clinic = useClinic();
   const { user } = useAuth();
   const preparedBy = [user?.firstName, user?.lastName].filter(Boolean).join(' ');
-  const role = (user?.roles || []).join(', ');
+  // [1.209.0] As the screens name the role: "Super Admin", not "SuperAdmin".
+  const role = rolesLabel(user?.roles || []);
   const generated = new Date().toLocaleString('en-US', {
     year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
   });
@@ -62,7 +64,7 @@ export const ReportDocument = forwardRef(function ReportDocument({ title, startD
             <td>{generated}</td>
           </tr>
           <tr>
-            <th scope="row">Prepared by</th>
+            <th scope="row">{preparedLabel}</th>
             <td>{preparedBy}{role ? ` (${role})` : ''}</td>
             <th scope="row">Covers</th>
             <td>{scope || 'All departments'}</td>
@@ -73,7 +75,7 @@ export const ReportDocument = forwardRef(function ReportDocument({ title, startD
       {children}
 
       <footer className="report-doc__sign">
-        <Signatory label="Prepared by" name={preparedBy} title={role} />
+        <Signatory label={preparedLabel} name={preparedBy} title={role} />
         <Signatory label="Noted by" name={clinic.reportNotedBy} title={clinic.reportNotedByTitle} />
       </footer>
     </div>

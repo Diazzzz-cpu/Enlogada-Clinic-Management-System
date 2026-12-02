@@ -8,6 +8,7 @@ import { fixturePerson } from './helpers/people.js';
 import { reportPart } from './helpers/reportFile.js';
 import { appointmentForm, removeUnpaid } from './helpers/booking.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 // Ticket Release Gating.
 //
@@ -37,7 +38,7 @@ async function loginAs(apiContext, creds) {
 
 /** A walk-in with a Laboratory test attached, deliberately left unpaid and un-released. */
 async function createUnreleasedWalkIn(apiContext, recToken) {
-  const patientRes = await apiContext.post(`${API}/patients`, {
+  const patientRes = await postProfile(apiContext,`${API}/patients`, {
     headers: { Authorization: `Bearer ${recToken}` },
     data: {
       // Self Pay, resolved by name. This was `patientTypeId: 2` — 'Private' — chosen as a

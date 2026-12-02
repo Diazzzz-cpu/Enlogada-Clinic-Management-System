@@ -6,7 +6,8 @@ import { fixturePerson } from './helpers/people.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { PORTAL_TABS, openPortalTab } from './helpers/portal.js';
 import { expectHeaderSpreadsOnScroll } from './helpers/header.js';
-import { appointmentForm } from './helpers/booking.js';
+import { appointmentForm, DOCTOR_REQUEST_PNG } from './helpers/booking.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The patient portal's Home, and the shell around every tab. [1.81.0]
@@ -35,7 +36,7 @@ async function clientWithUnpaidBooking() {
 
   const types = (await (await ctx.get(`${API}/patients/types`, { headers })).json()).data.patientTypes;
   const selfPay = types.find((t) => t.name === 'Self Pay') || types[0];
-  const patient = (await (await ctx.post(`${API}/patients`, {
+  const patient = (await (await postProfile(ctx,`${API}/patients`, {
     headers,
     data: {
       thisIsMe: true, patientTypeId: selfPay.id, firstName: person.firstName, lastName: person.lastName,
@@ -135,6 +136,11 @@ test('a new account adds its first patient from Profile, and the chip then shows
   await expect(dialog.getByLabel('Last name')).toHaveValue(person.lastName);
   await dialog.locator('#add-profile-birthdate').fill('1992-03-14');
   await expect(dialog.getByLabel('Billing category'), 'a patient is not asked [1.161.0]').toHaveCount(0);
+  // [1.208.0] An adult's profile asks for a valid ID, and is refused without it.
+  await expect(dialog.getByTestId('profile-document')).toHaveAttribute('data-kind', 'valid_id');
+  await dialog.getByRole('button', { name: 'Save profile' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('valid ID');
+  await dialog.getByTestId('profile-document-input').setInputFiles({ name: 'my-id.png', mimeType: 'image/png', buffer: DOCTOR_REQUEST_PNG });
   await dialog.getByRole('button', { name: 'Save profile' }).click();
 
   await expect(dialog).toBeHidden({ timeout: 15000 });

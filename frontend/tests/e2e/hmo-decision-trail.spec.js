@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect, request } from 'playwright/test';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 // The HMO pre-authorisation decision: what was decided, by whom, and why. [1.27.0]
 //
@@ -60,7 +61,7 @@ test.describe('HMO decision trail', () => {
       .data.patientTypes;
     const hmoType = types.find((t) => /hmo/i.test(t.name)) || types[0];
 
-    const patient = await (await apiContext.post(`${API}/patients`, {
+    const patient = await (await postProfile(apiContext,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: hmoType.id, firstName: 'Rodrigo', lastName: 'Panganiban',

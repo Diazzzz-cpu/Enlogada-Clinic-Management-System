@@ -9,6 +9,7 @@ import { appointmentForm, removeUnpaid } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { PNG, ensureMethod } from './helpers/payments.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A refusal is said where the patient is looking. [1.173.0]
@@ -37,7 +38,7 @@ test('on a phone, Send for verification that cannot send says why, beside the bu
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  const patient = (await (await ctx.post(`${API}/patients`, {
+  const patient = (await (await postProfile(ctx,`${API}/patients`, {
     headers: auth(token),
     data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
   })).json()).data.patient;

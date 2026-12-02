@@ -9,6 +9,7 @@ import { nthWorkingDay, dateStr, todayStr } from './helpers/dates.js';
 import { submitProof, ensureMethod } from './helpers/payments.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * What the server refuses, whoever asks and whatever screen they skip. [1.124.0]
@@ -31,7 +32,7 @@ test.describe('Process rules the server enforces', () => {
 
   const walkIn = async ({ tests = [labTests[0].id], birthdate = '1980-04-04' } = {}) => {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: { patientTypeId: await patientTypeId(ctx, API, desk), ...person, birthdate, sex: 'Female', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -42,7 +43,7 @@ test.describe('Process rules the server enforces', () => {
   const client = async () => {
     const person = fixturePerson();
     const { token } = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -188,7 +189,7 @@ test.describe('Process rules the server enforces', () => {
   test('a claim approved as a whole covers its tests at the till', async () => {
     const admin = await login('clinicadmin@enlogada.com');
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: { patientTypeId: await patientTypeId(ctx, API, desk, 'HMO'), ...person, birthdate: '1984-02-02', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -227,7 +228,7 @@ test.describe('Process rules the server enforces', () => {
     const base = { patientTypeId: await patientTypeId(ctx, API, desk), ...fixturePerson(), birthdate: '1980-01-01', sex: 'Female', contactNumber: FIXTURE_CONTACT };
     const future = new Date(); future.setDate(future.getDate() + 30);
     for (const bad of [{ birthdate: dateStr(future) }, { birthdate: '1800-01-01' }, { firstName: '   ' }, { sex: 'Robot' }, { contactNumber: 'call me maybe' }]) {
-      expect((await ctx.post(`${API}/patients`, { headers: auth(desk), data: { ...base, ...bad } })).status(), JSON.stringify(bad)).toBe(400);
+      expect((await postProfile(ctx,`${API}/patients`, { headers: auth(desk), data: { ...base, ...bad } })).status(), JSON.stringify(bad)).toBe(400);
     }
   });
 

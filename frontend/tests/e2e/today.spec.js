@@ -4,6 +4,7 @@ import { signIn } from './helpers/auth.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { todayStr } from './helpers/dates.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Today — every member of staff's first screen. [1.77.0]
@@ -60,7 +61,7 @@ test.describe('Today', () => {
     const types = (await (await ctx.get(`${API}/patients/types`, { headers: H })).json()).data.patientTypes;
     const selfPay = types.find((t) => /self.?pay/i.test(t.name)) || types[0];
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: H,
       data: {
         patientTypeId: selfPay.id, firstName: person.firstName, lastName: person.lastName,

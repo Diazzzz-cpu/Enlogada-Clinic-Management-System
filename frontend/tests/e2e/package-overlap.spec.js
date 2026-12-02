@@ -8,6 +8,7 @@ import { registerClient } from './helpers/accounts.js';
 import { patientTypeId } from './helpers/patients.js';
 import { API, CREDS, loginAs, ensureMethod } from './helpers/payments.js';
 import { expireHold } from './helpers/slotHold.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The same test twice. [1.157.0]
@@ -65,7 +66,7 @@ test.describe('The same test twice [1.157.0]', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const profile = (await (await ctx.post(`${API}/patients`, {
+    const profile = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),
@@ -95,7 +96,7 @@ test.describe('The same test twice [1.157.0]', () => {
 
   async function deskPatient() {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: {
         patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'),
@@ -294,7 +295,7 @@ test.describe('The same test twice [1.157.0]', () => {
     const owner = await clientWithProfile();
     const { date, times } = await freeDay(owner.token);
     expect((await book(owner, date, times[0], { testIds: [cbc.id] })).status()).toBe(201);
-    const child = (await (await ctx.post(`${API}/patients`, {
+    const child = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(owner.token),
       data: {
         patientTypeId: await patientTypeId(ctx, API, owner.token, 'Self Pay'),

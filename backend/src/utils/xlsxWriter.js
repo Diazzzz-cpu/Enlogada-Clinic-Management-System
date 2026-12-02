@@ -173,12 +173,17 @@ const numberOf = (kind, value) => {
  *   { type: 'note', text }                          a short italic line, wrapped across the sheet
  *   { type: 'pairs', items: [{ label, value, kind }] }   figures, label beside value
  *   { type: 'table', columns: [{ header, key, kind, value? }], rows, total?: { label, sum: [keys] } }
+ *   { type: 'sign', items: [{ label, value }] }      [1.209.0] a sign-off under the last table: a blank row,
+ *                                                   then label beside value, never widening a column
+ *
+ * Returns `headerRow` too: the 1-based row of the first table's header, for print titles.
  */
 function layout({ clinic, title, meta = [], blocks = [] }) {
   const rows = [];        // [{ cells: [{ col, style, text?, number?, formula? }], height?, merge? }]
   const widths = [];      // characters per column, from table and figure cells only
   const fit = (col, chars) => { widths[col] = Math.max(widths[col] || 0, chars); };
   const add = (cells, extra = {}) => { rows.push({ cells, ...extra }); return rows.length; };
+  let headerRow = null;
 
   add([{ col: 0, style: S.clinic, text: clinic }], { height: 20 });
   add([{ col: 0, style: S.title, text: title }], { height: 18 });
@@ -191,6 +196,12 @@ function layout({ clinic, title, meta = [], blocks = [] }) {
     if (block.type === 'section') {
       add([]);
       add([{ col: 0, style: S.section, text: block.title }], { underlineAcross: true });
+    } else if (block.type === 'sign') {
+      // Plain label and value; the value runs on into the empty cells beside it, so no column widens.
+      add([]);
+      for (const item of block.items || []) {
+        add([{ col: 0, style: S.pairLabel, text: item.label }, { col: 1, style: S.metaValue, text: item.value ?? '' }]);
+      }
     } else if (block.type === 'note') {
       add([{ col: 0, style: S.note, text: block.text }], { note: true });
     } else if (block.type === 'pairs') {
@@ -208,10 +219,11 @@ function layout({ clinic, title, meta = [], blocks = [] }) {
       }
     } else if (block.type === 'table') {
       const { columns, rows: data = [] } = block;
-      add(columns.map((c, i) => {
+      const at = add(columns.map((c, i) => {
         fit(i, String(c.header).length);
         return { col: i, style: (KIND[c.kind] || KIND.text).numeric ? S.headNum : S.head, text: c.header };
       }));
+      if (headerRow === null) headerRow = at;
       const first = rows.length + 1;
       if (!data.length) {
         add([{ col: 0, style: S.note, text: block.empty || 'Nothing in this period.' }]);
@@ -250,11 +262,11 @@ function layout({ clinic, title, meta = [], blocks = [] }) {
   }
 
   const columnCount = Math.max(2, widths.length);
-  return { rows, widths, columnCount };
+  return { rows, widths, columnCount, headerRow };
 }
 
-function sheetXml(spec) {
-  const { rows, widths, columnCount } = layout(spec);
+function sheetXml(spec, laid = layout(spec)) {
+  const { rows, widths, columnCount } = laid;
   const width = (i) => Math.min(48, Math.max(i === 0 ? 14 : 10, (widths[i] || 0) + 2));
   const totalWidth = Array.from({ length: columnCount }, (_, i) => width(i)).reduce((a, b) => a + b, 0);
   const lastCol = colName(columnCount - 1);
@@ -306,7 +318,7 @@ function sheetXml(spec) {
 ${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}
 <printOptions horizontalCentered="1"/>
 <pageMargins left="0.5" right="0.5" top="0.6" bottom="0.7" header="0.3" footer="0.3"/>
-<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>
+<pageSetup paperSize="9" orientation="${spec.orientation === 'landscape' ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>
 <headerFooter><oddFooter>${xml(`&L&8${footerText}&R&8Page &P of &N`)}</oddFooter></headerFooter>
 </worksheet>`;
 }
@@ -318,6 +330,11 @@ const sheetName = (name) => String(name || 'Report').replace(/[[\]:*?/\\]/g, ' '
 
 function packageParts(spec) {
   const name = sheetName(spec.sheetName || spec.title);
+  const laid = layout(spec);
+  // [1.209.0] A long table's header row printed again at the top of every page (Excel's print titles).
+  const printTitles = spec.repeatHeader && laid.headerRow
+    ? `<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">${xml(`'${name.replace(/'/g, "''")}'!$${laid.headerRow}:$${laid.headerRow}`)}</definedName></definedNames>`
+    : '';
   const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
   return [
     ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -349,7 +366,7 @@ function packageParts(spec) {
     ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <sheets><sheet name="${xml(name)}" sheetId="1" r:id="rId1"/></sheets>
-<calcPr calcId="191029"/>
+${printTitles}<calcPr calcId="191029"/>
 </workbook>`],
     ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -357,7 +374,7 @@ function packageParts(spec) {
 <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`],
     ['xl/styles.xml', STYLES_XML],
-    ['xl/worksheets/sheet1.xml', sheetXml(spec)],
+    ['xl/worksheets/sheet1.xml', sheetXml(spec, laid)],
   ];
 }
 

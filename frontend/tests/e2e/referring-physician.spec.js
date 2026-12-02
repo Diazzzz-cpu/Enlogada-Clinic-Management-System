@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson } from './helpers/people.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 // Who requested the test. [1.23.0]
 //
@@ -40,7 +41,7 @@ test.describe('Referring physician', () => {
 
   /** A fresh patient of the given type, so no test depends on another's leftovers. */
   const makePatient = async (typeName) => {
-    const res = await ctx.post(`${API}/patients`, {
+    const res = await postProfile(ctx,`${API}/patients`, {
       headers: auth(recToken),
       data: {
         patientTypeId: await patientTypeId(ctx, API, recToken, typeName),

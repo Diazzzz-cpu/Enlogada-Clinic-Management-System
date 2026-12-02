@@ -7,6 +7,7 @@ import { registerClient } from './helpers/accounts.js';
 import { signIn } from './helpers/auth.js';
 import { openBooking } from './helpers/portal.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Services for one sex only. [1.183.0]
@@ -199,7 +200,7 @@ test.describe('the patient', () => {
     const person = fixturePerson();
     account = { email: fixtureEmail(person), password: PASSWORD };
     client = (await registerClient(ctx, { ...person, ...account })).token;
-    const created = await ctx.post(`${API}/patients`, {
+    const created = await postProfile(ctx,`${API}/patients`, {
       headers: auth(client),
       data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1990-07-21', sex: 'Male' },
     });

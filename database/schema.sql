@@ -280,6 +280,15 @@ CREATE TABLE patients (
     email_recorded_at TIMESTAMP,
     adult_soon_notice_sent_at TIMESTAMP,
     adult_unlinked_at TIMESTAMP,
+    -- [1.208.0] Who the profile is, on paper: an adult's valid ID, or a minor's signed parent or guardian
+    -- consent form. Required when a patient adds a profile online; a member of staff marks it checked.
+    identity_doc_kind VARCHAR(20),
+    identity_doc_path VARCHAR(255),
+    identity_doc_mime_type VARCHAR(100),
+    identity_doc_uploaded_at TIMESTAMP,
+    identity_doc_uploaded_by INT,
+    identity_verified_at TIMESTAMP,
+    identity_verified_by INT,
     CONSTRAINT fk_patients_user FOREIGN KEY (user_id) REFERENCES users(id),
     CONSTRAINT fk_patients_type FOREIGN KEY (patient_type_id) REFERENCES patient_types(id),
     CONSTRAINT fk_patients_archived_by FOREIGN KEY (archived_by) REFERENCES users(id),
@@ -291,7 +300,12 @@ CREATE TABLE patients (
       ('own_address', 'patient_in_person', 'patient_by_phone', 'guardian_of_minor', 'responsible_for_patient')),
     CONSTRAINT fk_patients_pwd_id_set_by FOREIGN KEY (pwd_id_set_by) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT fk_patients_senior_id_set_by FOREIGN KEY (senior_id_set_by) REFERENCES users(id) ON DELETE SET NULL,
-    CONSTRAINT fk_patients_email_recorded_by FOREIGN KEY (email_recorded_by) REFERENCES users(id) ON DELETE SET NULL
+    CONSTRAINT fk_patients_email_recorded_by FOREIGN KEY (email_recorded_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT chk_patients_identity_doc CHECK (
+      (identity_doc_kind IS NULL AND identity_doc_path IS NULL)
+      OR (identity_doc_kind IN ('valid_id', 'guardian_consent') AND identity_doc_path IS NOT NULL)),
+    CONSTRAINT fk_patients_identity_doc_uploaded_by FOREIGN KEY (identity_doc_uploaded_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_patients_identity_verified_by FOREIGN KEY (identity_verified_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX idx_patients_adult_unlinked ON patients (adult_unlinked_at) WHERE adult_unlinked_at IS NOT NULL;
 CREATE INDEX idx_patients_adult_unlink_due ON patients (adult_unlink_due_on) WHERE adult_unlink_due_on IS NOT NULL;

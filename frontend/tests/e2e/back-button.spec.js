@@ -7,6 +7,7 @@ import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.j
 import { registerClient } from './helpers/accounts.js';
 import { patientTypeId } from './helpers/patients.js';
 import { API } from './helpers/payments.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The browser's Back button. [1.152.0]
@@ -29,7 +30,7 @@ test.describe('The Back button [1.152.0]', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const created = await ctx.post(`${API}/patients`, {
+    const created = await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),

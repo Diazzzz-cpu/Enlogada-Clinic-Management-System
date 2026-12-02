@@ -7,6 +7,7 @@ import { patientTypeId } from './helpers/patients.js';
 import { appointmentForm, removeUnpaid } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A test longer than a window's booking minutes can be booked online. [1.199.0]
@@ -35,7 +36,7 @@ test.describe('Long tests, booked online', () => {
     admin = (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: 'clinicadmin@enlogada.com', password: PASSWORD } })).json()).data.token;
     const person = fixturePerson();
     ({ token: client } = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD }));
-    const own = await ctx.post(`${API}/patients`, {
+    const own = await postProfile(ctx,`${API}/patients`, {
       headers: auth(client),
       data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, client), ...person, birthdate: '1990-03-03', sex: 'Female', contactNumber: FIXTURE_CONTACT },
     });

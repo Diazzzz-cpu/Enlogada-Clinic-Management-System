@@ -6,6 +6,7 @@ import { patientTypeId } from './patients.js';
 import { payAndReleaseWalkIn } from './ticketRelease.js';
 import { reportPart } from './reportFile.js';
 import { setAuthCode, TEST_CODE } from './accounts.js';
+import { postProfile } from './patients.js';
 
 /**
  * Portal invitations, for specs. [1.136.0]
@@ -33,7 +34,7 @@ export async function walkInWithVisit(ctx, API, { reception, cashier, lab, birth
   const person = fixturePerson();
   const tests = (await (await ctx.get(`${API}/tests`)).json()).data.tests;
   const labTest = tests.find((t) => t.category_name === 'Laboratory' && t.is_active !== false);
-  const created = await ctx.post(`${API}/patients`, {
+  const created = await postProfile(ctx,`${API}/patients`, {
     headers: auth(reception),
     data: {
       patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),

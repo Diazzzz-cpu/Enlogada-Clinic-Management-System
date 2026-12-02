@@ -9,6 +9,7 @@ import { registerClient } from './helpers/accounts.js';
 import { patientTypeId } from './helpers/patients.js';
 import { API, CREDS, PNG, loginAs, billedVisit, submitProof, ensureMethod } from './helpers/payments.js';
 import { runScript } from './helpers/backendScript.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * What-ifs, each a rule that held at one moment and not at the next. [1.146.0]
@@ -32,7 +33,7 @@ async function clientWithProfile(ctx, { birthdate = '1990-03-14' } = {}) {
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  const profile = (await (await ctx.post(`${API}/patients`, {
+  const profile = (await (await postProfile(ctx,`${API}/patients`, {
     headers: auth(token),
     data: {
       // [1.187.0] The account's own profile: one adult per account.

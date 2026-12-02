@@ -3,6 +3,7 @@ import { test, expect, request } from 'playwright/test';
 import { fixturePerson, fixtureEmail } from './helpers/people.js';
 import { registerClient } from './helpers/accounts.js';
 import { signIn, signInOnPhone } from './helpers/auth.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The portal's guided tour. [1.189.0]
@@ -22,7 +23,7 @@ async function newPatient() {
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD }, { tourSeen: false });
-  await ctx.post(`${API}/patients`, {
+  await postProfile(ctx,`${API}/patients`, {
     headers: { Authorization: `Bearer ${token}` },
     data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1993-08-08', sex: 'Female', thisIsMe: true },
   });

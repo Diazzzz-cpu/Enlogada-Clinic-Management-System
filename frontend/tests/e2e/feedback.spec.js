@@ -7,6 +7,7 @@ import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { reportPart } from './helpers/reportFile.js';
 import { todayStr } from './helpers/dates.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Patient feedback on a visit. [1.112.0]
@@ -76,7 +77,7 @@ test.describe('Patient feedback', () => {
     ownVisit = await visitFor(profile.id);
     unfinished = await visitFor(profile.id, { release: false });
 
-    const person = await ctx.post(`${API}/patients`, {
+    const person = await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),
@@ -218,7 +219,7 @@ test.describe('Patient feedback', () => {
 
   test('the desk records a paper form from Visit History', async ({ page }) => {
     // A finished walk-in with no form yet, so the button has a row to sit on.
-    const person = await ctx.post(`${API}/patients`, {
+    const person = await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),

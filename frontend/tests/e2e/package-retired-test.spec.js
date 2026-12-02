@@ -4,6 +4,7 @@ import { signInTo } from './helpers/auth.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { patientTypeId } from './helpers/patients.js';
 import { API, CREDS, loginAs } from './helpers/payments.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A retired test is out of its packages. [1.158.0]
@@ -68,7 +69,7 @@ test.describe('A retired test is out of its packages [1.158.0]', () => {
   const onOffer = async (id) => (await (await ctx.get(`${API}/packages`)).json()).data.packages.find((p) => p.id === id);
   const walkIn = async (body) => {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: {
         patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'), firstName: person.firstName, lastName: person.lastName,

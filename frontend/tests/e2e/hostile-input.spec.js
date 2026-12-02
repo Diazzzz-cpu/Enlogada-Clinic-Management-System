@@ -9,6 +9,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { ensureMethod } from './helpers/payments.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Hostile input: what someone types, or uploads, to make the system run their code. [1.172.0]
@@ -44,7 +45,7 @@ test.describe('Hostile input [1.172.0]', () => {
 
   const walkIn = async () => {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: { patientTypeId: await patientTypeId(ctx, API, desk), ...person, birthdate: '1980-04-04', sex: 'Female', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -105,7 +106,7 @@ test.describe('Hostile input [1.172.0]', () => {
     // A payment proof.
     const person = fixturePerson();
     const { token } = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token), data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
     const booked = await ctx.post(`${API}/appointments`, {

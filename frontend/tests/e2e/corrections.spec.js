@@ -8,6 +8,7 @@ import { appointmentForm, bookableTestId, removeUnpaid } from './helpers/booking
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Taking a mistake back. [1.156.0] Found by walking the staff side as [1.151.0] walked the patient's:
@@ -46,7 +47,7 @@ test.describe('Corrections [1.156.0]', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token, user } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const created = await ctx.post(`${API}/patients`, {
+    const created = await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'),
@@ -396,7 +397,7 @@ test.describe('Corrections [1.156.0]', () => {
 
     test('a record with no account has nothing to move', async () => {
       const person = fixturePerson();
-      const created = await ctx.post(`${API}/patients`, {
+      const created = await postProfile(ctx,`${API}/patients`, {
         headers: auth(reception),
         data: {
           patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),

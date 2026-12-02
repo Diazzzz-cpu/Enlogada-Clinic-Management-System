@@ -5,6 +5,7 @@ import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A department's worklist, one row per patient. [1.115.0]
@@ -37,7 +38,7 @@ test.describe('Worklist: one row per patient', () => {
   /** A walk-in with `count` paid laboratory tests on the worklist. */
   const walkInWith = async (count) => {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),

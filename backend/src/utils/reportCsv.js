@@ -398,12 +398,14 @@ const LOGBOOK = [
 
 function logbookCsv(report, startDate, endDate) {
   // Required here: reportXlsx requires nothing from this file, and the row words live there once.
-  const { logbookRow } = require('./reportXlsx');
+  const { logbookRow, exportSignOff } = require('./reportXlsx');
+  // [1.209.0] The same sign-off as the Excel file, as the last rows, after a blank line.
+  const trailer = exportSignOff(report).flatMap((b) => b.items.map((i) => [i.label, i.value]));
   return toCsvSections([{
     title: report.department ? `Tests Performed: ${report.departmentLabel}` : 'Tests Performed: All Departments',
     rows: report.lines.map(logbookRow),
     columns: LOGBOOK,
-  }], [...rangeMeta(report.title || 'Logbook', startDate, endDate), ['Note', report.note]]);
+  }], [...rangeMeta(report.title || 'Logbook', startDate, endDate), ['Note', report.note]], trailer);
 }
 
 module.exports = {

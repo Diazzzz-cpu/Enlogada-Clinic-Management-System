@@ -12,6 +12,7 @@ import { reportPart } from './helpers/reportFile.js';
 import { openPortalTab, openBooking, BOOKING_STEP_TWO } from './helpers/portal.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { signInApi, totpCode } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Nothing on a phone scrolls sideways, and nothing is cut by the screen's edge. [1.174.0]
@@ -433,7 +434,7 @@ test('a patient\'s picker says which tests are for the other sex, at 320 px', as
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  await ctx.post(`${API}/patients`, { headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1990-07-21', sex: 'Male', thisIsMe: true } });
+  await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1990-07-21', sex: 'Male', thisIsMe: true } });
   await ctx.dispose();
   await page.setViewportSize({ width: 320, height: 720 });
   await signInOnPhone(page, email, PASSWORD);
@@ -508,7 +509,7 @@ test('a result given at the clinic only reads as such on a 320 px phone at 130% 
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  const own = (await (await ctx.post(`${API}/patients`, {
+  const own = (await (await postProfile(ctx,`${API}/patients`, {
     headers: auth(token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1987-06-06', sex: 'Female', thisIsMe: true },
   })).json()).data.patient;
   const visitId = (await (await ctx.post(`${API}/visits`, { headers: auth(reception), data: { patientId: own.id, visitType: 'Walk in', testIds: [hiv.id] } })).json()).data.visit.id;
@@ -533,7 +534,7 @@ test('the arrival windows fit a 320 px phone at 130% text', async ({ page }) => 
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1986-04-12', sex: 'Female' } });
+  await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1986-04-12', sex: 'Female' } });
   await ctx.dispose();
   await page.setViewportSize({ width: 320, height: 720 });
   await bigText(page);
@@ -568,7 +569,7 @@ test('a booking card with its arrival window fits a 320 px phone at 130% text', 
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  const own = (await (await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1984-09-09', sex: 'Male' } })).json()).data.patient;
+  const own = (await (await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1984-09-09', sex: 'Male' } })).json()).data.patient;
   // A day whose 10:00 window is free for this test, asked of availability as the booking specs
   // claim theirs: a fixed day could already be full from another run or the demo.
   const testId = await bookableTestId(ctx);
@@ -681,7 +682,7 @@ test('a package name in the booking test list wraps between words, never inside 
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1986-04-12', sex: 'Female' } });
+  await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1986-04-12', sex: 'Female' } });
   await ctx.dispose();
   await page.setViewportSize({ width: 320, height: 720 });
   await bigText(page);
@@ -723,7 +724,7 @@ test('the disabled Senior Citizen choice and its reason fit a 320 px phone at 13
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1999-04-04', sex: 'Male' } });
+  await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate: '1999-04-04', sex: 'Male' } });
   await ctx.dispose();
   await page.setViewportSize({ width: 320, height: 720 });
   await bigText(page);

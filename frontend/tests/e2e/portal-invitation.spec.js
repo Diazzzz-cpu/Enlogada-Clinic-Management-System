@@ -7,6 +7,7 @@ import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.j
 import { patientTypeId } from './helpers/patients.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 import {
   walkInWithVisit, invite, myInvitations, accept, confirmEmail, moveInvitation,
 } from './helpers/invitations.js';
@@ -196,7 +197,7 @@ test.describe('Portal invitations', () => {
     const admin2 = admin;
     // A record with no visits can be archived.
     const person = fixturePerson();
-    const created = await ctx.post(`${API}/patients`, {
+    const created = await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: { patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'), ...person, birthdate: '1970-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     });

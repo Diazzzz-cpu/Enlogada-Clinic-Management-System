@@ -345,6 +345,50 @@ const discardHmoCard = (...files) => {
   }
 };
 
+// [1.208.0] Who a profile is, on paper: an adult's valid ID or a minor's signed guardian consent form. An
+// identity document, so its own folder that nothing which prunes may reach, served only through an
+// ownership- or permission-checked route. Optional at this layer: the service decides when it is required.
+const PROFILE_DOCUMENT_UPLOAD_ROOT = path.join(__dirname, '..', '..', 'uploads', 'profile-documents');
+fs.mkdirSync(PROFILE_DOCUMENT_UPLOAD_ROOT, { recursive: true });
+
+const uploadProfileDocument = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, PROFILE_DOCUMENT_UPLOAD_ROOT),
+    filename: (req, file, cb) => {
+      const ext = HMO_CARD_MIME_EXTENSIONS.get(file.mimetype) || '.bin';
+      assertInside(PROFILE_DOCUMENT_UPLOAD_ROOT, `pdoc-${req.user.userId}-${crypto.randomBytes(16).toString('hex')}${ext}`, cb);
+    },
+  }),
+  fileFilter: (req, file, cb) => {
+    if (!HMO_CARD_MIME_EXTENSIONS.has(file.mimetype)) {
+      const error = new Error('The ID or consent form must be a JPEG, PNG, WebP or PDF file.');
+      error.statusCode = 400;
+      return cb(error);
+    }
+    cb(null, true);
+  },
+  limits: { fileSize: MAX_HMO_CARD_SIZE_BYTES, files: 1, fields: 30, fieldNameSize: 200 },
+});
+
+// POST /patients and POST /patients/:id/identity-document: the file, if any, as req.file (field identityDoc).
+// A JSON body passes through untouched.
+const uploadProfileDocumentMiddleware = (req, res, next) => {
+  uploadProfileDocument.single('identityDoc')(req, res, (err) => {
+    if (err) {
+      if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+        err.friendlyMessage = 'The ID or consent form must be 8MB or smaller.';
+      }
+      return next(classifyUploadError(err));
+    }
+    try {
+      verifyEvidence([req.file], () => 'The ID or consent form');
+    } catch (e) {
+      return next(e);
+    }
+    next();
+  });
+};
+
 // [1.48.0] Two more image paths, both the same server-generated-filename pattern as everything
 // above, and neither of them optional to get right.
 //
@@ -535,5 +579,7 @@ module.exports = {
   uploadPaymentQrMiddleware,
   uploadPaymentProofPairMiddleware,
   PAYMENT_UPLOAD_ROOT,
-  discardPaymentFile
+  discardPaymentFile,
+  uploadProfileDocumentMiddleware,
+  PROFILE_DOCUMENT_UPLOAD_ROOT,
 };

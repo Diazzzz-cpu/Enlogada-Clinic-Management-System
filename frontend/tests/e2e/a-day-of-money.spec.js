@@ -7,6 +7,7 @@ import { appointmentForm } from './helpers/booking.js';
 import { nthWorkingDay, todayStr } from './helpers/dates.js';
 import { submitProof, ensureMethod } from './helpers/payments.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A whole day's money, and every screen that reports it agreeing. [1.172.0]
@@ -74,7 +75,7 @@ test.describe('A day of money [1.172.0]', () => {
 
   const walkIn = async ({ testIds = [], packageIds = [], birthdate = '1985-03-03' } = {}) => {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: { patientTypeId: await patientTypeId(ctx, API, desk), ...person, birthdate, sex: 'Female', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
@@ -142,7 +143,7 @@ test.describe('A day of money [1.172.0]', () => {
     // 7. A booking paid online and verified by the cashier.
     const person = fixturePerson();
     const { token } = await registerClient(ctx, { ...person, email: fixtureEmail(person), password: PASSWORD });
-    const owner = (await (await ctx.post(`${API}/patients`, {
+    const owner = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token), data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1992-09-09', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
     const booked = await ctx.post(`${API}/appointments`, {

@@ -10,6 +10,7 @@ import { runScript } from './helpers/backendScript.js';
 import { signIn } from './helpers/auth.js';
 import { openPortalTab } from './helpers/portal.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Payment first, for every booking. [1.132.0]
@@ -50,7 +51,7 @@ test.describe('Payment first, for every booking', () => {
 
   const deskPatient = async () => {
     const person = fixturePerson();
-    return (await (await ctx.post(`${API}/patients`, {
+    return (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: await patientTypeId(ctx, API, reception), firstName: person.firstName, lastName: person.lastName,
@@ -90,7 +91,7 @@ test.describe('Payment first, for every booking', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);   // once: each call makes a new address
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1991-09-19', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;

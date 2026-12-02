@@ -4,7 +4,11 @@ const patientInvitationRepository = require('../repositories/patientInvitationRe
 const auditService = require('./auditService');
 const { normalisePatientFields } = require('../validations/patientFields');
 const { isStaffUser } = require('../constants/roles');
-const { ForbiddenError, ConflictError } = require('../errors');
+const { ForbiddenError, ConflictError, ValidationError, NotFoundError } = require('../errors');
+const path = require('path');
+const fs = require('fs');
+const { PROFILE_DOCUMENT_UPLOAD_ROOT } = require('../config/upload');
+const { documentKindFor, askFor, labelOf } = require('../utils/profileDocument');
 const userRepository = require('../repositories/userRepository');
 const accountHolderGuard = require('./accountHolderGuard');
 const { addProfileProblem, adultNeedsOwnAccount, ageOn, ADULT_AGE, RESPONSIBLE } = require('../utils/accountHolder');
@@ -139,8 +143,19 @@ class PatientService {
     };
   }
 
-  async addPatientProfile(userId, patientData) {
+  /**
+   * [1.208.0] `document` is the multer file of the person's valid ID (18 and over) or a minor's signed guardian
+   * consent form. A patient adding a profile online must attach the one that fits the age; the desk may.
+   * `actorId` is whoever is adding it, recorded as the uploader.
+   */
+  async addPatientProfile(userId, patientData, document = null, actorId = null) {
     const fields = normalisePatientFields(patientData, localToday());
+    const documentKind = documentKindFor(fields.birthdate, localToday());
+    if (userId != null && !document) {
+      const error = new ValidationError(askFor(documentKind));
+      error.details = { documentRequired: documentKind || 'valid_id' };
+      throw error;
+    }
     // [1.187.0] One adult per account: its owner. The desk's walk-ins (no account) are not asked.
     const thisIsMe = userId != null && (patientData.thisIsMe === true || patientData.thisIsMe === 'true');
     if (userId != null) {
@@ -178,12 +193,93 @@ class PatientService {
       error.statusCode = 409;
       throw error;
     }
-    return await patientRepository.createPatient({
-      userId,
-      ...fields,
-      email: normaliseEmail(patientData.email),
-      accountRelationship: thisIsMe ? 'self' : null,
+    return await db.withTransaction(async () => {
+      const created = await patientRepository.createPatient({
+        userId,
+        ...fields,
+        email: normaliseEmail(patientData.email),
+        accountRelationship: thisIsMe ? 'self' : null,
+      });
+      if (!document) return created;
+      return await patientRepository.setIdentityDocument(created.id, {
+        kind: documentKind || 'valid_id',
+        fileName: path.basename(document.path),
+        mimeType: document.mimetype,
+        uploadedBy: actorId,
+      });
     });
+  }
+
+  /**
+   * [1.208.0] Attach or replace the ID or consent form on a profile already on file: one made before this was
+   * asked, or a better photo. Whose may be changed is getPatientById's (a patient their own, staff by scope);
+   * an account cannot act for an adult who is not its owner. A new document clears the staff check.
+   */
+  /**
+   * [1.208.0] The record, if this caller may act on it: staff by getPatientById's department scope, a patient only
+   * their own account's. getPatientById itself does not check a patient's ownership (the profile routes do, in the
+   * controller), so every identity-document door goes through here.
+   */
+  async patientForIdentity(id, requestingUser) {
+    const patient = await this.getPatientById(id, requestingUser);
+    if (!isStaffUser(requestingUser) && Number(patient.user_id) !== Number(requestingUser?.userId)) {
+      throw new ForbiddenError('Access forbidden. This profile does not belong to your account.');
+    }
+    return patient;
+  }
+
+  async uploadIdentityDocument(id, document, requestingUser) {
+    if (!document) throw new ValidationError('Attach the photo or PDF of the ID or consent form.');
+    const before = await this.patientForIdentity(id, requestingUser);
+    if (!isStaffUser(requestingUser) && await accountHolderGuard.started()) {
+      await accountHolderGuard.assertMayActFor(before, requestingUser);
+    }
+    const birthdate = accountHolderGuard.ymd(before.birthdate);
+    const kind = documentKindFor(birthdate, localToday()) || 'valid_id';
+    const updated = await patientRepository.setIdentityDocument(id, {
+      kind, fileName: path.basename(document.path), mimeType: document.mimetype, uploadedBy: requestingUser.userId,
+    });
+    if (before.identity_doc_path) {
+      fs.unlink(path.join(PROFILE_DOCUMENT_UPLOAD_ROOT, path.basename(before.identity_doc_path)), () => {});
+    }
+    await auditService.log({
+      actorId: requestingUser.userId, action: 'patient.identity_document', entityType: 'patient', entityId: Number(id),
+      description: `${before.identity_doc_path ? 'Replaced' : 'Attached'} the ${labelOf(kind)} of ${before.first_name} ${before.last_name} (PT-${id})`,
+    });
+    return updated;
+  }
+
+  /** [1.208.0] The ID or consent form file: the patient's own, or staff who may correct records (not departments). */
+  async getIdentityDocumentFile(id, requestingUser) {
+    const patient = await this.patientForIdentity(id, requestingUser);
+    const staff = isStaffUser(requestingUser);
+    if (staff && !requestingUser.roles?.includes('SuperAdmin') && !(requestingUser.permissions || []).includes('patients:update')) {
+      throw new ForbiddenError('The ID or consent form is for the staff who keep patient records.');
+    }
+    if (!patient.identity_doc_path) throw new NotFoundError('No ID or consent form is on file for this profile.');
+    const absolutePath = path.join(PROFILE_DOCUMENT_UPLOAD_ROOT, path.basename(patient.identity_doc_path));
+    if (!fs.existsSync(absolutePath)) throw new NotFoundError('The ID or consent form could not be found on the server.');
+    if (staff) {
+      await auditService.logPhiRead({
+        actorId: requestingUser.userId, patientId: Number(id), resource: 'identity_document',
+        description: `Opened the ${labelOf(patient.identity_doc_kind)} of ${patient.first_name} ${patient.last_name}`,
+      });
+    }
+    return { absolutePath, mimeType: patient.identity_doc_mime_type || 'application/octet-stream' };
+  }
+
+  /** [1.208.0] Staff compared the document with the person (or take that back). Logged either way. */
+  async setIdentityVerified(id, verified, requestingUser) {
+    const patient = await this.patientForIdentity(id, requestingUser);
+    if (!patient.identity_doc_path) throw new ConflictError('There is no ID or consent form on this profile to check yet.');
+    await patientRepository.setIdentityVerified(id, verified ? requestingUser.userId : null);
+    const updated = await patientRepository.findPatientById(id);
+    await auditService.log({
+      actorId: requestingUser.userId, action: verified ? 'patient.identity_verified' : 'patient.identity_unverified',
+      entityType: 'patient', entityId: Number(id),
+      description: `${verified ? 'Checked' : 'Took back the check of'} the ${labelOf(patient.identity_doc_kind)} of ${patient.first_name} ${patient.last_name} (PT-${id})`,
+    });
+    return updated;
   }
 
   /** [1.203.0] An address a member of staff put on a new record at the desk. */

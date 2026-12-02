@@ -4,6 +4,7 @@ import { signInTo } from './helpers/auth.js';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A department's worklist shows its own patients, however it was reached. [1.173.0]
@@ -31,7 +32,7 @@ test('Laboratory History, then the Ultrasound Worklist: only ultrasound patients
   const people = {};
   for (const cat of ['Laboratory', 'Ultrasound']) {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk), data: { patientTypeId: await patientTypeId(ctx, API, desk), ...person, birthdate: '1985-05-05', sex: 'Female', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;
     const visit = (await (await ctx.post(`${API}/visits`, { headers: auth(desk), data: { patientId: patient.id, visitType: 'Walk in', testIds: [pick(cat).id] } })).json()).data.visit;

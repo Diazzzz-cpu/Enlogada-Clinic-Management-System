@@ -9,6 +9,7 @@ import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { pdfReport } from './helpers/reportFile.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * What a patient reads on a phone, found walking the portal at 393 px. [1.173.0]
@@ -31,7 +32,7 @@ test('a released report on a phone shows the patient\'s whole name, birthday and
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
   const login = async (e) => (await (await signInApi(ctx, `${API}/auth/login`, { data: { email: e, password: PASSWORD } })).json()).data.token;
   const [desk, lab] = await Promise.all(['receptionist@enlogada.com', 'lab@enlogada.com'].map(login));
-  const patient = (await (await ctx.post(`${API}/patients`, {
+  const patient = (await (await postProfile(ctx,`${API}/patients`, {
     headers: auth(token),
     data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-09-30', sex: 'Female', contactNumber: FIXTURE_CONTACT },
   })).json()).data.patient;
@@ -60,7 +61,7 @@ test('the booking\'s "Before your visit" comes before the pinned Next button, no
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  await ctx.post(`${API}/patients`, {
+  await postProfile(ctx,`${API}/patients`, {
     headers: auth(token),
     data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Female', contactNumber: FIXTURE_CONTACT },
   });

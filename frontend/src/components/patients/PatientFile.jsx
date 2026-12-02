@@ -1,5 +1,8 @@
-import React from 'react';
-import { AlertCircle, ArrowRight, CalendarClock } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertCircle, ArrowRight, BadgeCheck, CalendarClock, Eye } from 'lucide-react';
+import api from '../../config/api';
+import { DOCUMENT_LABEL } from '../../lib/profileDocument';
+import { toastError, toastSuccess } from '../../lib/toast';
 import { Button } from '../ui/button';
 import EmptyState from '../ui/empty-state';
 import DataBadge from '../ui/data-badge';
@@ -46,7 +49,72 @@ const MANAGED_BY = {
   caregiver: 'their caregiver',
 };
 
-export default function PatientFile({ id, entry, patientName, archived, canStartVisit, onStartVisit, onRetry }) {
+/**
+ * [1.208.0] The profile's valid ID or guardian consent form. Whoever corrects records (`canCheck`, patients:update:
+ * the desk, Admin) opens it and marks it checked against the person; everyone else sees only whether it is there.
+ */
+function IdentityDocument({ patient, canCheck, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const kind = patient.identity_doc_kind;
+  const open = async () => {
+    const tab = window.open('', '_blank');
+    try {
+      const res = await api.get(`/patients/${patient.id}/identity-document`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      if (tab) tab.location.href = url; else window.location.assign(url);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+      tab?.close();
+      toastError(err.response?.status === 404 ? 'The file is not on the server.' : 'The document could not be opened.');
+    }
+  };
+  const check = async (verified) => {
+    setBusy(true);
+    try {
+      const res = await api.patch(`/patients/${patient.id}/identity-document/verified`, { verified });
+      toastSuccess(res.data.message);
+      onChanged?.(res.data.data.patient);
+    } catch (err) {
+      toastError(err.response?.data?.message || 'That could not be saved.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!kind) {
+    return (
+      <p data-testid="patient-file-identity" data-state="missing" className="m-0 text-fine text-slate-500">
+        No ID or consent form on file. Ask for one at the visit.
+      </p>
+    );
+  }
+  return (
+    <div data-testid="patient-file-identity" data-state={patient.identity_verified_at ? 'checked' : 'waiting'} className="space-y-1.5">
+      <p className="m-0 text-fine text-slate-700">
+        <span className="font-semibold">{DOCUMENT_LABEL[kind]}</span>
+        {patient.identity_doc_uploaded_at ? ` sent ${formatDate(patient.identity_doc_uploaded_at)}` : ''}
+        {patient.identity_verified_at
+          ? <span className="inline-flex items-center gap-1 font-semibold text-emerald-700"> <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />checked{patient.identity_verified_by_name ? ` by ${patient.identity_verified_by_name}` : ''}</span>
+          : <span className="text-amber-700">, not checked yet</span>}
+      </p>
+      {canCheck && (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="xs" variant="outline" onClick={open} data-testid="identity-view">
+            <Eye className="h-3 w-3" />Open document
+          </Button>
+          {patient.identity_verified_at ? (
+            <Button type="button" size="xs" variant="ghost" loading={busy} onClick={() => check(false)} data-testid="identity-uncheck">Take back the check</Button>
+          ) : (
+            <Button type="button" size="xs" loading={busy} onClick={() => check(true)} data-testid="identity-check">
+              {kind === 'valid_id' ? 'ID matches the person' : 'Form and guardian checked'}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function PatientFile({ id, entry, patientName, archived, canStartVisit, onStartVisit, onRetry, canCheckIdentity = false, onPatientChanged }) {
   if (!entry || entry.status === 'loading') {
     return <div id={id} className="p-4"><SkeletonList rows={3} /></div>;
   }
@@ -96,6 +164,9 @@ export default function PatientFile({ id, entry, patientName, archived, canStart
             </React.Fragment>
           ))}
         </dl>
+
+        {/* [1.208.0] Who the profile is, on paper. */}
+        <IdentityDocument patient={patient} canCheck={canCheckIdentity} onChanged={onPatientChanged} />
 
         {/* Giving the record portal access is the row's "Portal access" action. [1.136.0] It was a
             "Link to a portal account" button here, which joined a record on the desk's word alone. */}

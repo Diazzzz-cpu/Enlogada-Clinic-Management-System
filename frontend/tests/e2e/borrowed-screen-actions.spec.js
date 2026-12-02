@@ -5,6 +5,7 @@ import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A borrowed screen must not offer actions the borrower cannot perform. [1.53.0]
@@ -57,7 +58,7 @@ test.describe('Borrowed screens offer only what the borrower can do', () => {
     const types = (await (await ctx.get(`${API}/patients/types`, { headers: H })).json()).data.patientTypes;
     const selfPay = types.find((t) => /self.?pay/i.test(t.name)) || types[0];
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: H,
       data: {
         patientTypeId: selfPay.id, firstName: person.firstName, lastName: person.lastName,
@@ -199,7 +200,7 @@ test.describe('An Admin reads the diagnostic screens without being offered what 
 
     const types = (await (await ctx.get(`${API}/patients/types`, { headers: H })).json()).data.patientTypes;
     const selfPay = types.find((t) => /self.?pay/i.test(t.name)) || types[0];
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: H,
       data: {
         patientTypeId: selfPay.id, firstName: person.firstName, lastName: person.lastName,

@@ -8,6 +8,7 @@ import { registerClient } from './helpers/accounts.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { patientTypeId } from './helpers/patients.js';
 import { API, CREDS, loginAs, submitProof, ensureMethod } from './helpers/payments.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * An HMO claim on tests inside a package, followed to the bill and the till. [1.158.0] [1.159.0]
@@ -49,7 +50,7 @@ test.describe('HMO claims and packages [1.158.0]', () => {
 
   async function open(body) {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: {
         patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'), firstName: person.firstName, lastName: person.lastName,
@@ -209,7 +210,7 @@ test.describe('HMO claims and packages [1.158.0]', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: 'Password123!' });
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1991-09-19', sex: 'Female', contactNumber: FIXTURE_CONTACT }, // [1.202.0] packages are for female patients
     })).json()).data.patient;
@@ -291,7 +292,7 @@ test.describe('HMO claims and packages [1.158.0]', () => {
 
   test('the Admin is told before deciding, and the cashier sees why on the bill', async ({ page }) => {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: {
         patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'), firstName: person.firstName, lastName: person.lastName,

@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { selfPayTypeId } from './helpers/patients.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 // The in-memory ETag cache. [1.26.0]
 //
@@ -88,7 +89,7 @@ test('a change made elsewhere still reaches a polling screen', async ({ page }) 
 
   // No need to wait out a poll cycle first: the search request that produced the empty result
   // has already stored its ETag, so the very next poll carries If-None-Match.
-  const patient = await ctx.post(`${API}/patients`, {
+  const patient = await postProfile(ctx,`${API}/patients`, {
     headers: auth,
     data: {
       patientTypeId: await selfPayTypeId(ctx, API, recToken),

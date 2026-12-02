@@ -7,6 +7,7 @@ import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.j
 import { registerClient } from './helpers/accounts.js';
 import { removeUnpaid } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The patient's dialogs at a phone's width, in dark mode, as Steven's phone shows them. [1.173.0]
@@ -38,7 +39,7 @@ test('booking, confirming, moving and adding a profile fit a phone, nothing cut 
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
   const auth = { Authorization: `Bearer ${token}` };
-  await ctx.post(`${API}/patients`, {
+  await postProfile(ctx,`${API}/patients`, {
     headers: auth,
     data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
   });

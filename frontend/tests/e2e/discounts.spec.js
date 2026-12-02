@@ -8,6 +8,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { fixturePerson, fixtureEmail } from './helpers/people.js';
 import { registerClient } from './helpers/accounts.js';
 import { PNG } from './helpers/payments.js';
+import { postProfile } from './helpers/patients.js';
 
 // Statutory discounts (Senior Citizen / PWD).
 //
@@ -62,7 +63,7 @@ test.describe('Statutory discounts (Senior Citizen / PWD)', () => {
     // that. 'Private' now means physician-referred and would demand a doctor the spec never sets.
     const priv = types.find((t) => /self.?pay/i.test(t.name)) || types[0];
 
-    const patient = await (await apiContext.post(`${API}/patients`, {
+    const patient = await (await postProfile(apiContext,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: priv.id,
@@ -272,7 +273,7 @@ test.describe('Senior Citizen discount in the booking dialog', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(api, { ...person, email, password: PASSWORD });
-    const own = (await (await api.post(`${API_URL}/patients`, {
+    const own = (await (await postProfile(api,`${API_URL}/patients`, {
       headers: bearer(token),
       data: { thisIsMe: true, firstName: person.firstName, lastName: person.lastName, birthdate, sex: 'Male' },
     })).json()).data.patient;

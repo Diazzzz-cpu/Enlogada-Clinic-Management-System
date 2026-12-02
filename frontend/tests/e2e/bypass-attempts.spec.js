@@ -20,6 +20,7 @@ import { nthWorkingDay } from './helpers/dates.js';
 import { PNG, ensureMethod } from './helpers/payments.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 const API = `${process.env.E2E_API_URL || 'http://localhost:5000'}/api`;
 const PASSWORD = 'Password123!';
@@ -41,7 +42,7 @@ test('what the screens refuse, the server refuses to anyone who skips them', asy
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const patient = (await (await ctx.post(`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT } })).json()).data.patient;
+    const patient = (await (await postProfile(ctx,`${API}/patients`, { headers: auth(token), data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT } })).json()).data.patient;
     return { email, token, patient, person };
   };
   const A = await newPatient();

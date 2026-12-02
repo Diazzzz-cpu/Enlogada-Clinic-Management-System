@@ -4,6 +4,7 @@ import { registerClient, setAuthCode, TEST_CODE } from './helpers/accounts.js';
 import { fixturePerson, fixtureEmail } from './helpers/people.js';
 import { patientTypeId } from './helpers/patients.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A contact number belongs to one account. [1.174.0]
@@ -121,7 +122,7 @@ test('a patient record and an emergency contact may repeat an account number', a
   const { token } = await registerClient(ctx, { ...owner, email: fixtureEmail(owner), password: PASSWORD, contactNumber: number });
   const typeId = await patientTypeId(ctx, API, token);
   for (const child of [fixturePerson(), fixturePerson()]) {
-    const res = await ctx.post(`${API}/patients`, {
+    const res = await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { patientTypeId: typeId, ...child, birthdate: '2015-05-05', sex: 'Female', contactNumber: number, emergencyContactName: owner.firstName, emergencyContactNumber: number },
     });

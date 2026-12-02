@@ -5,6 +5,7 @@ import { openBooking } from './helpers/portal.js';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { registerClient } from './helpers/accounts.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The booking's test list on a phone. [1.174.0]
@@ -66,7 +67,7 @@ async function phoneBooking(page) {
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  await ctx.post(`${API}/patients`, {
+  await postProfile(ctx,`${API}/patients`, {
     headers: { Authorization: `Bearer ${token}` },
     data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1990-01-01', sex: 'Female', contactNumber: FIXTURE_CONTACT }, // [1.202.0] packages are for female patients
   });

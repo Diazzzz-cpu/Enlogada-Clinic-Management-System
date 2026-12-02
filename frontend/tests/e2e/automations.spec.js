@@ -11,6 +11,7 @@ import { runScript } from './helpers/backendScript.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * What the server now does by itself, and what it tells the people who need to act. [1.148.0]
@@ -72,7 +73,7 @@ test.describe('What the server does by itself', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token), ...person, birthdate: '1987-03-11', sex: 'Female',

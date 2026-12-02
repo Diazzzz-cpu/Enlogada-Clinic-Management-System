@@ -203,13 +203,42 @@ class PatientRepository {
 
   async findPatientById(id) {
     const queryText = `
-      SELECT p.*, pt.name as patient_type_name
+      SELECT p.*, pt.name as patient_type_name,
+             NULLIF(CONCAT_WS(' ', iv.first_name, iv.last_name), '') AS identity_verified_by_name
       FROM patients p
       JOIN patient_types pt ON p.patient_type_id = pt.id
+      LEFT JOIN users iv ON iv.id = p.identity_verified_by
       WHERE p.id = $1
     `;
     const result = await db.query(queryText, [id]);
     return result.rows[0];
+  }
+
+  /** [1.208.0] A profile's valid ID or guardian consent form; a new one clears the staff check. */
+  async setIdentityDocument(id, { kind, fileName, mimeType, uploadedBy = null }) {
+    const { rows } = await db.query(
+      `UPDATE patients
+          SET identity_doc_kind = $2, identity_doc_path = $3, identity_doc_mime_type = $4,
+              identity_doc_uploaded_at = CURRENT_TIMESTAMP, identity_doc_uploaded_by = $5,
+              identity_verified_at = NULL, identity_verified_by = NULL
+        WHERE id = $1
+        RETURNING *`,
+      [id, kind, fileName, mimeType, uploadedBy]
+    );
+    return rows[0];
+  }
+
+  /** [1.208.0] Who checked the document against the person; null takes the check back. */
+  async setIdentityVerified(id, userId) {
+    const { rows } = await db.query(
+      `UPDATE patients
+          SET identity_verified_at = CASE WHEN $2::int IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END,
+              identity_verified_by = $2
+        WHERE id = $1
+        RETURNING *`,
+      [id, userId]
+    );
+    return rows[0];
   }
 
   /**

@@ -1,5 +1,6 @@
 import { fixturePerson, FIXTURE_CONTACT } from './people.js';
 import { signInApi } from './twoStep.js';
+import { postProfile } from './patients.js';
 
 /**
  * Setting up a visit with a bill on it, and a patient's claim against that bill.
@@ -44,7 +45,7 @@ export async function billedVisit(api, token) {
   const types = (await (await api.get(`${API}/patients/types`, { headers: H })).json()).data.patientTypes;
   const selfPay = types.find((t) => t.name === 'Self Pay');
 
-  const patient = (await (await api.post(`${API}/patients`, {
+  const patient = (await (await postProfile(api,`${API}/patients`, {
     headers: H,
     data: {
       ...fixturePerson(), birthdate: '1990-01-01', sex: 'Female',

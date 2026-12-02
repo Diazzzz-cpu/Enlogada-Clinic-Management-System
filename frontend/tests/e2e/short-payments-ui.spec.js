@@ -8,6 +8,7 @@ import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.j
 import { patientTypeId } from './helpers/patients.js';
 import { appointmentForm, bookableTestId, removeUnpaid } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Short payments on the screens. [1.175.0] short-payments.spec.js holds the rules at the API; this
@@ -102,7 +103,7 @@ async function patientBooking() {
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const client = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  const patient = (await (await ctx.post(`${API}/patients`, {
+  const patient = (await (await postProfile(ctx,`${API}/patients`, {
     headers: auth(client.token),
     data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, client.token), ...person, birthdate: '1987-07-07', sex: 'Male', contactNumber: FIXTURE_CONTACT },
   })).json()).data.patient;
@@ -240,7 +241,7 @@ test('one patient\'s payments are one dropdown, earliest appointment first, each
   const person = fixturePerson();
   const email = fixtureEmail(person);
   const client = await registerClient(ctx, { ...person, email, password: PASSWORD });
-  const patient = (await (await ctx.post(`${API}/patients`, {
+  const patient = (await (await postProfile(ctx,`${API}/patients`, {
     headers: auth(client.token),
     data: { thisIsMe: true, patientTypeId: await patientTypeId(ctx, API, client.token), ...person, birthdate: '1986-06-06', sex: 'Female', contactNumber: FIXTURE_CONTACT },
   })).json()).data.patient;

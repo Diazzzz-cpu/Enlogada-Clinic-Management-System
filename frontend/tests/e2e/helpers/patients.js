@@ -11,6 +11,8 @@
  * the whole failure above was an id quietly coming to mean something new.
  */
 
+import { DOCTOR_REQUEST_PNG } from './booking.js';
+
 const typeCache = new Map();
 
 /**
@@ -59,4 +61,22 @@ export const selfPayTypeId = (apiContext, API, token) => patientTypeId(apiContex
  */
 export function selfPayProfile(profiles) {
   return profiles.find((p) => p.patient_type_name === 'Self Pay') || profiles[0];
+}
+
+/**
+ * POST /patients with the person's ID or consent form attached, as the portal sends it. [1.208.0]
+ *
+ * A patient adding a profile online must attach a valid ID (18 and over) or a signed guardian consent form
+ * (under 18); the desk may. Same call shape as `ctx.post(url, { headers, data })`, sent as multipart with a
+ * real PNG as `identityDoc`, so every spec adds profiles the way the portal does. `{ document: false }` sends
+ * none, for the spec that checks the refusal.
+ */
+export function postProfile(ctx, url, { headers = {}, data = {}, ...rest } = {}, { document = true } = {}) {
+  const multipart = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (value === undefined || value === null) continue;
+    multipart[key] = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  }
+  if (document) multipart.identityDoc = { name: 'id.png', mimeType: 'image/png', buffer: DOCTOR_REQUEST_PNG };
+  return ctx.post(url, { headers, multipart, ...rest });
 }

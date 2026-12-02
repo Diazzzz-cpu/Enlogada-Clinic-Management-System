@@ -6,6 +6,7 @@ import { openPortalTab } from './helpers/portal.js';
 import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.js';
 import { patientTypeId } from './helpers/patients.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The emergency contact is a name and a mobile number. [1.174.0]
@@ -28,7 +29,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => ctx?.dispose());
 
-const record = async (over = {}) => ctx.post(`${API}/patients`, {
+const record = async (over = {}) => postProfile(ctx,`${API}/patients`, {
   headers: auth(reception),
   data: {
     patientTypeId: await patientTypeId(ctx, API, reception), ...fixturePerson(), birthdate: '1980-02-02', sex: 'Female',

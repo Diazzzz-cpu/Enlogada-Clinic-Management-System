@@ -4,6 +4,7 @@ import { signInTo } from './helpers/auth.js';
 import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A visit is for something. [1.129.0]
@@ -91,7 +92,7 @@ test.describe('A visit carries its tests from the start', () => {
 
   test('someone already on file is asked about, not copied', async () => {
     const person = fixturePerson();
-    const first = await ctx.post(`${API}/patients`, { headers: auth(reception), data: newPatient(person, '1979-12-03') });
+    const first = await postProfile(ctx,`${API}/patients`, { headers: auth(reception), data: newPatient(person, '1979-12-03') });
     expect(first.status()).toBe(201);
     const onFile = (await first.json()).data.patient;
 
@@ -121,7 +122,7 @@ test.describe('A visit carries its tests from the start', () => {
   test('the Desk asks for a test before it registers anyone, and finds the record on file', async ({ page }) => {
     const person = fixturePerson();
     const birthdate = '1990-02-17';
-    const onFile = (await (await ctx.post(`${API}/patients`, {
+    const onFile = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception), data: newPatient(person, birthdate),
     })).json()).data.patient;
 

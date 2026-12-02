@@ -9,6 +9,7 @@ import { registerClient } from './helpers/accounts.js';
 import { appointmentForm } from './helpers/booking.js';
 import { nthWorkingDay } from './helpers/dates.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A paid receipt is final, so the tests are confirmed before it, and nothing undoes it after. [1.122.0]
@@ -42,7 +43,7 @@ test.describe('Final tests, then a final receipt', () => {
   /** An unpaid walk-in with one laboratory test, waiting at the till. */
   const walkIn = async () => {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),
@@ -121,7 +122,7 @@ test.describe('Final tests, then a final receipt', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token: client } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const profile = await ctx.post(`${API}/patients`, {
+    const profile = await postProfile(ctx,`${API}/patients`, {
       headers: auth(client),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, client, 'Self Pay'),

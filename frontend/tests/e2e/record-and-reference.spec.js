@@ -9,6 +9,7 @@ import { registerClient } from './helpers/accounts.js';
 import { patientTypeId } from './helpers/patients.js';
 import { pdfReport } from './helpers/reportFile.js';
 import { API, CREDS, PNG, loginAs, ensureMethod } from './helpers/payments.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Two of Steven's calls after walking the system as a patient. [1.152.0]
@@ -48,7 +49,7 @@ test.describe('Records and references [1.152.0]', () => {
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
     const typeId = await patientTypeId(ctx, API, token, 'Self Pay');
-    const profile = (await (await ctx.post(`${API}/patients`, {
+    const profile = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: typeId, firstName: person.firstName, lastName: person.lastName, birthdate: '1985-06-06', sex: 'Female',

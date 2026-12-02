@@ -6,6 +6,7 @@ import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { payAndReleaseWalkIn } from './helpers/ticketRelease.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The patient roster: browse it, filter it, archive from it. [1.56.0]
@@ -117,7 +118,7 @@ test.describe('Patient records', () => {
     // has open work (process-fixes.spec.js), so the first name on the roster, usually someone
     // in today's queue, is no longer a patient this can archive.
     const person = fixturePerson();
-    const victim = (await (await ctx.post(`${API}/patients`, {
+    const victim = (await (await postProfile(ctx,`${API}/patients`, {
       headers: deskAuth,
       data: {
         patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'),

@@ -4,6 +4,7 @@ import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { runScript } from './helpers/backendScript.js';
 import { API, CREDS, loginAs } from './helpers/payments.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A busy day: many patients past 60 minutes ring the bell once per department. [1.172.0]
@@ -29,7 +30,7 @@ test('two patients going over together ring the department\'s bell once, naming 
   const people = [];
   for (let i = 0; i < 2; i += 1) {
     const person = fixturePerson();
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(desk),
       data: { patientTypeId: await patientTypeId(ctx, API, desk, 'Self Pay'), ...person, birthdate: '1980-01-01', sex: 'Male', contactNumber: FIXTURE_CONTACT },
     })).json()).data.patient;

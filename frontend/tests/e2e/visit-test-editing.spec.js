@@ -2,6 +2,7 @@
 import { test, expect, request } from 'playwright/test';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Editing what a visit is for, and the four reasons you cannot. [1.55.0]
@@ -49,7 +50,7 @@ test.describe('Editing a visit\'s tests', () => {
   async function newVisit({ testIds = [], packageIds = [] } = {}) {
     const types = (await (await ctx.get(`${API}/patients/types`, { headers: auth(rec) })).json()).data.patientTypes;
     const selfPay = types.find((t) => t.name === 'Self Pay');
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(rec),
       data: {
         ...fixturePerson(), birthdate: '1990-01-01', sex: 'Female',

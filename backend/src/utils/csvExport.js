@@ -173,7 +173,7 @@ function toCsv(rows, columns) {
  * A section may also be a `{ title, pairs }` block: a two-column Field/Value table, for the
  * single-row totals that would otherwise be a one-row table with fifteen columns.
  */
-function toCsvSections(sections, meta = []) {
+function toCsvSections(sections, meta = [], trailer = []) {
   const blocks = [];
 
   if (meta.length) {
@@ -198,6 +198,11 @@ function toCsvSections(sections, meta = []) {
     }
 
     blocks.push(parts.join(RECORD_SEPARATOR));
+  }
+
+  // [1.209.0] Label and value rows after the last section (a sign-off). The value is defused text.
+  if (trailer.length) {
+    blocks.push(trailer.map(([label, value]) => `${escapeField(label)},${escapeField(text(value))}`).join(RECORD_SEPARATOR));
   }
 
   // A trailing CRLF: RFC 4180 §2.2 permits it, and its absence is what makes some tools drop the

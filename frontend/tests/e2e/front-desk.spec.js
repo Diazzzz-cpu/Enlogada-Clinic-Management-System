@@ -4,6 +4,7 @@ import { signIn, signInTo } from './helpers/auth.js';
 import { fixturePerson, FIXTURE_CONTACT } from './helpers/people.js';
 import { todayStr } from './helpers/dates.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * The front desk works from one screen. [1.75.0]
@@ -37,7 +38,7 @@ test.describe("The Desk's Who's here box", () => {
     // On file, with no visit today: the case the box offers "Start visit" for.
     const types = (await (await ctx.get(`${API}/patients/types`, { headers: H })).json()).data.patientTypes;
     const selfPay = types.find((t) => /self.?pay/i.test(t.name)) || types[0];
-    const created = await ctx.post(`${API}/patients`, {
+    const created = await postProfile(ctx,`${API}/patients`, {
       headers: H,
       data: {
         patientTypeId: selfPay.id, firstName: person.firstName, lastName: person.lastName,

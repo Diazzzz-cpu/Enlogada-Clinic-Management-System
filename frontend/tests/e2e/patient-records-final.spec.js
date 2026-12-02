@@ -6,6 +6,7 @@ import { patientTypeId } from './helpers/patients.js';
 import { fixturePerson } from './helpers/people.js';
 import { reportPart } from './helpers/reportFile.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * Patient Records holds the FINAL record, and only for those who may read it. [1.108.0]
@@ -70,7 +71,7 @@ test.describe('Patient Records: final results only', () => {
       'cashier@enlogada.com', 'lab@enlogada.com', 'xray@enlogada.com',
     ].map(login));
 
-    const created = await ctx.post(`${API}/patients`, {
+    const created = await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),

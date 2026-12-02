@@ -10,6 +10,7 @@ import { registerClient } from './helpers/accounts.js';
 import { pdfReport } from './helpers/reportFile.js';
 import { PNG } from './helpers/payments.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A paid receipt is final, with two recorded exceptions. [1.155.0]
@@ -58,7 +59,7 @@ test.describe('Refunds [1.155.0]', () => {
   test.afterAll(async () => { await ctx?.dispose(); });
 
   async function walkIn(testIds, over = {}) {
-    const patient = (await (await ctx.post(`${API}/patients`, {
+    const patient = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(reception),
       data: {
         patientTypeId: await patientTypeId(ctx, API, reception, 'Self Pay'),
@@ -259,7 +260,7 @@ test.describe('Refunds [1.155.0]', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const profile = (await (await ctx.post(`${API}/patients`, {
+    const profile = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'), firstName: person.firstName, lastName: person.lastName,
@@ -307,7 +308,7 @@ test.describe('Refunds [1.155.0]', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const profile = (await (await ctx.post(`${API}/patients`, {
+    const profile = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'), firstName: person.firstName, lastName: person.lastName,
@@ -394,7 +395,7 @@ test.describe('Refunds [1.155.0]', () => {
     const person = fixturePerson();
     const email = fixtureEmail(person);
     const { token } = await registerClient(ctx, { ...person, email, password: PASSWORD });
-    const profile = (await (await ctx.post(`${API}/patients`, {
+    const profile = (await (await postProfile(ctx,`${API}/patients`, {
       headers: auth(token),
       data: { thisIsMe: true,
         patientTypeId: await patientTypeId(ctx, API, token, 'Self Pay'), firstName: person.firstName, lastName: person.lastName,

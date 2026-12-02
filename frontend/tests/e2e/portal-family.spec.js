@@ -7,6 +7,7 @@ import { fixturePerson, fixtureEmail, FIXTURE_CONTACT } from './helpers/people.j
 import { patientTypeId } from './helpers/patients.js';
 import { walkInWithVisit, invite, myInvitations, accept, birthdateYearsAgo } from './helpers/invitations.js';
 import { signInApi } from './helpers/twoStep.js';
+import { postProfile } from './helpers/patients.js';
 
 /**
  * A family on one account: the person who manages it accepts an elderly parent's and a baby's
@@ -40,7 +41,7 @@ test.describe('A family manager accepts their relatives\' records', () => {
     manager = { ...person, email: fixtureEmail(person) };
     manager.token = (await registerClient(ctx, { ...person, email: manager.email, password: PASSWORD, contactNumber: '' })).token; // [1.174.0] one account per number
     // [1.187.0] The manager's own profile: the account's one adult.
-    const own = await ctx.post(`${API}/patients`, { headers: auth(manager.token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1985-05-05', sex: 'Female', thisIsMe: true } });
+    const own = await postProfile(ctx,`${API}/patients`, { headers: auth(manager.token), data: { firstName: person.firstName, lastName: person.lastName, birthdate: '1985-05-05', sex: 'Female', thisIsMe: true } });
     expect(own.status(), await own.text()).toBe(201);
 
     lola = await walkInWithVisit(ctx, API, { reception, birthdate: '1948-03-03' });
@@ -104,7 +105,7 @@ test.describe('A family manager accepts their relatives\' records', () => {
     const childBirthdate = birthdateYearsAgo(7);
     const auntie = await walkInWithVisit(ctx, API, { reception, birthdate: childBirthdate });
     // The manager added her by hand before the clinic's record reached them.
-    const added = await ctx.post(`${API}/patients`, {
+    const added = await postProfile(ctx,`${API}/patients`, {
       headers: auth(manager.token),
       data: {
         patientTypeId: await patientTypeId(ctx, API, manager.token, 'Self Pay'),

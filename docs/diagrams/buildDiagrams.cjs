@@ -379,7 +379,7 @@ const ADMIN_FLOW = {
     // [1.203.0] The Logbook is printed and exported by Admin and Super Admin only. [1.205.0] A name
     // opens the patient's file (visits and tests, no results); [1.206.0] no report is printed here.
     [{ k: 'proc', l: 'Patient Records' }, { k: 'proc', l: 'Search, correct or archive' }, { k: 'proc', l: 'Open patient file' },
-      { k: 'proc', l: 'Invite or unlink portal access' }, { k: 'io', l: 'Print or export the Logbook' }],
+      { k: 'proc', l: 'Check ID or consent form' }, { k: 'proc', l: 'Invite or unlink portal access' }, { k: 'io', l: 'Print or export the Logbook' }],
     [{ k: 'proc', l: 'Cashier Monitoring' }, { k: 'proc', l: 'Review takings and cash counts' }],
     // [1.184.0] PRC licences; [1.198.0] a lost phone is reset by someone else.
     [{ k: 'proc', l: 'Staff Accounts' }, { k: 'proc', l: 'Add or update staff' }, { k: 'proc', l: 'Record PRC licences' },
@@ -531,6 +531,8 @@ const CLIENT_FLOW = {
       { k: 'dec', l: 'Access Granted?', mainLabel: 'yes', forgot: true },
       // [1.187.0] One adult per account: its owner, and children under 18.
       { k: 'proc', l: 'Choose self or a child under 18' },
+      // [1.208.0] A new profile carries its paper: a valid ID, or the child's signed consent form.
+      { k: 'proc', l: "Attach ID, or child's consent form" },
       { k: 'dec', l: 'Online booking open?', mainLabel: 'yes', side: { l: 'Told that booking is closed', label: 'no', toEnd: true } },
       // [1.183.0] [1.185.0] A test or package for one sex only is not offered to the other.
       { k: 'proc', l: "Tests shown for patient's sex only" },
@@ -618,10 +620,10 @@ const USE_CASES = [
     relations: [RESET, { from: 'Manage Roles and Permissions', to: 'Record Change in Activity Log', kind: 'include' }, { from: 'Manage Services, Packages and Pricing', to: 'Manage HMO Providers', kind: 'extend' }, { from: 'Refund a Receipt', to: 'Email Patient and Mark Receipt', kind: 'include' }, { from: 'Generate Reports', to: 'Print or Export Report', kind: 'extend' }, { from: 'View Patient Feedback', to: 'Manage Feedback Questions', kind: 'extend' }] },
   { name: 'Admin', actor: 'Admin',
     cases: ['Login', 'View Today', 'Decide HMO Claims', 'Manage Staff Accounts', 'Manage Services, Packages and Pricing', 'Manage Clinic Schedule', 'View Appointments', 'Manage Patient Records', 'Archive and Restore Patient Records', 'Monitor Cashier Transactions', 'Receive No-Upload Alert', 'Generate Reports', 'View Patient Feedback', 'Post Announcements', 'View Activity Log', 'Logout'],
-    relations: [RESET, { from: 'Decide HMO Claims', to: 'Reprice Part-Covered Package', kind: 'include' }, { from: 'Manage Services, Packages and Pricing', to: 'Manage HMO Providers', kind: 'extend' }, { from: 'Monitor Cashier Transactions', to: 'View Daily Cash Counts', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Print Logbook and Visit History', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Invite or Unlink Portal Access', kind: 'extend' }, { from: 'Generate Reports', to: 'Print or Export Report', kind: 'extend' }, { from: 'View Patient Feedback', to: 'Manage Feedback Questions', kind: 'extend' }] },
+    relations: [RESET, { from: 'Decide HMO Claims', to: 'Reprice Part-Covered Package', kind: 'include' }, { from: 'Manage Services, Packages and Pricing', to: 'Manage HMO Providers', kind: 'extend' }, { from: 'Monitor Cashier Transactions', to: 'View Daily Cash Counts', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Print Logbook and Visit History', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Invite or Unlink Portal Access', kind: 'extend' }, { from: 'Manage Patient Records', to: 'Check ID or Consent Form', kind: 'extend' }, { from: 'Generate Reports', to: 'Print or Export Report', kind: 'extend' }, { from: 'View Patient Feedback', to: 'Manage Feedback Questions', kind: 'extend' }] },
   { name: 'Receptionist', actor: 'Receptionist',
     cases: ['Login', 'View Today', 'Find Patient or Booking', 'Verify QR Code', 'Check In Patient', 'Mark Priority', 'Undo Check-In', 'Register Walk-In', 'Assign Tests to a Visit', 'Raise HMO Claim', 'Reschedule Booking', 'View Patient Records', 'View Visit History', 'Logout'],
-    relations: [RESET, { from: 'Check In Patient', to: 'Issue Queue Ticket', kind: 'include' }, { from: 'Register Walk-In', to: 'Create Patient Record', kind: 'include' }, { from: 'View Patient Records', to: 'Invite Patient to the Portal', kind: 'extend' }, { from: 'View Visit History', to: 'Record Paper Feedback', kind: 'extend' }] },
+    relations: [RESET, { from: 'Check In Patient', to: 'Issue Queue Ticket', kind: 'include' }, { from: 'Register Walk-In', to: 'Create Patient Record', kind: 'include' }, { from: 'View Patient Records', to: 'Invite Patient to the Portal', kind: 'extend' }, { from: 'View Patient Records', to: 'Check ID or Consent Form', kind: 'extend' }, { from: 'View Visit History', to: 'Record Paper Feedback', kind: 'extend' }] },
   { name: 'Cashier', actor: 'Cashier',
     cases: ['Login', 'View Today', 'Confirm Final Tests', 'Process Billing and Payment', 'Apply Statutory Discount', 'Withdraw HMO Claim', 'Review Online Payment Proof', 'View Transaction History', 'Count the Drawer', 'View Patient Records', 'Logout'],
     // [1.146.0] A Senior Citizen / PWD discount declared online is granted once its ID is checked.
@@ -634,7 +636,7 @@ const USE_CASES = [
     // [1.146.0] An unpaid booking can be released by the patient, and a Senior / PWD discount declared.
     // [1.136.0] A walk-in's record reaches an account by invitation. [1.126.0] Anyone can check a report's code.
     cases: ['Register Account', 'Login', 'View Available Services', 'Manage Patient Profiles', 'Accept Record Invitation', 'Book Appointment', "Upload Doctor's Request", 'Reschedule Booking', 'Release Unpaid Booking', 'Pay Online and Upload Proof', 'View Digital Copy of Results', 'View Receipt', 'Answer Visit Feedback', 'Manage Account Profile', 'Logout'],
-    relations: [{ from: 'Register Account', to: 'Verify Emailed Code', kind: 'include' }, { from: 'Register Account', to: 'Agree to Terms and Privacy Policy', kind: 'include' }, RESET, { from: 'Login', to: 'Sign In with Google', kind: 'extend' }, { from: 'Book Appointment', to: 'Generate QR Booking Pass', kind: 'extend' }, { from: 'Book Appointment', to: 'Declare Senior/PWD Discount', kind: 'extend' }, { from: 'Pay Online and Upload Proof', to: 'Confirm Final Tests', kind: 'include' }, { from: 'View Digital Copy of Results', to: 'Verify Report Code', kind: 'extend' }, { from: 'Manage Account Profile', to: 'Change Sign-In Email', kind: 'extend' }] },
+    relations: [{ from: 'Register Account', to: 'Verify Emailed Code', kind: 'include' }, { from: 'Register Account', to: 'Agree to Terms and Privacy Policy', kind: 'include' }, RESET, { from: 'Login', to: 'Sign In with Google', kind: 'extend' }, { from: 'Book Appointment', to: 'Generate QR Booking Pass', kind: 'extend' }, { from: 'Book Appointment', to: 'Declare Senior/PWD Discount', kind: 'extend' }, { from: 'Pay Online and Upload Proof', to: 'Confirm Final Tests', kind: 'include' }, { from: 'View Digital Copy of Results', to: 'Verify Report Code', kind: 'extend' }, { from: 'Manage Account Profile', to: 'Change Sign-In Email', kind: 'extend' }, { from: 'Manage Patient Profiles', to: 'Attach ID or Consent Form', kind: 'include' }, { from: 'Manage Patient Profiles', to: 'Download Consent Form', kind: 'extend' }] },
 ];
 
 // ── 3. DFD level 0 ──────────────────────────────────────────────────────────────────────────────
@@ -687,10 +689,10 @@ const DFD0 = [
     inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'Role access', 'Two-step roles', 'Per-account access', 'Staff or elevated account', 'Services and prices', 'HMO provider', 'Payment channel', 'Cash drawer mode', 'Clinic hours', 'Refund request', 'Record update', 'Feedback questions', 'Report request', 'Announcement'],
     outputs: ['Account confirmed', 'Reset code', 'Updated access', 'Account saved', 'Updated services', 'Published channel', 'Published hours', 'Refund record', 'Patient records', 'Reports', 'Regulatory reports', 'Patient feedback', 'Home page notice', 'No-upload alert', 'Audit trail'] },
   { name: 'Admin',
-    inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'HMO decision', 'Staff account', 'Services and prices', 'HMO provider', 'Clinic hours', 'Record update', 'Portal access change', 'Feedback questions', 'Report request', 'Announcement'],
+    inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'HMO decision', 'Staff account', 'Services and prices', 'HMO provider', 'Clinic hours', 'Record update', 'Identity check', 'Portal access change', 'Feedback questions', 'Report request', 'Announcement'],
     outputs: ['Account confirmed', 'Reset code', 'HMO claims', 'Account saved', 'Updated services', 'Published hours', 'Bookings and moves', 'Patient records', 'Logbook', 'Reports', 'Payments and cash counts', 'Patient feedback', 'Home page notice', 'No-upload alert', 'Audit trail'] },
   { name: 'Receptionist',
-    inputs: ['Login details', 'Reset request and code', 'Walk-in details', 'Record correction', 'Scanned QR code', 'Priority marks', 'Undo check-in', 'Test request', 'HMO claim', 'New date, arrival window and reason', 'Portal invitation', 'Paper feedback'],
+    inputs: ['Login details', 'Reset request and code', 'Walk-in details', 'Record correction', 'Identity check', 'Scanned QR code', 'Priority marks', 'Undo check-in', 'Test request', 'HMO claim', 'New date, arrival window and reason', 'Portal invitation', 'Paper feedback'],
     outputs: ['Account confirmed', 'Reset code', 'Booking details', 'Queue ticket', 'Visit status', 'Visit history', 'HMO decision', 'Patient records'] },
   { name: 'Cashier',
     inputs: ['Login details', 'Reset request and code', 'Confirmed tests', 'Payment details', 'Discount claim', 'Claim withdrawal', 'Proof decision', 'Date range', 'Cash count'],
@@ -705,8 +707,8 @@ const DFD0 = [
     inputs: ['Login details', 'Reset request and code', 'Authenticator code', 'X-ray report file', 'Amendment reason', 'Release authorisation', 'Collection record', 'Withdrawal reason', 'Email request'],
     outputs: ['Account confirmed', 'Reset code', 'X-ray requests', 'Released result', 'Patient details', 'Department logbook', 'No-upload alert'] },
   { name: 'Client Patient',
-    inputs: ['Registration details', 'Verification code', 'Login details', 'Reset request and code', 'New sign-in email', 'Patient profile', 'Invitation answer', 'Booking and doctor request', 'HMO card and claim', 'Discount ID', 'New date, arrival window and reason', 'Booking to release', 'Proof of payment', 'Visit feedback', 'Report code'],
-    outputs: ['Emailed code', 'Account confirmed', 'Portal invitation', 'Booking reference', 'QR booking pass', 'Reminder and status emails', 'Receipt', 'Digital copy of result', 'Verification answer'] },
+    inputs: ['Registration details', 'Verification code', 'Login details', 'Reset request and code', 'New sign-in email', 'Patient profile', 'Valid ID or consent form', 'Invitation answer', 'Booking and doctor request', 'HMO card and claim', 'Discount ID', 'New date, arrival window and reason', 'Booking to release', 'Proof of payment', 'Visit feedback', 'Report code'],
+    outputs: ['Emailed code', 'Account confirmed', 'Portal invitation', 'Consent form', 'Turning-18 notice', 'Booking reference', 'QR booking pass', 'Reminder and status emails', 'Receipt', 'Digital copy of result', 'Verification answer'] },
 ];
 
 function dfd0Context() {
@@ -882,6 +884,8 @@ const P = {
   account: { n: '30.0', name: 'Change Sign-In Email' },
   verify: { n: '31.0', name: 'Verify Report Code' },
   announce: { n: '32.0', name: 'Post Announcements' },
+  // [1.187.0] [1.208.0] The daily job: a record leaves an account at 18 (30 days' notice, then out once nothing is open).
+  separate: { n: '33.0', name: 'Separate Adult Records' },
 };
 // [1.198.0] A role that signs in in two steps also sends the authenticator code to Manage Login.
 const login = (twoStep = false) => ({ ...P.login, in: ['Login details', 'Reset request and code', ...(twoStep ? ['Authenticator code'] : [])], out: ['Account confirmed', 'Reset code'], stores: [{ id: 'D1', to: 'Check credentials, save password', from: 'Account details' }] });
@@ -911,7 +915,7 @@ const DFD1 = [
     catalogue(),
     { ...P.schedule, in: ['Clinic hours'], out: ['Published hours'], stores: [{ id: 'D8', to: 'Save hours' }, { id: 'D3', from: 'Affected bookings' }] },
     { ...P.appts, out: ['Bookings and moves'], stores: [{ id: 'D3', from: 'Bookings' }] },
-    { ...P.records, in: ['Record update'], out: ['Patient records', 'Logbook'], stores: [{ id: 'D2', to: 'Update or archive', from: 'Patient details' }, { id: 'D6', from: 'Tests performed' }] },
+    { ...P.records, in: ['Record update', 'Identity check'], out: ['Patient records', 'Logbook'], stores: [{ id: 'D2', to: 'Update, archive, mark checked', from: 'Patient details' }, { id: 'D6', from: 'Tests performed' }] },
     { ...P.portal, in: ['Portal access change'], stores: [{ id: 'D2', to: 'Save invitation or unlink' }, { id: 'D1', from: 'Account' }] },
     { ...P.reports, in: ['Report request'], out: ['Reports', 'Payments and cash counts'], stores: [{ id: 'D4', from: 'Payments, counts' }, { id: 'D3', from: 'Visits and tests' }] },
     { ...P.feedback, in: ['Feedback questions'], out: ['Patient feedback'], stores: [{ id: 'D10', to: 'Save questions', from: 'Feedback answers' }] },
@@ -919,7 +923,7 @@ const DFD1 = [
     alert(),
     { ...P.audit, out: ['Audit trail'], stores: [{ id: 'D9', from: 'Audit entries' }] }] },
   { name: 'Receptionist', processes: [
-    login(), { ...P.profiles, in: ['Walk-in details', 'Record correction'], out: ['Patient records'], stores: [{ id: 'D2', to: 'Save patient', from: 'Patient details' }] },
+    login(), { ...P.profiles, in: ['Walk-in details', 'Record correction', 'Identity check'], out: ['Patient records'], stores: [{ id: 'D2', to: 'Save patient, mark checked', from: 'Patient details' }] },
     { ...P.portal, in: ['Portal invitation'], stores: [{ id: 'D2', to: 'Save invitation' }] },
     { ...P.appts, in: ['New date, arrival window and reason'], out: ['Booking details'], stores: [{ id: 'D3', to: 'Move to another window', from: 'Bookings' }] },
     { ...P.checkin, in: ['Scanned QR code', 'Priority marks', 'Undo check-in'], out: ['Queue ticket'], stores: [{ id: 'D3', to: 'Save arrival, priority or undo', from: "Today's bookings" }] },
@@ -951,7 +955,8 @@ const DFD1 = [
   { name: 'Client Patient', processes: [
     { ...P.login, in: ['Registration details', 'Verification code', 'Login details', 'Reset request and code'], out: ['Emailed code', 'Account confirmed'], stores: [{ id: 'D1', to: 'Save account and code', from: 'Account details' }] },
     { ...P.account, in: ['New sign-in email'], stores: [{ id: 'D1', to: 'Save new address' }] },
-    { ...P.profiles, in: ['Patient profile', 'Invitation answer'], out: ['Portal invitation'], stores: [{ id: 'D2', to: 'Save profile, accept record', from: 'Profiles and invitations' }] },
+    { ...P.profiles, in: ['Patient profile', 'Valid ID or consent form', 'Invitation answer'], out: ['Portal invitation', 'Consent form'], stores: [{ id: 'D2', to: 'Save profile and its document', from: 'Profiles and invitations' }] },
+    { ...P.separate, out: ['Turning-18 notice'], stores: [{ id: 'D2', to: 'Take record out at 18', from: 'Records turning 18' }] },
     // [1.192.0] A booking holds a place in an arrival window, measured in each department's minutes.
     { ...P.appts, in: ['Booking and doctor request', 'Discount ID', 'New date, arrival window and reason', 'Booking to release'], out: ['Booking reference'], stores: [{ id: 'D3', to: 'Hold, move or release a place', from: 'Room in arrival windows' }, { id: 'D8', from: 'Hours and windows' }] },
     { ...P.hmoRaise, in: ['HMO card and claim'], stores: [{ id: 'D7', to: 'Save claim and card' }] },

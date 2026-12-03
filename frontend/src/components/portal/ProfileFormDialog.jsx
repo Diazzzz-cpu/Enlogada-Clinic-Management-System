@@ -64,7 +64,9 @@ export default function ProfileFormDialog({ profiles, mode }) {
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={onSubmit} className="space-y-4 pt-2">
+        {/* A flex gap, not space-y: several children carry m-0 (the prefilled note, Whose profile, the
+            18-or-over note), which cancels space-y's margin and left them touching the next field. */}
+        <form onSubmit={onSubmit} className="flex flex-col gap-5 pt-2">
           {!editing && profiles.addPrefilled && (
             <p data-testid="profile-prefilled" className="m-0 rounded-lg border border-line bg-sunken p-2.5 text-fine leading-relaxed text-ink-soft">
               Filled in from your account. If this profile is for someone else, change the name. Add the

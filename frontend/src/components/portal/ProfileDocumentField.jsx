@@ -58,7 +58,8 @@ export default function ProfileDocumentField({ id, birthdate, child, file, onCha
   }
 
   return (
-    <div data-testid="profile-document" data-kind={kind} className="space-y-2 rounded-lg border border-line bg-sunken p-3">
+    // A flex gap, not space-y: the m-0 paragraphs inside cancel space-y's margin.
+    <div data-testid="profile-document" data-kind={kind} className="flex flex-col items-start gap-3 rounded-lg border border-line bg-sunken p-3.5">
       <label htmlFor={id} className="field-label flex items-center gap-1.5">
         <IdCard className="h-3.5 w-3.5" aria-hidden="true" />
         {kind === 'valid_id' ? 'Photo of a valid ID (front)' : 'Signed parent or guardian consent form'}
@@ -86,7 +87,7 @@ export default function ProfileDocumentField({ id, birthdate, child, file, onCha
         onChange={(e) => onChange(e.target.files?.[0] || null)}
       />
       {file && (
-        <p data-testid="profile-document-chosen" className="m-0 flex items-center gap-1.5 text-fine text-slate-700">
+        <p data-testid="profile-document-chosen" className="m-0 flex w-full items-center gap-1.5 text-fine text-slate-700">
           <FileCheck2 className="h-3.5 w-3.5 flex-shrink-0 text-emerald-700" aria-hidden="true" />
           <span className="min-w-0 truncate">{DOCUMENT_LABEL[kind]}: {file.name}</span>
           <button
